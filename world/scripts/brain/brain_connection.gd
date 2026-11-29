@@ -13,6 +13,8 @@ signal feelings_changed(emotion: StringName, intensity: float, valence: float, a
 ## seconds a world day lasts (to move the sun between messages) and the sky ("clear",
 ## "cloudy", "fog", "rain", "storm" or "unknown").
 signal sky_changed(day_fraction: float, day_length_seconds: float, weather: StringName)
+## The moon phase, sent with the sky: 0 new moon, 0.25 first quarter, 0.5 full, 0.75 last quarter.
+signal moon_changed(phase: float)
 ## Every letter in the mailbox, the newest first. Each one is a Dictionary with file_name,
 ## written_at ("2026-11-25T14:30"), text, unread, and reply and replied_at (null while
 ## her creator has not answered).
@@ -41,6 +43,9 @@ signal creator_talking_changed(talking: bool)
 ## Her creator closed the chat: she stops listening and goes back to her own life.
 signal conversation_ended
 signal connection_changed(is_connected: bool)
+## Her model finished loading, so she can think (true), or the brain went away (false).
+## Connected is not enough: the first minute after the brain starts, she is still waking up.
+signal awake_changed(is_awake: bool)
 ## The answer to a request sent with send_request(): it carries the same request_id.
 ## Use BrainQuestion.ask() to send a request and wait for its own reply.
 signal reply_received(reply: Dictionary)
@@ -66,6 +71,7 @@ var voice_mode: StringName = VOICE_MODE_CONVERSATION
 var _socket: WebSocketPeer = WebSocketPeer.new()
 var _url: String = DEFAULT_URL
 var _is_connected: bool = false
+var _is_awake: bool = false
 var _seconds_until_reconnect: float = 0.0
 var _sent_request_count: int = 0
 
@@ -220,6 +226,9 @@ func _handle_message(text: String) -> void:
 				float(message.get("day_length_seconds", 86400.0)),
 				StringName(str(message.get("weather", "unknown"))),
 			)
+			moon_changed.emit(float(message.get("moon_phase", 0.5)))
+		"awake":
+			_set_awake(true)
 		"listening":
 			listening_requested.emit(float(message.get("seconds", 0.0)))
 		"speech":
@@ -256,4 +265,18 @@ func _set_connected(is_connected: bool) -> void:
 	print("Brain %s (%s)" % ["connected" if is_connected else "disconnected", _url])
 	if is_connected:
 		_send_voice_mode()
+	else:
+		_set_awake(false)
 	connection_changed.emit(is_connected)
+
+
+func is_awake() -> bool:
+	return _is_awake
+
+
+func _set_awake(is_awake: bool) -> void:
+	if is_awake == _is_awake:
+		return
+	_is_awake = is_awake
+	print("Capybara %s" % ["woke up" if is_awake else "is asleep"])
+	awake_changed.emit(is_awake)

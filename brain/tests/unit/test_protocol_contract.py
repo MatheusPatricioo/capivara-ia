@@ -16,6 +16,7 @@ from src.domain.speech import VoiceMode
 from src.export_protocol_schema import PROTOCOL_DOCS_DIR
 from src.infrastructure.protocol_schema import BRAIN_TO_WORLD_FILE_NAME, WORLD_TO_BRAIN_FILE_NAME
 from src.infrastructure.world_messages import (
+    AwakeMessage,
     ConversationEndedMessage,
     CreatorSaidMessage,
     CreatorTalkingMessage,
@@ -58,7 +59,7 @@ CAT_DRAWING = SavedItemSummary(id="2026-11-23-gato.png", title="gato", saved_at=
 BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
     GoToMessage(point="computer"),
     FeelingsMessage(emotion="joy", intensity=0.7, valence=0.5, arousal=0.4),
-    SkyMessage(day_fraction=0.5, day_length_seconds=86400.0, weather="clear"),
+    SkyMessage(day_fraction=0.5, day_length_seconds=86400.0, weather="clear", moon_phase=0.25),
     MailboxMessage(
         letters=[
             LetterMessage(
@@ -88,6 +89,7 @@ BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
     ),
     SpeechMessage(speech_id=2, caption="Sem voz."),
     HeardMessage(text=""),
+    AwakeMessage(),
     DiscoveryListReply(
         request_id="world-1",
         folder="discoveries",

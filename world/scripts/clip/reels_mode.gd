@@ -1,0 +1,214 @@
+class_name ReelsMode
+extends CanvasLayer
+
+## Reels mode, in the live game: a preview of how a clip of this very moment looks. The
+## "Reels" button at the top right, or the R key, turns it on and off. On, the vertical
+## stage covers the screen and the clip director films her up close with its automatic
+## cuts; her speech balloon moves into the vertical picture. Off, everything is as before.
+## The chat stays on top, so her creator can keep talking with her.
+##
+## While it is on, the "Gravar" button below it, or the G key, records the take for real
+## (ReelsRecorder): the clean vertical picture with the game's sound, into an MP4 in the
+## clips folder. Pressing again stops; turning Reels off also stops and saves.
+##
+## It is a thing of the world, like the camera: the brain knows nothing about it. It does
+## not exist in the Movie Maker clips, which already film with the clip camera.
+
+## Below the chat (5), so the bar stays usable over the vertical picture.
+const LAYER: int = 3
+const TOGGLE_ACTION: StringName = &"toggle_reels_mode"
+const RECORD_ACTION: StringName = &"toggle_reels_recording"
+const RECORD_BUTTON_TOP: float = 60.0
+const RECORD_TEXT: String = "●  Gravar  (G)"
+const STOP_TEXT: String = "■  Parar  (G)"
+const SAVING_TEXT: String = "Salvando…"
+const SAVED_TEMPLATE: String = "Salvo: %s"
+## How long the "Salvo" or error message stays on the button.
+const MESSAGE_SECONDS: float = 5.0
+const RECORDING_COLOR: Color = Color(0.75, 0.13, 0.13, 0.9)
+const RECORDING_HOVER_COLOR: Color = Color(0.85, 0.18, 0.18, 0.95)
+const BUTTON_MARGIN: float = 16.0
+const FONT_SIZE: int = 15
+const OFF_TEXT: String = "Reels  (R)"
+const ON_TEXT: String = "Sair do Reels  (R)"
+const BUTTON_COLOR: Color = Color(0.12, 0.09, 0.07, 0.82)
+const BUTTON_HOVER_COLOR: Color = Color(0.2, 0.15, 0.11, 0.9)
+const TEXT_COLOR: Color = Color(0.98, 0.95, 0.88)
+
+@export var clip_director: ClipDirector
+@export var clip_camera: ClipCamera
+@export var speech_balloon: CapybaraSpeechBalloon
+
+var _is_on: bool = false
+var _stage: ReelsStage
+var _button: Button
+var _record_button: Button
+var _recorder: ReelsRecorder
+var _message_timer: Timer
+
+
+func _ready() -> void:
+	layer = LAYER
+	if ClipMode.is_on():
+		set_process_unhandled_input(false)
+		return
+	_build()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if KeyboardFocus.is_typing(get_viewport()):
+		return
+	if event.is_action_pressed(TOGGLE_ACTION):
+		toggle()
+	elif event.is_action_pressed(RECORD_ACTION) and _is_on:
+		toggle_recording()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func toggle() -> void:
+	if _is_on:
+		_turn_off()
+	else:
+		_turn_on()
+
+
+## Starts recording the take, or stops and saves it. Ignored while the last one is saving.
+func toggle_recording() -> void:
+	if _recorder.is_recording():
+		_recorder.stop()
+		_stage.show_recording(false)
+		_show_saving()
+	elif not _recorder.is_saving():
+		_recorder.start(_stage.viewport())
+		_stage.show_recording(true)
+		_show_recording_button()
+
+
+func _turn_on() -> void:
+	_is_on = true
+	_stage.turn_on(clip_camera)
+	clip_director.start_live()
+	speech_balloon.draw_in(_stage.viewport())
+	# The main window's 3D is hidden behind the stage: not drawing it spares the video card.
+	get_viewport().disable_3d = true
+	# The brain warning would cover the REC label; the Reels picture is about her, not the brain.
+	BrainStatus.hide()
+	_button.text = ON_TEXT
+	_record_button.show()
+
+
+func _turn_off() -> void:
+	if _recorder.is_recording():
+		toggle_recording()
+	_is_on = false
+	clip_director.stop()
+	_stage.turn_off()
+	speech_balloon.draw_on_screen()
+	get_viewport().disable_3d = false
+	BrainStatus.show()
+	_button.text = OFF_TEXT
+	if not _recorder.is_saving():
+		_record_button.hide()
+
+
+func _build() -> void:
+	_stage = ReelsStage.new()
+	add_child(_stage)
+
+	_button = Button.new()
+	_button.text = OFF_TEXT
+	# A click must not leave the focus on it: Enter would press it again instead of
+	# opening the chat.
+	_button.focus_mode = Control.FOCUS_NONE
+	_button.add_theme_font_size_override("font_size", FONT_SIZE)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_button.add_theme_color_override(state, TEXT_COLOR)
+	_button.add_theme_stylebox_override("normal", _button_style(BUTTON_COLOR))
+	_button.add_theme_stylebox_override("hover", _button_style(BUTTON_HOVER_COLOR))
+	_button.add_theme_stylebox_override("pressed", _button_style(BUTTON_HOVER_COLOR))
+	_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(BUTTON_MARGIN))
+	_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_button.pressed.connect(toggle)
+	add_child(_button)
+	_build_recording()
+
+
+func _build_recording() -> void:
+	_recorder = ReelsRecorder.new()
+	_recorder.saved.connect(_on_saved)
+	_recorder.failed.connect(_on_failed)
+	add_child(_recorder)
+
+	_message_timer = Timer.new()
+	_message_timer.one_shot = true
+	_message_timer.timeout.connect(_show_idle_button)
+	add_child(_message_timer)
+
+	_record_button = Button.new()
+	_record_button.focus_mode = Control.FOCUS_NONE
+	_record_button.add_theme_font_size_override("font_size", FONT_SIZE)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+		_record_button.add_theme_color_override(state, TEXT_COLOR)
+	_record_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(BUTTON_MARGIN))
+	_record_button.offset_top = RECORD_BUTTON_TOP
+	_record_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_record_button.pressed.connect(toggle_recording)
+	_record_button.hide()
+	add_child(_record_button)
+	_show_idle_button()
+
+
+func _show_idle_button() -> void:
+	_set_record_button(RECORD_TEXT, BUTTON_COLOR, BUTTON_HOVER_COLOR)
+	_record_button.disabled = false
+	_record_button.visible = _is_on
+
+
+func _show_recording_button() -> void:
+	_message_timer.stop()
+	_set_record_button(STOP_TEXT, RECORDING_COLOR, RECORDING_HOVER_COLOR)
+
+
+func _show_saving() -> void:
+	_set_record_button(SAVING_TEXT, BUTTON_COLOR, BUTTON_COLOR)
+	_record_button.disabled = true
+
+
+func _on_saved(output_path: String) -> void:
+	print("Reels take saved to %s" % output_path)
+	_show_message(SAVED_TEMPLATE % output_path.get_file())
+
+
+func _on_failed(reason: String) -> void:
+	push_warning("Reels recording failed: %s" % reason)
+	_stage.show_recording(false)
+	_show_message(reason)
+
+
+## The message stays on the button for a moment, even if Reels was turned off meanwhile.
+func _show_message(text: String) -> void:
+	_set_record_button(text, BUTTON_COLOR, BUTTON_HOVER_COLOR)
+	_record_button.disabled = true
+	_record_button.show()
+	_message_timer.start(MESSAGE_SECONDS)
+
+
+func _set_record_button(text: String, color: Color, hover_color: Color) -> void:
+	_record_button.text = text
+	_record_button.add_theme_stylebox_override("normal", _button_style(color))
+	_record_button.add_theme_stylebox_override("hover", _button_style(hover_color))
+	_record_button.add_theme_stylebox_override("pressed", _button_style(hover_color))
+	_record_button.add_theme_stylebox_override("disabled", _button_style(color))
+
+
+static func _button_style(color: Color) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 7.0
+	return style

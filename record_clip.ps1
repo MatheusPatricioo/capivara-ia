@@ -38,7 +38,8 @@ param(
     # arrived). If that takes longer than this, the recording stops with an error.
     [ValidateRange(5, 600)]
     [int]$BrainReadySeconds = 60,
-    [string]$OutputDir = "D:\clipes",
+    # The clips folder shared with the world and the studio: CLIPS_DIR, or D:\clipes.
+    [string]$OutputDir = $(if ($env:CLIPS_DIR) { $env:CLIPS_DIR } else { "D:\clipes" }),
     [string]$GodotPath = $env:GODOT_PATH,
     # ffmpeg.exe, or a folder that holds it (searched inside). Without it: the PATH, then
     # D:\tools\ffmpeg (where winget install Gyan.FFmpeg --location put it), then winget's folder.

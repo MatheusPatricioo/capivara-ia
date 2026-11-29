@@ -27,10 +27,15 @@ enum ControlMode { AUTONOMOUS, MANUAL }
 @export var final_step_max_seconds: float = 1.5
 ## Close enough to the interaction point to stop the final step, in meters.
 @export var final_step_tolerance: float = 0.05
+## Fraction of her walking speed kept while the clip camera films: on video, close up, the
+## game's pace looks rushed.
+@export_range(0.2, 1.0) var filming_pace: float = 0.6
 
 var control_mode: ControlMode = ControlMode.AUTONOMOUS
 var _is_walking_to_destination: bool = false
 var _current_speed_scale: float = 1.0
+## 1.0 in the game; filming_pace while she is filmed.
+var _pace: float = 1.0
 ## Set while she goes to an interaction point: where to stand and what to face on arrival.
 var _point_position: Vector3 = Vector3.ZERO
 var _look_target: Vector3 = Vector3.ZERO
@@ -66,10 +71,15 @@ func walk_to(destination: Vector3, speed_scale: float = 1.0) -> void:
 	_is_facing_look_target = false
 
 
+## While filmed she walks at filming_pace, so the video looks calm; the game keeps its pace.
+func set_filmed(is_filmed: bool) -> void:
+	_pace = filming_pace if is_filmed else 1.0
+
+
 ## Sends the capybara to the interaction point with this id (bed, food_bowl, computer...).
 ## Returns false when no point has that id, so the caller can report the mistake.
 func go_to_point(point_id: StringName, speed_scale: float = 1.0) -> bool:
-	var point: InteractionPoint = _find_interaction_point(point_id)
+	var point: InteractionPoint = find_interaction_point(point_id)
 	if point == null:
 		push_warning("Unknown interaction point: %s" % point_id)
 		return false
@@ -93,7 +103,8 @@ func stop_and_face(target: Vector3) -> void:
 	_is_facing_look_target = true
 
 
-func _find_interaction_point(point_id: StringName) -> InteractionPoint:
+## The interaction point with this id, or null when the world has none.
+func find_interaction_point(point_id: StringName) -> InteractionPoint:
 	for node: Node in get_tree().get_nodes_in_group(InteractionPoint.GROUP):
 		var point: InteractionPoint = node as InteractionPoint
 		if point != null and point.point_id == point_id:
@@ -144,7 +155,13 @@ func _navigation_velocity() -> Vector3:
 	var next_path_position: Vector3 = _navigation_agent.get_next_path_position()
 	var direction: Vector3 = next_path_position - global_position
 	direction.y = 0.0
-	return direction.normalized() * navigation_speed * _current_speed_scale * _arrival_speed_ratio()
+	return (
+		direction.normalized()
+		* navigation_speed
+		* _current_speed_scale
+		* _pace
+		* _arrival_speed_ratio()
+	)
 
 
 ## 1.0 while far away, dropping smoothly to arrival_min_speed_ratio near the destination.

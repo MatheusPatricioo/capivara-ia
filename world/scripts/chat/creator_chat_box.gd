@@ -3,9 +3,9 @@ extends CanvasLayer
 
 ## Where her creator talks with her, at the bottom of the screen. Closed, it is a small
 ## "Conversar" button (Enter also opens it). Open, a dark rounded bar with the text field
-## and a send button; Esc closes it. It stays open after sending, so the conversation
-## flows, and her replies appear in the balloon above her. Enter on an empty field ends
-## the conversation: the bar closes and she goes back to her own life. The Voz/Mudo pill in the bar
+## and a send button. It stays open after sending, so the conversation flows, and her
+## replies appear in the balloon above her. Esc, or Enter on an empty field, ends the
+## conversation: the bar closes and she goes back to her own life. The Voz/Mudo pill in the bar
 ## switches whether she also says them out loud.
 
 const LAYER: int = 5
@@ -70,10 +70,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## _input runs before the GUI, so Esc closes the bar even while the text has the focus.
+## _input runs before the GUI, so Esc ends the conversation even while the text has the focus.
 func _input(event: InputEvent) -> void:
 	if _bar.visible and event.is_action_pressed("ui_cancel"):
-		close()
+		_end_conversation()
 		get_viewport().set_input_as_handled()
 
 

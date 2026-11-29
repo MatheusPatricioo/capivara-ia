@@ -26,6 +26,9 @@ var mood_rest: float = 1.0
 
 var _rest_timer: Timer = Timer.new()
 var _is_paused: bool = false
+## Set while she is at home: unlike pause(), resume() does not end it, so an errand or a
+## conversation that finishes never sends her strolling out of the house.
+var _is_held: bool = false
 
 @onready var _capybara: Capybara = get_parent() as Capybara
 
@@ -50,8 +53,19 @@ func resume() -> void:
 	_start_rest()
 
 
+## Keeps her from strolling until release(), whatever else calls resume() meanwhile.
+func hold() -> void:
+	_is_held = true
+	_rest_timer.stop()
+
+
+## Strolling picks up again the next time she arrives somewhere.
+func release() -> void:
+	_is_held = false
+
+
 func _start_rest() -> void:
-	if _is_paused:
+	if _is_paused or _is_held:
 		return
 	_rest_timer.start(randf_range(min_rest_seconds, max_rest_seconds) * mood_rest)
 

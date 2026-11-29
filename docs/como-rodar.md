@@ -119,9 +119,9 @@ Para ligar cada parte à mão:
 
 Atalho no Windows: abrir o mundo pelo editor do Godot e apertar Play já basta. Se nenhum cérebro responder em 4 segundos, o próprio mundo roda o `start.ps1 -SkipWorld` (Ollama, memória e cérebro, sem abrir outro Godot), e o aviso na tela mostra "Ligando o cérebro...". Ele tenta uma vez por Play, e fechar o jogo não desliga o cérebro. Para desligar esse atalho, defina a variável de ambiente `CAPYBARA_BRAIN_AUTOSTART=0`.
 
-O Godot é opcional: com ele fechado, a capivara continua pesquisando, salvando e desenhando do mesmo jeito. O mundo só mostra o que o cérebro faz e, ao abrir, já recebe como ela está se sentindo e o céu do momento. O contrário não vale: sem o cérebro, ela só passeia, e o mundo mostra o aviso "Cérebro desconectado" no canto da tela até ele ligar.
+O Godot é opcional: com ele fechado, a capivara continua pesquisando, salvando e desenhando do mesmo jeito. O mundo só mostra o que o cérebro faz e, ao abrir, já recebe como ela está se sentindo e o céu do momento. O contrário não vale: sem o cérebro, ela fica dormindo na casinha, e o mundo mostra o aviso "Cérebro desconectado" no canto da tela. Quando o cérebro liga, o aviso muda para "A capivara está acordando" enquanto o modelo carrega, e ela só sai da casinha quando ele termina. Se o cérebro cair depois, ela volta para casa e entra de novo.
 
-Para conversar com ela no mundo, aperte **Enter**, escreva e aperte Enter de novo (Esc fecha a caixa). A resposta aparece num balão em cima dela. Enquanto vocês conversam, ela para de andar, vira para a câmera e pausa os próprios pensamentos antes do próximo passo. Para encerrar, aperte Enter com a caixa vazia: a caixa fecha e ela volta à rotina na hora. Sem isso, ela volta sozinha depois de `CONVERSATION_QUIET_MINUTES` (2 por padrão) sem mensagem nova. O modelo começa a carregar assim que o cérebro liga: espere a linha `Her model is loaded and ready` no log para a primeira resposta vir rápida.
+Para conversar com ela no mundo, aperte **Enter**, escreva e aperte Enter de novo. A resposta aparece num balão em cima dela. Enquanto vocês conversam, ela para de andar, vira para a câmera e pausa os próprios pensamentos antes do próximo passo. Para encerrar, aperte Esc ou Enter com a caixa vazia: a caixa fecha e ela volta à rotina na hora. Sem isso, ela volta sozinha depois de `CONVERSATION_QUIET_MINUTES` (2 por padrão) sem mensagem nova. O modelo começa a carregar assim que o cérebro liga: quando ela sai da casinha, a primeira resposta já vem rápida.
 
 No mundo, ela vai até o computador antes de pesquisar e antes de salvar, e o desenho de cada descoberta sai ali mesmo. Para ver os desenhos, clique no computador e abra a aba **Desenhos**. Toda descoberta (Markdown) e todo desenho (PNG) ficam na pasta de descobertas (`DISCOVERIES_DIR` no `brain/.env`, ou `discoveries/` por padrão). O mundo não lê essa pasta: o computador pede as notas, os desenhos e o histórico ao cérebro pelo WebSocket, então as abas só se enchem com o cérebro ligado.
 
@@ -129,13 +129,45 @@ Aperte `Ctrl+C` para encerrar. O intervalo entre os ciclos e o limite de tokens 
 
 ## Gravar um clipe
 
-O `record_clip.ps1` grava a capivara com o Movie Maker do Godot e gera os MP4s em `D:\clipes` (fora do Git). Ele sobe o cérebro antes, se precisar, e usa o ffmpeg (`winget install Gyan.FFmpeg --location D:\tools\ffmpeg`).
+O `record_clip.ps1` grava a capivara com o Movie Maker do Godot e gera os MP4s em `D:\clipes` (fora do Git; outra pasta com a variável de ambiente `CLIPS_DIR`). Ele sobe o cérebro antes, se precisar, e usa o ffmpeg (`winget install Gyan.FFmpeg --location D:\tools\ffmpeg`).
 
 ```powershell
 .\record_clip.ps1                                   # 20 s em pé, 1080×1920, para Reels, com cortes automáticos
 .\record_clip.ps1 -Seconds 45 -Shot Close           # um plano só, fechado nela
 .\record_clip.ps1 -Orientation Horizontal           # 1920×1080, mais uma cópia para Reels (-VerticalMode Blur ou Crop)
 ```
+
+**Gravar um take do jogo ao vivo.** No jogo normal, ligue o modo Reels (botão "Reels" ou tecla `R`). Quando começar um momento bom, aperte **Gravar** (ou `G`). O canto da imagem troca "PRÉVIA" por um "REC" vermelho com o tempo. Aperte de novo para parar: em poucos segundos o botão mostra "Salvo: reels-…mp4". O vídeo sai em 1080×1920 a 30 FPS, com o som do jogo, só com o mundo e o balão de fala (as faixas de área segura e o REC não entram), em `D:\clipes`. Para outra pasta, use a variável de ambiente `CLIPS_DIR` (a mesma do `record_clip.ps1` e do estúdio). O ffmpeg precisa estar no PATH, ou em `FFMPEG_PATH` (o caminho do `ffmpeg.exe`). Sair do Reels ou fechar o jogo no meio também salva o take.
+
+**Estúdio: narrar um clipe.** O estúdio (`studio/`, na raiz) deixa um clipe pronto para o TikTok e o Reels. Tudo o que ele faz vai para uma pasta com o nome do clipe dentro de `CLIPS_DIR` (ex: `D:\clipes\reels-2026-11-29-153012\`). O vídeo original nunca é alterado. O primeiro passo é gravar a sua narração:
+
+```powershell
+python -m studio.narrate D:\clipes\reels-2026-11-29-153012.mp4          # com o som do jogo (use fone)
+python -m studio.narrate D:\clipes\reels-2026-11-29-153012.mp4 --mudo   # sem fone: o clipe toca sem som
+```
+
+Depois de uma contagem de 3 segundos, o clipe abre numa janela e o microfone grava. Comece a narrar quando a imagem aparecer: o ffplay leva uns 2 s para abrir, e o estúdio mede esse atraso pelo relógio do próprio ffplay e corta o começo da gravação para a voz casar com o vídeo. No fim: **R** regrava, **O** mostra o clipe com essa narração, **A** aceita e **S** sai. Toda tentativa fica salva como `narracao-take-N.wav`, e a aceita vira `narracao.wav`.
+
+**Estúdio: legenda automática.** Com a narração aceita, gere a legenda:
+
+```powershell
+python -m studio.subtitle D:\clipes\reels-2026-11-29-153012.mp4            # ou a pasta do clipe
+python -m studio.subtitle D:\clipes\reels-2026-11-29-153012.mp4 --refazer  # gera de novo (perde as correções)
+```
+
+O Whisper (o mesmo modelo `small` da voz, configurável com `WHISPER_MODEL` em `studio/.env`) transcreve a narração com o tempo de cada palavra. Ele salva `palavras.json` (cada palavra com início e fim) e `legenda.srt` (blocos de 2 a 4 palavras, que fecham na pontuação ou numa pausa). **Revise o `legenda.srt`** num editor de texto antes de finalizar: corrija palavras, junte ou separe blocos e ajuste os tempos. Se você só corrigir a grafia, o destaque palavra por palavra continua com os tempos exatos do Whisper. Se mudar as palavras, a finalização divide o tempo do bloco entre elas. Sem `--refazer`, o estúdio nunca sobrescreve uma legenda que já existe.
+
+**Estúdio: finalizar para postar.** Com a narração aceita e a legenda revisada:
+
+```powershell
+python -m studio.finalize D:\clipes\reels-2026-11-29-153012.mp4                 # capa no meio do clipe
+python -m studio.finalize D:\clipes\reels-2026-11-29-153012.mp4 --capa-em 3.5   # capa no segundo 3,5
+```
+
+Ele gera, na pasta do clipe:
+- `final.mp4`: 1080×1920, 30 FPS, H.264 (`-preset veryfast`) e AAC. A legenda vem queimada no estilo TikTok: Nunito Black (fonte gratuita, em `studio/fonts/`), branca com contorno escuro, e a palavra falada em amarelo. O som do jogo continua por baixo e abaixa sozinho quando você fala. A mistura sai em -14 LUFS, o volume em que o TikTok e o Instagram tocam os vídeos.
+- `capa.jpg`: o quadro escolhido, sem legenda.
+- `verificacao/`: quatro quadros do vídeo final (`quadro-NN.png`), sempre incluindo o bloco de legenda mais longo. O estúdio também mede onde a legenda foi desenhada e confere se está na área livre (x 80–910, y 250–1250: longe dos botões do TikTok, à direita, e acima da faixa de baixo do Reels) e se as letras têm pelo menos 60 px de altura. Se algum quadro reprovar, o comando termina com código 2 e mostra qual.
 
 **A câmera de clipe.** Na gravação, o mundo roda em modo clipe (`-- --clip`, em `world/scripts/clip/`). Uma câmera própria filma a capivara de frente, seguindo ela com suavidade, e a interface some. Só ficam o balão de fala e o símbolo de emoção, porque fazem parte da história. O jogo normal não muda.
 
