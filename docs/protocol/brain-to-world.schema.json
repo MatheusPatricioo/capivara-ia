@@ -516,6 +516,32 @@
       "title": "RequestFailedReply",
       "type": "object"
     },
+    "RestMessage": {
+      "description": "Whether she is out (awake), asleep in her house (night) or sheltering in it from the\nrain. Remembered, so a world opened at night shows her already in bed.",
+      "properties": {
+        "type": {
+          "const": "rest",
+          "default": "rest",
+          "title": "Type",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "awake",
+            "sleeping",
+            "sheltering"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "state"
+      ],
+      "title": "RestMessage",
+      "type": "object"
+    },
     "SavedItemSummary": {
       "description": "One note or drawing in a list: enough to show it and to ask for it later.",
       "properties": {
@@ -722,6 +748,7 @@
       "listening": "#/$defs/ListeningMessage",
       "mailbox": "#/$defs/MailboxMessage",
       "request_failed": "#/$defs/RequestFailedReply",
+      "rest": "#/$defs/RestMessage",
       "search_history": "#/$defs/SearchHistoryReply",
       "sky": "#/$defs/SkyMessage",
       "speech": "#/$defs/SpeechMessage"
@@ -755,6 +782,9 @@
     },
     {
       "$ref": "#/$defs/AwakeMessage"
+    },
+    {
+      "$ref": "#/$defs/RestMessage"
     },
     {
       "$ref": "#/$defs/DiscoveryListReply"

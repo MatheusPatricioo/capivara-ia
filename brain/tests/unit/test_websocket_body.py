@@ -2,10 +2,12 @@ import pytest
 
 from src.domain.body import Place
 from src.domain.feelings.emotion import Emotion
+from src.domain.rest import Rest
 from src.infrastructure.websocket_body import WebSocketBody
 from src.infrastructure.world_messages import (
     FeelingsMessage,
     GoToMessage,
+    RestMessage,
     WorldMessage,
 )
 from tests.fakes.emotional_lives import a_life
@@ -45,3 +47,11 @@ def test_show_feelings_sends_her_strongest_emotion_and_remembers_it(
     message, remember = broadcaster.sent[0]
     assert isinstance(message, FeelingsMessage)
     assert (message.emotion, message.intensity, remember) == ("loneliness", 0.6, True)
+
+
+def test_shows_her_rest_and_remembers_it_for_worlds_opened_later(
+    body: WebSocketBody, broadcaster: RecordingBroadcaster
+) -> None:
+    body.show_rest(Rest.SLEEPING)
+
+    assert broadcaster.sent == [(RestMessage(state="sleeping"), True)]

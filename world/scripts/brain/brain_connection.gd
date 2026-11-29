@@ -46,6 +46,9 @@ signal connection_changed(is_connected: bool)
 ## Her model finished loading, so she can think (true), or the brain went away (false).
 ## Connected is not enough: the first minute after the brain starts, she is still waking up.
 signal awake_changed(is_awake: bool)
+## Whether she is out (REST_AWAKE), asleep in her house at night (REST_SLEEPING) or
+## sheltering in it from the rain (REST_SHELTERING). The brain decides; the world shows it.
+signal rest_changed(rest: StringName)
 ## The answer to a request sent with send_request(): it carries the same request_id.
 ## Use BrainQuestion.ask() to send a request and wait for its own reply.
 signal reply_received(reply: Dictionary)
@@ -64,6 +67,10 @@ const VOICE_MODE_MUTE: StringName = &"mute"
 ## She says her replies to her creator out loud.
 const VOICE_MODE_CONVERSATION: StringName = &"conversation"
 
+const REST_AWAKE: StringName = &"awake"
+const REST_SLEEPING: StringName = &"sleeping"
+const REST_SHELTERING: StringName = &"sheltering"
+
 ## The voice mode her creator chose. Sent to the brain on every connection, so a
 ## restarted brain learns it again.
 var voice_mode: StringName = VOICE_MODE_CONVERSATION
@@ -72,6 +79,8 @@ var _socket: WebSocketPeer = WebSocketPeer.new()
 var _url: String = DEFAULT_URL
 var _is_connected: bool = false
 var _is_awake: bool = false
+## Until the brain says otherwise she counts as out: being offline already keeps her home.
+var _rest: StringName = REST_AWAKE
 var _seconds_until_reconnect: float = 0.0
 var _sent_request_count: int = 0
 
@@ -229,6 +238,8 @@ func _handle_message(text: String) -> void:
 			moon_changed.emit(float(message.get("moon_phase", 0.5)))
 		"awake":
 			_set_awake(true)
+		"rest":
+			_set_rest(StringName(str(message.get("state", REST_AWAKE))))
 		"listening":
 			listening_requested.emit(float(message.get("seconds", 0.0)))
 		"speech":
@@ -267,11 +278,24 @@ func _set_connected(is_connected: bool) -> void:
 		_send_voice_mode()
 	else:
 		_set_awake(false)
+		_set_rest(REST_AWAKE)
 	connection_changed.emit(is_connected)
 
 
 func is_awake() -> bool:
 	return _is_awake
+
+
+func rest() -> StringName:
+	return _rest
+
+
+func _set_rest(new_rest: StringName) -> void:
+	if new_rest == _rest:
+		return
+	_rest = new_rest
+	print("Capybara rest: %s" % new_rest)
+	rest_changed.emit(new_rest)
 
 
 func _set_awake(is_awake: bool) -> void:

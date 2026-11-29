@@ -2,8 +2,10 @@ from typing import Protocol
 
 from src.domain.body import Place
 from src.domain.feelings.emotional_life import EmotionalLife
+from src.domain.rest import Rest
 from src.infrastructure.world_messages import (
     GoToMessage,
+    RestMessage,
     WorldMessage,
     feelings_message,
 )
@@ -25,3 +27,7 @@ class WebSocketBody:
     def show_feelings(self, life: EmotionalLife) -> None:
         """Remembered, so a world opened later shows how she feels right away."""
         self._broadcaster.broadcast(feelings_message(life.emotions), remember=True)
+
+    def show_rest(self, rest: Rest) -> None:
+        """Remembered, so a world opened at night shows her asleep in her house."""
+        self._broadcaster.broadcast(RestMessage(state=rest.value), remember=True)

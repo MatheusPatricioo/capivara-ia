@@ -1,13 +1,18 @@
 import logging
 import threading
+from collections.abc import Callable
 from types import TracebackType
 from typing import Self
 
-from src.application.world_sky import WorldSky
+from src.application.world_sky import SkyView, WorldSky
 from src.infrastructure.websocket_body import MessageBroadcaster
 from src.infrastructure.world_messages import sky_message
 
 logger = logging.getLogger(__name__)
+
+
+def _ignore_sky(view: SkyView) -> None:
+    pass
 
 
 class SkyBroadcaster:
@@ -16,19 +21,27 @@ class SkyBroadcaster:
     It runs in its own thread, because the agent loop can spend minutes in one cycle.
     The message is remembered, so a world opened later gets the sky right away. Between
     messages the world moves the sun on its own; each message only corrects it.
+    on_published gets every sky sent, like her rest keeper deciding night and rain.
     """
 
     def __init__(
-        self, sky: WorldSky, broadcaster: MessageBroadcaster, interval_seconds: float
+        self,
+        sky: WorldSky,
+        broadcaster: MessageBroadcaster,
+        interval_seconds: float,
+        on_published: Callable[[SkyView], None] = _ignore_sky,
     ) -> None:
         self._sky = sky
+        self._on_published = on_published
         self._broadcaster = broadcaster
         self._interval_seconds = interval_seconds
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
 
     def publish(self) -> None:
-        self._broadcaster.broadcast(sky_message(self._sky.look()), remember=True)
+        view = self._sky.look()
+        self._broadcaster.broadcast(sky_message(view), remember=True)
+        self._on_published(view)
 
     def start(self) -> None:
         self.publish()

@@ -4,6 +4,7 @@ import pytest
 
 from src.application.world_now import WorldNow, day_period
 from src.application.world_sky import SkyView
+from src.domain.rest import Rest
 from src.domain.weather import Sky, Weather
 from src.domain.world_clock import WorldTime
 
@@ -54,3 +55,26 @@ def test_looks_at_the_sky_again_on_every_call() -> None:
     world_now.compose()
 
     assert world_now.compose() == "(Agora: 19:00, de noite.)"
+
+
+def world_now_resting(rest: Rest) -> WorldNow:
+    view = SkyView(WorldTime(time(14, 0)), DAY_LENGTH_SECONDS, Weather(Sky.RAIN, 19.0), 0.5)
+    return WorldNow(lambda: view, "(Agora: {time}.{home})", rest=lambda: rest)
+
+
+def test_says_she_is_sheltering_at_home_and_pensive_in_the_rain() -> None:
+    assert "abrigada na sua casinha" in world_now_resting(Rest.SHELTERING).compose()
+
+
+def test_says_she_was_sleeping_when_her_creator_talks_at_night() -> None:
+    assert "dormindo na sua casinha" in world_now_resting(Rest.SLEEPING).compose()
+
+
+def test_says_nothing_about_home_while_she_is_out() -> None:
+    assert world_now_resting(Rest.AWAKE).compose() == "(Agora: 14:00.)"
+
+
+def test_says_nothing_about_home_without_knowing_her_rest() -> None:
+    view = SkyView(WorldTime(time(14, 0)), DAY_LENGTH_SECONDS, None, 0.5)
+
+    assert WorldNow(lambda: view, "(Agora: {time}.{home})").compose() == "(Agora: 14:00.)"

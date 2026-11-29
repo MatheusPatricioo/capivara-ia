@@ -32,6 +32,7 @@ from src.infrastructure.world_messages import (
     ListeningMessage,
     MailboxMessage,
     NoticedMessage,
+    RestMessage,
     SkyMessage,
     SpeechAudio,
     SpeechMessage,
@@ -90,6 +91,7 @@ BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
     SpeechMessage(speech_id=2, caption="Sem voz."),
     HeardMessage(text=""),
     AwakeMessage(),
+    RestMessage(state="sheltering"),
     DiscoveryListReply(
         request_id="world-1",
         folder="discoveries",

@@ -2,11 +2,23 @@ from collections.abc import Callable
 from datetime import time
 
 from src.application.world_sky import SkyView
+from src.domain.rest import Rest
 from src.domain.weather import Sky, Weather
 
 TIME_PLACEHOLDER = "{time}"
 PERIOD_PLACEHOLDER = "{period}"
 WEATHER_PLACEHOLDER = "{weather}"
+HOME_PLACEHOLDER = "{home}"
+
+# Where she is while resting, said to her in every cycle and every chat message.
+HOME_SENTENCES = {
+    Rest.AWAKE: "",
+    Rest.SLEEPING: " Você estava dormindo na sua casinha, quentinha e com sono.",
+    Rest.SHELTERING: (
+        " Você está abrigada na sua casinha, olhando a chuva pela porta, pensativa:"
+        " é um bom momento para refletir e escrever, não para sair."
+    ),
+}
 
 SKY_NAMES = {
     Sky.CLEAR: "céu limpo",
@@ -31,9 +43,15 @@ class WorldNow:
     the night sky. Read on every call: the time changes while she thinks and talks.
     """
 
-    def __init__(self, look: Callable[[], SkyView], template: str) -> None:
+    def __init__(
+        self,
+        look: Callable[[], SkyView],
+        template: str,
+        rest: Callable[[], Rest] | None = None,
+    ) -> None:
         self._look = look
         self._template = template
+        self._rest = rest
 
     def compose(self) -> str:
         view = self._look()
@@ -42,6 +60,7 @@ class WorldNow:
             self._template.replace(TIME_PLACEHOLDER, f"{time_of_day:%H:%M}")
             .replace(PERIOD_PLACEHOLDER, day_period(time_of_day))
             .replace(WEATHER_PLACEHOLDER, _weather_part(view.weather))
+            .replace(HOME_PLACEHOLDER, HOME_SENTENCES[self._rest() if self._rest else Rest.AWAKE])
             .strip()
         )
 

@@ -140,6 +140,14 @@ class HeardMessage(BaseModel):
     text: str
 
 
+class RestMessage(BaseModel):
+    """Whether she is out (awake), asleep in her house (night) or sheltering in it from the
+    rain. Remembered, so a world opened at night shows her already in bed."""
+
+    type: Literal["rest"] = "rest"
+    state: Literal["awake", "sleeping", "sheltering"]
+
+
 class AwakeMessage(BaseModel):
     """Her model finished loading (or gave up trying), so she can think: the world lets her
     out of her house. Remembered, so a world opened later knows she is already awake."""
@@ -157,6 +165,7 @@ WorldMessage = (
     | SpeechMessage
     | HeardMessage
     | AwakeMessage
+    | RestMessage
 )
 
 MAX_THING_ID_LENGTH = 64
