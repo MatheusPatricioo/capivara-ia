@@ -991,7 +991,7 @@ transform = Transform3D(1.4717144, 0, -0.62773937, 0, 1.6, 0, 0.62773937, 0, 1.4
 transform = Transform3D(1.288247, 0, -1.2571474, 0, 1.8, 0, 1.2571474, 0, 1.288247, 3.9, 0, -4)
 
 [node name="FoodBowl" parent="Home" unique_id=956629825 instance=ExtResource("41_food_bowl")]
-transform = Transform3D(0.4740882, 0, -0.88047737, 0, 1, 0, 0.88047737, 0, 0.4740882, 3.5898576, 0.22595668, -2.695372)
+transform = Transform3D(0.4740882, 0, -0.88047737, 0, 1, 0, 0.88047737, 0, 0.4740882, 3.5898576, 0, -2.695372)
 
 [node name="Mailbox" parent="Home" unique_id=519050397 instance=ExtResource("mailbox")]
 transform = Transform3D(0.559, 0, -0.829, 0, 1, 0, 0.829, 0, 0.559, 4.3750887, 0.007526338, -2.5905187)
