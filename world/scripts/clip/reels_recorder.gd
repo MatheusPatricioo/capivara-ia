@@ -11,7 +11,7 @@ extends Node
 ## Sound: an AudioEffectRecord on the Master bus, saved as a WAV when the recording stops.
 ## Then ffmpeg joins both into the final MP4 (in another thread) and the parts are deleted.
 ##
-## The folder comes from CAPYBARA_CLIPS_DIR (D:/clipes by default, like record_clip.ps1)
+## The folder comes from CLIPS_DIR (D:/clipes by default, like record_clip.ps1 and the studio)
 ## and ffmpeg from FFMPEG_PATH (the PATH by default).
 
 ## The file is ready (output_path), or the recording could not be made (reason, in Portuguese).
@@ -19,7 +19,7 @@ signal saved(output_path: String)
 signal failed(reason: String)
 
 const FPS: int = 30
-const CLIPS_DIR_ENVIRONMENT_VARIABLE: String = "CAPYBARA_CLIPS_DIR"
+const CLIPS_DIR_ENVIRONMENT_VARIABLE: String = "CLIPS_DIR"
 const DEFAULT_CLIPS_DIR: String = "D:/clipes"
 const FFMPEG_ENVIRONMENT_VARIABLE: String = "FFMPEG_PATH"
 const DEFAULT_FFMPEG: String = "ffmpeg"

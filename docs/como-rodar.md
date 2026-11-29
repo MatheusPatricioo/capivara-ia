@@ -129,7 +129,7 @@ Aperte `Ctrl+C` para encerrar. O intervalo entre os ciclos e o limite de tokens 
 
 ## Gravar um clipe
 
-O `record_clip.ps1` grava a capivara com o Movie Maker do Godot e gera os MP4s em `D:\clipes` (fora do Git). Ele sobe o cérebro antes, se precisar, e usa o ffmpeg (`winget install Gyan.FFmpeg --location D:\tools\ffmpeg`).
+O `record_clip.ps1` grava a capivara com o Movie Maker do Godot e gera os MP4s em `D:\clipes` (fora do Git; outra pasta com a variável de ambiente `CLIPS_DIR`). Ele sobe o cérebro antes, se precisar, e usa o ffmpeg (`winget install Gyan.FFmpeg --location D:\tools\ffmpeg`).
 
 ```powershell
 .\record_clip.ps1                                   # 20 s em pé, 1080×1920, para Reels, com cortes automáticos
@@ -137,7 +137,16 @@ O `record_clip.ps1` grava a capivara com o Movie Maker do Godot e gera os MP4s e
 .\record_clip.ps1 -Orientation Horizontal           # 1920×1080, mais uma cópia para Reels (-VerticalMode Blur ou Crop)
 ```
 
-**Gravar um take do jogo ao vivo.** No jogo normal, ligue o modo Reels (botão "Reels" ou tecla `R`). Quando começar um momento bom, aperte **Gravar** (ou `G`). O canto da imagem troca "PRÉVIA" por um "REC" vermelho com o tempo. Aperte de novo para parar: em poucos segundos o botão mostra "Salvo: reels-…mp4". O vídeo sai em 1080×1920 a 30 FPS, com o som do jogo, só com o mundo e o balão de fala (as faixas de área segura e o REC não entram), em `D:\clipes`. Para outra pasta, use a variável de ambiente `CAPYBARA_CLIPS_DIR`. O ffmpeg precisa estar no PATH, ou em `FFMPEG_PATH` (o caminho do `ffmpeg.exe`). Sair do Reels ou fechar o jogo no meio também salva o take.
+**Gravar um take do jogo ao vivo.** No jogo normal, ligue o modo Reels (botão "Reels" ou tecla `R`). Quando começar um momento bom, aperte **Gravar** (ou `G`). O canto da imagem troca "PRÉVIA" por um "REC" vermelho com o tempo. Aperte de novo para parar: em poucos segundos o botão mostra "Salvo: reels-…mp4". O vídeo sai em 1080×1920 a 30 FPS, com o som do jogo, só com o mundo e o balão de fala (as faixas de área segura e o REC não entram), em `D:\clipes`. Para outra pasta, use a variável de ambiente `CLIPS_DIR` (a mesma do `record_clip.ps1` e do estúdio). O ffmpeg precisa estar no PATH, ou em `FFMPEG_PATH` (o caminho do `ffmpeg.exe`). Sair do Reels ou fechar o jogo no meio também salva o take.
+
+**Estúdio: narrar um clipe.** O estúdio (`studio/`, na raiz) deixa um clipe pronto para o TikTok e o Reels. Tudo o que ele faz vai para uma pasta com o nome do clipe dentro de `CLIPS_DIR` (ex: `D:\clipes\reels-2026-11-29-153012\`). O vídeo original nunca é alterado. O primeiro passo é gravar a sua narração:
+
+```powershell
+python -m studio.narrate D:\clipes\reels-2026-11-29-153012.mp4          # com o som do jogo (use fone)
+python -m studio.narrate D:\clipes\reels-2026-11-29-153012.mp4 --mudo   # sem fone: o clipe toca sem som
+```
+
+Depois de uma contagem de 3 segundos, o clipe abre numa janela e o microfone grava. Comece a narrar quando a imagem aparecer: o ffplay leva uns 2 s para abrir, e o estúdio mede esse atraso pelo relógio do próprio ffplay e corta o começo da gravação para a voz casar com o vídeo. No fim: **R** regrava, **O** mostra o clipe com essa narração, **A** aceita e **S** sai. Toda tentativa fica salva como `narracao-take-N.wav`, e a aceita vira `narracao.wav`.
 
 **A câmera de clipe.** Na gravação, o mundo roda em modo clipe (`-- --clip`, em `world/scripts/clip/`). Uma câmera própria filma a capivara de frente, seguindo ela com suavidade, e a interface some. Só ficam o balão de fala e o símbolo de emoção, porque fazem parte da história. O jogo normal não muda.
 

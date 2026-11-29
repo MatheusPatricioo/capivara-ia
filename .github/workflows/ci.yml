@@ -57,7 +57,7 @@ jobs:
         run: ruff format --check .
 
       - name: Type check
-        run: mypy brain/src
+        run: mypy brain/src studio
 
       - name: Tests
         run: pytest

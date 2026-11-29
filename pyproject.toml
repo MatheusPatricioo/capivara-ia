@@ -55,8 +55,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["brain/tests"]
-pythonpath = ["brain"]
+testpaths = ["brain/tests", "studio/tests"]
+pythonpath = ["brain", "."]
 markers = [
     "database: needs PostgreSQL from compose.yaml (skipped when it is offline; deselect with -m 'not database')",
 ]
