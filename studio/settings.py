@@ -17,3 +17,10 @@ class StudioSettings(BaseSettings):
     ffmpeg_path: str = "ffmpeg"
     ffplay_path: str = "ffplay"
     ffprobe_path: str = "ffprobe"
+    # Whisper for the captions: tiny, base, small, medium or large-v3. Bigger hears better
+    # but is slower; "small" is good for a clear narration on the CPU.
+    whisper_model: str = "small"
+    whisper_language: str = "pt"
+    # "cpu" works everywhere; "cuda" uses an NVIDIA graphics card (with float16).
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"

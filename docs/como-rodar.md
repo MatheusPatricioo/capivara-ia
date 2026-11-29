@@ -148,6 +148,15 @@ python -m studio.narrate D:\clipes\reels-2026-11-29-153012.mp4 --mudo   # sem fo
 
 Depois de uma contagem de 3 segundos, o clipe abre numa janela e o microfone grava. Comece a narrar quando a imagem aparecer: o ffplay leva uns 2 s para abrir, e o estúdio mede esse atraso pelo relógio do próprio ffplay e corta o começo da gravação para a voz casar com o vídeo. No fim: **R** regrava, **O** mostra o clipe com essa narração, **A** aceita e **S** sai. Toda tentativa fica salva como `narracao-take-N.wav`, e a aceita vira `narracao.wav`.
 
+**Estúdio: legenda automática.** Com a narração aceita, gere a legenda:
+
+```powershell
+python -m studio.subtitle D:\clipes\reels-2026-11-29-153012.mp4            # ou a pasta do clipe
+python -m studio.subtitle D:\clipes\reels-2026-11-29-153012.mp4 --refazer  # gera de novo (perde as correções)
+```
+
+O Whisper (o mesmo modelo `small` da voz, configurável com `WHISPER_MODEL` em `studio/.env`) transcreve a narração com o tempo de cada palavra. Ele salva `palavras.json` (cada palavra com início e fim) e `legenda.srt` (blocos de 2 a 4 palavras, que fecham na pontuação ou numa pausa). **Revise o `legenda.srt`** num editor de texto antes de finalizar: corrija palavras, junte ou separe blocos e ajuste os tempos. Se você só corrigir a grafia, o destaque palavra por palavra continua com os tempos exatos do Whisper. Se mudar as palavras, a finalização divide o tempo do bloco entre elas. Sem `--refazer`, o estúdio nunca sobrescreve uma legenda que já existe.
+
 **A câmera de clipe.** Na gravação, o mundo roda em modo clipe (`-- --clip`, em `world/scripts/clip/`). Uma câmera própria filma a capivara de frente, seguindo ela com suavidade, e a interface some. Só ficam o balão de fala e o símbolo de emoção, porque fazem parte da história. O jogo normal não muda.
 
 | `-Shot` | O que mostra |

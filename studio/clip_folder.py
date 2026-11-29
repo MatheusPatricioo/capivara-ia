@@ -39,3 +39,13 @@ class ClipFolder:
             if (match := TAKE_PATTERN.match(file.name)) is not None
         ]
         return max(numbers, default=0)
+
+
+def resolve_clip_folder(clip_or_folder: Path, clips_dir: Path) -> ClipFolder:
+    """The studio folder of a clip, given the clip (D:/clipes/x.mp4) or its folder
+    (D:/clipes/x). For a folder, the clip is the .mp4 of the same name next to it, and the
+    folder is used where it is, even outside clips_dir."""
+    if clip_or_folder.is_dir():
+        parent = clip_or_folder.parent
+        return ClipFolder(parent / f"{clip_or_folder.name}.mp4", parent)
+    return ClipFolder(clip_or_folder, clips_dir)

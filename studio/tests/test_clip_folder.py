@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from studio.clip_folder import ClipFolder
+from studio.clip_folder import ClipFolder, resolve_clip_folder
 
 
 @pytest.fixture
@@ -31,3 +31,18 @@ def test_other_files_do_not_count_as_takes(folder: ClipFolder) -> None:
     (folder.path / "narracao.wav").touch()
 
     assert folder.next_take_path().name == "narracao-take-1.wav"
+
+
+def test_a_clip_folder_can_be_given_instead_of_the_clip(tmp_path: Path) -> None:
+    clip_dir = tmp_path / "outra-pasta" / "reels-1"
+    clip_dir.mkdir(parents=True)
+
+    folder = resolve_clip_folder(clip_dir, tmp_path / "clipes")
+
+    assert (folder.path, folder.clip_path) == (clip_dir, tmp_path / "outra-pasta" / "reels-1.mp4")
+
+
+def test_a_clip_maps_to_its_folder_in_the_clips_dir(tmp_path: Path) -> None:
+    folder = resolve_clip_folder(tmp_path / "reels-1.mp4", tmp_path / "clipes")
+
+    assert folder.path == tmp_path / "clipes" / "reels-1"
