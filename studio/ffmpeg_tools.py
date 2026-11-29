@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from typing import IO
 
+from studio.finalizing import ToolOutput
 from studio.playback_clock import ClockReading, parse_clip_seconds
 
 # Tall enough to see the clip well on a 1080p screen, keeping 9:16.
@@ -114,6 +115,22 @@ class FfmpegPreviewMaker:
                 str(output_path),
             ]
         )
+
+
+class SubprocessRunner:
+    """Runs ffmpeg and ffprobe for the export, in the given folder."""
+
+    def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
+        try:
+            result = subprocess.run(
+                arguments, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                cwd=cwd, check=False,
+            )  # fmt: skip
+        except OSError as error:
+            raise StudioToolError(f"{arguments[0]} could not start: {error}") from error
+        if result.returncode != 0:
+            raise StudioToolError(f"{arguments[0]} failed: {result.stderr.strip()[-2000:]}")
+        return ToolOutput(result.stdout, result.stderr)
 
 
 def _run(arguments: list[str]) -> str:

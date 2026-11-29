@@ -157,6 +157,18 @@ python -m studio.subtitle D:\clipes\reels-2026-11-29-153012.mp4 --refazer  # ger
 
 O Whisper (o mesmo modelo `small` da voz, configurável com `WHISPER_MODEL` em `studio/.env`) transcreve a narração com o tempo de cada palavra. Ele salva `palavras.json` (cada palavra com início e fim) e `legenda.srt` (blocos de 2 a 4 palavras, que fecham na pontuação ou numa pausa). **Revise o `legenda.srt`** num editor de texto antes de finalizar: corrija palavras, junte ou separe blocos e ajuste os tempos. Se você só corrigir a grafia, o destaque palavra por palavra continua com os tempos exatos do Whisper. Se mudar as palavras, a finalização divide o tempo do bloco entre elas. Sem `--refazer`, o estúdio nunca sobrescreve uma legenda que já existe.
 
+**Estúdio: finalizar para postar.** Com a narração aceita e a legenda revisada:
+
+```powershell
+python -m studio.finalize D:\clipes\reels-2026-11-29-153012.mp4                 # capa no meio do clipe
+python -m studio.finalize D:\clipes\reels-2026-11-29-153012.mp4 --capa-em 3.5   # capa no segundo 3,5
+```
+
+Ele gera, na pasta do clipe:
+- `final.mp4`: 1080×1920, 30 FPS, H.264 (`-preset veryfast`) e AAC. A legenda vem queimada no estilo TikTok: Nunito Black (fonte gratuita, em `studio/fonts/`), branca com contorno escuro, e a palavra falada em amarelo. O som do jogo continua por baixo e abaixa sozinho quando você fala. A mistura sai em -14 LUFS, o volume em que o TikTok e o Instagram tocam os vídeos.
+- `capa.jpg`: o quadro escolhido, sem legenda.
+- `verificacao/`: quatro quadros do vídeo final (`quadro-NN.png`), sempre incluindo o bloco de legenda mais longo. O estúdio também mede onde a legenda foi desenhada e confere se está na área livre (x 80–910, y 250–1250: longe dos botões do TikTok, à direita, e acima da faixa de baixo do Reels) e se as letras têm pelo menos 60 px de altura. Se algum quadro reprovar, o comando termina com código 2 e mostra qual.
+
 **A câmera de clipe.** Na gravação, o mundo roda em modo clipe (`-- --clip`, em `world/scripts/clip/`). Uma câmera própria filma a capivara de frente, seguindo ela com suavidade, e a interface some. Só ficam o balão de fala e o símbolo de emoção, porque fazem parte da história. O jogo normal não muda.
 
 | `-Shot` | O que mostra |
