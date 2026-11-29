@@ -2,7 +2,8 @@ class_name ReelsOverlay
 extends Control
 
 ## The look of a phone recording, drawn over the vertical frame and never recorded: a
-## blinking red REC dot, the time since it started, and the Instagram Reels safe zones,
+## blinking red REC dot with the time since the real recording started (or a quiet
+## "PRÉVIA" while nothing is being recorded), and the Instagram Reels safe zones,
 ## the bands at the top and bottom (and the thin side margins) where the app draws its
 ## own buttons, caption and profile over the video. What matters in the shot belongs in
 ## the clear area between them.
@@ -18,6 +19,8 @@ const GUIDE_WIDTH: float = 1.5
 const GUIDE_DASH: float = 8.0
 const REC_COLOR: Color = Color(0.93, 0.16, 0.16)
 const TEXT_COLOR: Color = Color(1.0, 1.0, 1.0, 0.95)
+const PREVIEW_COLOR: Color = Color(1.0, 1.0, 1.0, 0.6)
+const PREVIEW_TEXT: String = "PRÉVIA"
 const BLINK_SECONDS: float = 0.5
 ## Sizes relative to the frame's height, so the look is the same in any window.
 const DOT_RADIUS_FRACTION: float = 0.009
@@ -26,10 +29,17 @@ const MARGIN_FRACTION: float = 0.03
 const SECONDS_PER_MINUTE: int = 60
 
 var _elapsed_seconds: float = 0.0
+var _is_recording: bool = false
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Recording shows the red REC with its clock from zero; not recording, the preview label.
+func set_recording(is_recording: bool) -> void:
+	_is_recording = is_recording
+	restart_clock()
 
 
 ## The REC clock starts again from zero.
@@ -83,11 +93,14 @@ func _draw_rec_and_clock() -> void:
 	var font_size: int = maxi(int(size.y * FONT_SIZE_FRACTION), 8)
 	var font: Font = ThemeDB.fallback_font
 	var dot_center: Vector2 = Vector2(margin + dot_radius, margin + dot_radius)
+	# Text centered on the dot: the baseline sits half the letters' height below its center.
+	var baseline: float = dot_center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
+	if not _is_recording:
+		draw_string(font, Vector2(margin, baseline), PREVIEW_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, PREVIEW_COLOR)
+		return
 	var is_dot_lit: bool = int(_elapsed_seconds / BLINK_SECONDS) % 2 == 0
 	if is_dot_lit:
 		draw_circle(dot_center, dot_radius, REC_COLOR)
 	var text_left: float = dot_center.x + dot_radius * 2.0
-	# Text centered on the dot: the baseline sits half the letters' height below its center.
-	var baseline: float = dot_center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
 	var text: String = "REC  " + format_clock(_elapsed_seconds)
 	draw_string(font, Vector2(text_left, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, TEXT_COLOR)

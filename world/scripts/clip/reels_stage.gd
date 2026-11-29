@@ -37,8 +37,13 @@ func turn_on(clip_camera: Camera3D) -> void:
 	_camera.copy(clip_camera)
 	_camera.current = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_overlay.restart_clock()
+	_overlay.set_recording(false)
 	show()
+
+
+## Switches the overlay between the preview label and the red REC with its clock.
+func show_recording(is_recording: bool) -> void:
+	_overlay.set_recording(is_recording)
 
 
 ## Off, the SubViewport stops rendering: the world is drawn once again, as before.
