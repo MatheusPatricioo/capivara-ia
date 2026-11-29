@@ -17,6 +17,7 @@ from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.metered_language_model import MeteredLanguageModel
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
+from src.application.rest_keeper import HomeboundBody, RestKeeper
 from src.application.self_care import SelfCare
 from src.application.token_budget import HourlyTokenBudget
 from src.application.voice_mode_switch import VoiceModeSwitch
@@ -41,6 +42,7 @@ from src.domain.discovery_memory import DiscoveryMemory
 from src.domain.feelings.appraisal import EmotionalEvent, EventKind
 from src.domain.feelings.behavior import cycle_pace
 from src.domain.language_model import StructuredLanguageModel
+from src.domain.rest import Rest
 from src.infrastructure.jsonl_search_log import SEARCH_LOG_RELATIVE_PATH, JsonlSearchLog
 from src.infrastructure.logging_setup import configure_logging
 from src.infrastructure.markdown_discovery_repository import MarkdownDiscoveryRepository
@@ -76,6 +78,11 @@ FEELINGS_TEMPLATE_NAME = "feelings"
 # Each message corrects the sun in the world, which moves it on its own in between.
 SKY_PUBLISH_INTERVAL_SECONDS = 10.0
 SECONDS_PER_MINUTE = 60.0
+REST_ANNOUNCEMENTS = {
+    Rest.AWAKE: "A capivara saiu da casinha para viver o dia.",
+    Rest.SLEEPING: "Anoiteceu: a capivara foi dormir na casinha (os ciclos pausam até amanhecer).",
+    Rest.SHELTERING: "Está chovendo: a capivara ficou na casinha, pensativa.",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -255,6 +262,16 @@ def think_aloud_and_write(diary_keeper: DiaryKeeper) -> Callable[[str], None]:
     return print_and_keep
 
 
+def show_and_announce_rest(body: WebSocketBody) -> Callable[[Rest], None]:
+    """Each change of her rest goes to the world and is told in the terminal."""
+
+    def show_and_announce(rest: Rest) -> None:
+        body.show_rest(rest)
+        print(REST_ANNOUNCEMENTS[rest] + "\n", flush=True)
+
+    return show_and_announce
+
+
 def build_saved_things_answerer(settings: Settings) -> WorldRequestHandler:
     """Lets the world show her notes, drawings and searches without reading the disk."""
     return WorldRequestHandler(
@@ -293,13 +310,18 @@ def main() -> None:
         if heart is not None:
             heart.watch(body.show_feelings)
             body.show_feelings(heart.check_in())
+        rest_keeper = RestKeeper(on_change=show_and_announce_rest(body))
+        # Her tools, letters and self-care move this body: it stays home while she rests.
+        home_body = HomeboundBody(body, rest_keeper.now)
         language_model = build_language_model(
             settings, http_client, budget, on_awake=announce_awake(world_server)
         )
         world_sky = build_world_sky(settings, weather_client)
-        world_now = WorldNow(world_sky.look, load_prompt(WORLD_NOW_NAME)).compose
+        world_now = WorldNow(
+            world_sky.look, load_prompt(WORLD_NOW_NAME), rest=rest_keeper.now
+        ).compose
         letters = build_letters(
-            settings, heart, world_server, world_events, language_model, system_prompt, body
+            settings, heart, world_server, world_events, language_model, system_prompt, home_body
         )
         inner_voice = build_inner_voice(
             settings,
@@ -327,7 +349,7 @@ def main() -> None:
                 language_model,
                 system_prompt,
                 tools=build_capybara_tools(
-                    settings, language_model, http_client, body, memory, heart
+                    settings, language_model, http_client, home_body, memory, heart
                 ),
                 max_steps=settings.max_tool_steps,
                 tool_result_reminder=tool_result_reminder,
@@ -335,7 +357,7 @@ def main() -> None:
                 before_step=presence.wait_while_talking,
             )
 
-        self_care, pace = feeling_hooks(heart, body)
+        self_care, pace = feeling_hooks(heart, home_body)
         loop = AutonomousLoop(
             start_conversation,
             budget,
@@ -346,6 +368,7 @@ def main() -> None:
             before_cycle=before_each_cycle(self_care, letters),
             pace=pace,
             wait_for_turn=presence.wait_while_talking,
+            is_asleep=rest_keeper.is_asleep,
         )
         print(
             f"A capivara está viva. Abra o mundo no Godot (ws://{settings.world_server_host}:"
@@ -353,7 +376,12 @@ def main() -> None:
         )
         print(describe_sky(settings, world_sky.look()) + "\n")
         with (
-            SkyBroadcaster(world_sky, world_server, SKY_PUBLISH_INTERVAL_SECONDS),
+            SkyBroadcaster(
+                world_sky,
+                world_server,
+                SKY_PUBLISH_INTERVAL_SECONDS,
+                on_published=rest_keeper.update,
+            ),
             SerialWorker("creator-chat") as chat_worker,
         ):
             world_events.when_creator_said(listen_to_creator(creator_chat, chat_worker))

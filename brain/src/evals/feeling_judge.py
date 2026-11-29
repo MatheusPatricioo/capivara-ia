@@ -9,8 +9,9 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
 
+from src.domain.evidence import quote_is_in
 from src.domain.language_model import ChatMessage, Role, StructuredLanguageModel
-from src.evals.faithfulness_judge import JudgeError, quote_is_in
+from src.evals.faithfulness_judge import JudgeError
 from src.evals.feeling_scenarios import Tone
 
 TONE_SCHEMA: dict[str, object] = {

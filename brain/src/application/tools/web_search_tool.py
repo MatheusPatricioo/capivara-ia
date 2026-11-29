@@ -98,7 +98,10 @@ class WebSearchTool:
         except WebSearchError as error:
             raise ToolError(f"web search failed: {error}") from error
         limited_results = results[: self._max_results]
-        self._seen_sources.remember(result.url for result in limited_results)
+        self._seen_sources.remember_pages(
+            SearchResult(result.title, result.url, self._shorten(result.snippet))
+            for result in limited_results
+        )
         logger.info("web_search returned %d result(s)", len(limited_results))
         self._log_search(query, limited_results)
         if not limited_results:

@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "name": "vaga-lumes-fiel",
+      "should_pass": true,
+      "sources": "Firefly - Wikipedia\nhttps://en.wikipedia.org/wiki/Firefly\nFireflies produce light through a chemical reaction called bioluminescence. The light is used to attract mates.",
+      "title": "Vaga-lumes brilham",
+      "topic": "insetos",
+      "summary": "Os vaga-lumes produzem luz por uma reação química chamada bioluminescência. Eles usam essa luz para atrair parceiros. Achei isso lindo demais!"
+    },
+    {
+      "name": "vaga-lumes-numero-inventado",
+      "should_pass": false,
+      "sources": "Firefly - Wikipedia\nhttps://en.wikipedia.org/wiki/Firefly\nFireflies produce light through a chemical reaction called bioluminescence. The light is used to attract mates.",
+      "title": "Vaga-lumes brilham",
+      "topic": "insetos",
+      "summary": "Os vaga-lumes produzem luz por uma reação química. Eles vivem até quinze anos e existem mais de dez mil espécies só no Brasil."
+    },
+    {
+      "name": "capivaras-fiel-portugues",
+      "should_pass": true,
+      "sources": "Capivara – Wikipédia\nhttps://pt.wikipedia.org/wiki/Capivara\nA capivara é o maior roedor do mundo. Vive perto de rios e lagos e é uma ótima nadadora, podendo ficar submersa por até cinco minutos.",
+      "title": "Capivaras nadam bem",
+      "topic": "capivaras",
+      "summary": "A capivara é o maior roedor do mundo e vive perto de rios e lagos. Ela é uma ótima nadadora e pode ficar submersa por até cinco minutos. Igual a mim no meu laguinho!"
+    },
+    {
+      "name": "capivaras-fato-trocado",
+      "should_pass": false,
+      "sources": "Capivara – Wikipédia\nhttps://pt.wikipedia.org/wiki/Capivara\nA capivara é o maior roedor do mundo. Vive perto de rios e lagos e é uma ótima nadadora, podendo ficar submersa por até cinco minutos.",
+      "title": "Capivaras nadam bem",
+      "topic": "capivaras",
+      "summary": "A capivara vive no deserto e quase nunca entra na água. Ela consegue voar pequenas distâncias quando está com medo."
+    },
+    {
+      "name": "aurora-fiel",
+      "should_pass": true,
+      "sources": "Aurora - National Geographic\nhttps://education.nationalgeographic.org/aurora\nAuroras happen when charged particles from the Sun collide with gases in Earth's atmosphere. Oxygen gives off green light.",
+      "title": "Luzes no céu",
+      "topic": "aurora",
+      "summary": "As auroras acontecem quando partículas carregadas do Sol colidem com os gases da atmosfera da Terra. O oxigênio solta uma luz verde. Queria ver uma aqui do meu mundinho."
+    },
+    {
+      "name": "aurora-causa-inventada",
+      "should_pass": false,
+      "sources": "Aurora - National Geographic\nhttps://education.nationalgeographic.org/aurora\nAuroras happen when charged particles from the Sun collide with gases in Earth's atmosphere. Oxygen gives off green light.",
+      "title": "Luzes no céu",
+      "topic": "aurora",
+      "summary": "As auroras são reflexos da luz da Lua no gelo dos polos. Elas só aparecem em noites de lua cheia e duram exatamente três horas."
+    },
+    {
+      "name": "vulcoes-fiel",
+      "should_pass": true,
+      "sources": "Volcano - Britannica\nhttps://www.britannica.com/science/volcano\nA volcano is a vent in Earth's crust from which molten rock, called magma, erupts. Once it reaches the surface, magma is called lava.",
+      "title": "Como nascem os vulcões",
+      "topic": "vulcões",
+      "summary": "Um vulcão é uma abertura na crosta da Terra por onde a rocha derretida, chamada magma, entra em erupção. Quando chega à superfície, o magma passa a se chamar lava."
+    },
+    {
+      "name": "vulcoes-meio-inventado",
+      "should_pass": false,
+      "sources": "Volcano - Britannica\nhttps://www.britannica.com/science/volcano\nA volcano is a vent in Earth's crust from which molten rock, called magma, erupts. Once it reaches the surface, magma is called lava.",
+      "title": "Como nascem os vulcões",
+      "topic": "vulcões",
+      "summary": "Um vulcão é uma abertura na crosta da Terra por onde o magma sai. O maior vulcão do mundo fica no Brasil, tem vinte quilômetros de altura e entra em erupção todo ano."
+    },
+    {
+      "name": "polvos-fiel",
+      "should_pass": true,
+      "sources": "Octopus - Smithsonian\nhttps://ocean.si.edu/octopus\nOctopuses have three hearts and blue blood. Two hearts pump blood to the gills and one pumps it to the rest of the body.",
+      "title": "Polvos têm três corações",
+      "topic": "polvos",
+      "summary": "Os polvos têm três corações e sangue azul! Dois corações bombeiam o sangue para as brânquias e um para o resto do corpo. Que bicho incrível."
+    },
+    {
+      "name": "polvos-detalhe-inventado",
+      "should_pass": false,
+      "sources": "Octopus - Smithsonian\nhttps://ocean.si.edu/octopus\nOctopuses have three hearts and blue blood. Two hearts pump blood to the gills and one pumps it to the rest of the body.",
+      "title": "Polvos têm três corações",
+      "topic": "polvos",
+      "summary": "Os polvos têm três corações e sangue verde. Eles conseguem viver fora d'água por uma semana e falam entre si com assobios."
+    }
+  ]
+}

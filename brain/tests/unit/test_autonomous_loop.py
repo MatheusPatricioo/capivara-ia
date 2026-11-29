@@ -335,3 +335,18 @@ def test_a_skipped_cycle_leaves_no_trace(
     traced_loop(language_model, budget, recorded_spans).run_cycle()
 
     assert recorded_spans.finished == ()
+
+
+def test_skips_the_cycle_while_she_is_asleep(
+    budget: HourlyTokenBudget, language_model: ThinkingLanguageModel
+) -> None:
+    sleeping_loop = AutonomousLoop(
+        lambda: Conversation(language_model, "You are a capybara."),
+        budget,
+        lambda: INNER_VOICE,
+        INTERVAL_SECONDS,
+        is_asleep=lambda: True,
+    )
+
+    assert sleeping_loop.run_cycle() is None
+    assert language_model.received_messages == []

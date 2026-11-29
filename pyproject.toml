@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "ddgs",
     "httpx",
+    # The MCP server (python -m src.capybara_mcp): her knowledge for any MCP client.
+    "mcp>=2.3,<3",
     # Tracing: the brain opens spans with the API; the SDK and the OTLP exporter send them
     # to Langfuse when TRACING_ENABLED=true (see docs/observabilidade.md).
     "opentelemetry-api",

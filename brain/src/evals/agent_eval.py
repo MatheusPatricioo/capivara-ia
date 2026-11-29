@@ -10,6 +10,7 @@ from src.application.drawing_artist import SavedDrawing
 from src.application.inner_voice import InnerVoice
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.repeated_suggestions import RepeatedSuggestions
+from src.application.review_gate import ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.recall_memory_tool import RecallMemoryTool
 from src.application.tools.save_discovery_tool import SaveDiscoveryTool
@@ -68,6 +69,8 @@ class AgentEvalSetup:
     """Offer recall_memory, as MEMORY_RECALL_TOOL does in the live capybara."""
     recovered_tool_calls: Callable[[], int]
     """How many tool calls the model has written as text so far (read before and after)."""
+    review_gate: Callable[[], ReviewGate] | None = None
+    """A fresh source reviewer gate for each run (None: the run has no reviewer)."""
 
 
 @dataclass
@@ -131,6 +134,7 @@ def _build_world(scenario: AgentScenario, setup: AgentEvalSetup) -> _ScenarioWor
         illustrate=_no_drawing,
         saved_discoveries=saved_discoveries,
         follow_up=setup.prompts.suggestion_invitation,
+        review_gate=setup.review_gate() if setup.review_gate else None,
     )
     suggest_improvement = SuggestImprovementTool(
         suggestions,

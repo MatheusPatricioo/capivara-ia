@@ -79,3 +79,13 @@ def test_starting_publishes_right_away(
 
 def test_fixed_weather_always_has_the_chosen_sky() -> None:
     assert FixedWeatherForecast(Sky.STORM).current().sky is Sky.STORM
+
+
+def test_hands_every_sky_it_sends_to_the_listener(
+    rainy_noon: WorldSky, broadcaster: RecordingBroadcaster
+) -> None:
+    seen: list[SkyView] = []
+
+    SkyBroadcaster(rainy_noon, broadcaster, ONE_HOUR, on_published=seen.append).publish()
+
+    assert [view.weather.sky for view in seen if view.weather is not None] == [Sky.RAIN]

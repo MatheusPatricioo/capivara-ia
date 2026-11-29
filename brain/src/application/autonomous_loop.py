@@ -21,6 +21,10 @@ def _do_nothing() -> None:
     pass
 
 
+def _never() -> bool:
+    return False
+
+
 def _steady_pace() -> float:
     return 1.0
 
@@ -53,6 +57,7 @@ class AutonomousLoop:
         before_cycle: Callable[[], None] = _do_nothing,
         pace: Callable[[], float] = _steady_pace,
         wait_for_turn: Callable[[], None] = _do_nothing,
+        is_asleep: Callable[[], bool] = _never,
         tracer: Tracer | None = None,
     ) -> None:
         self._start_conversation = start_conversation
@@ -65,6 +70,7 @@ class AutonomousLoop:
         self._before_cycle = before_cycle
         self._pace = pace
         self._wait_for_turn = wait_for_turn
+        self._is_asleep = is_asleep
         self._tracer = tracer or trace.get_tracer(__name__)
 
     def run(self, cycles: int | None = None) -> None:
@@ -79,6 +85,9 @@ class AutonomousLoop:
     def run_cycle(self) -> str | None:
         """Returns what the capybara thought, or None when the cycle was skipped or failed."""
         self._wait_for_turn()
+        if self._is_asleep():
+            logger.info("Cycle skipped: she is asleep in her house")
+            return None
         if not self._budget.has_room():
             logger.info(
                 "Cycle skipped: %d tokens used in the last hour",

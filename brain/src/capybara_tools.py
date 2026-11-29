@@ -10,8 +10,10 @@ from src.application.doodle_category_chooser import DoodleCategoryChooser
 from src.application.drawing_artist import DrawingArtist
 from src.application.fallback_web_searcher import FallbackWebSearcher
 from src.application.illustrate_discovery import IllustrateDiscovery
+from src.application.llm_source_reviewer import LlmSourceReviewer
 from src.application.remembering_discovery_repository import RememberingDiscoveryRepository
 from src.application.repeated_suggestions import RepeatedSuggestions
+from src.application.review_gate import ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.embodied_tool import EmbodiedTool
 from src.application.tools.feeling_tool import Feeler, FeelingTool, always, search_feeling
@@ -61,6 +63,7 @@ CHOOSE_DOODLE_PROMPT_NAME = "choose_doodle"
 # Measured on real moments right after a save: 0/20 suggestions with the rule only in the
 # system prompt, about 1 in 10 with this invitation (all concrete and in the right moments).
 SUGGESTION_INVITATION_PROMPT_NAME = "suggestion_invitation"
+SOURCE_REVIEWER_PROMPT_NAME = "source_reviewer"
 
 
 def build_capybara_tools(
@@ -91,7 +94,7 @@ def build_capybara_tools(
     seen_sources = SeenSources()
     saved_discoveries = ConversationDiscoveries()
     web_search_tool = WebSearchTool(
-        _build_web_searcher(settings, http_client),
+        build_web_searcher(settings, http_client),
         seen_sources=seen_sources,
         search_history=JsonSearchHistory(settings.discoveries_dir / SEARCH_HISTORY_FILE_NAME),
         search_log=JsonlSearchLog(settings.discoveries_dir / SEARCH_LOG_RELATIVE_PATH),
@@ -104,6 +107,7 @@ def build_capybara_tools(
         illustrate=illustrator.illustrate,
         saved_discoveries=saved_discoveries,
         follow_up=load_prompt(SUGGESTION_INVITATION_PROMPT_NAME),
+        review_gate=build_review_gate(settings, language_model),
     )
     suggest_improvement_tool = _build_suggest_improvement_tool(
         settings, http_client, saved_discoveries
@@ -155,7 +159,24 @@ def _build_illustrator(
     )
 
 
-def _build_web_searcher(settings: Settings, http_client: httpx.Client) -> WebSearcher:
+def build_review_gate(
+    settings: Settings, language_model: StructuredLanguageModel
+) -> ReviewGate | None:
+    """The source reviewer, a second agent on the same local model with its own prompt.
+
+    A fresh gate per conversation: the rounds of rejection count within one conversation.
+    """
+    if not settings.reviewer_enabled:
+        return None
+    reviewer = LlmSourceReviewer(language_model, load_prompt(SOURCE_REVIEWER_PROMPT_NAME))
+    return ReviewGate(
+        reviewer,
+        min_supported_share=settings.reviewer_min_supported_share,
+        max_rounds=settings.reviewer_max_rounds,
+    )
+
+
+def build_web_searcher(settings: Settings, http_client: httpx.Client) -> WebSearcher:
     """DuckDuckGo (through ddgs) first; Wikipedia when it finds nothing, if a contact is set."""
     main_searcher = DuckDuckGoWebSearcher(
         DDGS(),
