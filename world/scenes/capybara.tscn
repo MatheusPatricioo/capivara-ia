@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/capybara_listening.gd" id="8_capybara_listening"]
 [ext_resource type="Script" path="res://scripts/capybara_speech_balloon.gd" id="9_capybara_speech_balloon"]
 [ext_resource type="Script" path="res://scripts/capybara_voice.gd" id="10_capybara_voice"]
+[ext_resource type="Script" path="res://scripts/capybara_home.gd" id="11_capybara_home"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_capybara"]
 radius = 0.4
@@ -34,6 +35,9 @@ script = ExtResource("2_capybara_wander")
 
 [node name="BrainDriver" type="Node" parent="."]
 script = ExtResource("5_capybara_brain_driver")
+
+[node name="Home" type="Node" parent="."]
+script = ExtResource("11_capybara_home")
 
 [node name="Feelings" type="Node" parent="."]
 script = ExtResource("6_capybara_feelings")

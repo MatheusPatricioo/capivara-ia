@@ -43,6 +43,9 @@ signal creator_talking_changed(talking: bool)
 ## Her creator closed the chat: she stops listening and goes back to her own life.
 signal conversation_ended
 signal connection_changed(is_connected: bool)
+## Her model finished loading, so she can think (true), or the brain went away (false).
+## Connected is not enough: the first minute after the brain starts, she is still waking up.
+signal awake_changed(is_awake: bool)
 ## The answer to a request sent with send_request(): it carries the same request_id.
 ## Use BrainQuestion.ask() to send a request and wait for its own reply.
 signal reply_received(reply: Dictionary)
@@ -68,6 +71,7 @@ var voice_mode: StringName = VOICE_MODE_CONVERSATION
 var _socket: WebSocketPeer = WebSocketPeer.new()
 var _url: String = DEFAULT_URL
 var _is_connected: bool = false
+var _is_awake: bool = false
 var _seconds_until_reconnect: float = 0.0
 var _sent_request_count: int = 0
 
@@ -223,6 +227,8 @@ func _handle_message(text: String) -> void:
 				StringName(str(message.get("weather", "unknown"))),
 			)
 			moon_changed.emit(float(message.get("moon_phase", 0.5)))
+		"awake":
+			_set_awake(true)
 		"listening":
 			listening_requested.emit(float(message.get("seconds", 0.0)))
 		"speech":
@@ -259,4 +265,18 @@ func _set_connected(is_connected: bool) -> void:
 	print("Brain %s (%s)" % ["connected" if is_connected else "disconnected", _url])
 	if is_connected:
 		_send_voice_mode()
+	else:
+		_set_awake(false)
 	connection_changed.emit(is_connected)
+
+
+func is_awake() -> bool:
+	return _is_awake
+
+
+func _set_awake(is_awake: bool) -> void:
+	if is_awake == _is_awake:
+		return
+	_is_awake = is_awake
+	print("Capybara %s" % ["woke up" if is_awake else "is asleep"])
+	awake_changed.emit(is_awake)

@@ -3,6 +3,22 @@
   "title": "Capivara IA: cérebro para mundo",
   "description": "Mensagens que o cérebro manda a um cliente visual: ordens para o corpo (para todos os clientes) e respostas a pedidos (só para o cliente que perguntou).",
   "$defs": {
+    "AwakeMessage": {
+      "description": "Her model finished loading (or gave up trying), so she can think: the world lets her\nout of her house. Remembered, so a world opened later knows she is already awake.",
+      "properties": {
+        "type": {
+          "const": "awake",
+          "default": "awake",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "AwakeMessage",
+      "type": "object",
+      "required": [
+        "type"
+      ]
+    },
     "DiaryDayMessage": {
       "properties": {
         "day": {
@@ -694,6 +710,7 @@
   },
   "discriminator": {
     "mapping": {
+      "awake": "#/$defs/AwakeMessage",
       "diary": "#/$defs/DiaryMessage",
       "discovery": "#/$defs/DiscoveryReply",
       "discovery_list": "#/$defs/DiscoveryListReply",
@@ -735,6 +752,9 @@
     },
     {
       "$ref": "#/$defs/HeardMessage"
+    },
+    {
+      "$ref": "#/$defs/AwakeMessage"
     },
     {
       "$ref": "#/$defs/DiscoveryListReply"

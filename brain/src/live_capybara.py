@@ -57,7 +57,7 @@ from src.infrastructure.traced_language_model import TracedLanguageModel
 from src.infrastructure.websocket_body import WebSocketBody
 from src.infrastructure.websocket_conversation_display import WebSocketConversationDisplay
 from src.infrastructure.world_event_router import WorldEventRouter
-from src.infrastructure.world_messages import NoticedMessage
+from src.infrastructure.world_messages import AwakeMessage, NoticedMessage
 from src.infrastructure.world_request_handler import WorldRequestHandler
 from src.infrastructure.world_server import WorldServer
 from src.long_term_memory import open_long_term_memory
@@ -112,19 +112,31 @@ def build_attention_inbox(settings: Settings) -> AttentionInbox:
     )
 
 
+def announce_awake(world_server: WorldServer) -> Callable[[], None]:
+    """Tells the world she woke up, so she leaves her house. Remembered for later worlds."""
+
+    def announce() -> None:
+        world_server.broadcast(AwakeMessage(), remember=True)
+
+    return announce
+
+
 def build_language_model(
-    settings: Settings, http_client: httpx.Client, budget: HourlyTokenBudget
+    settings: Settings,
+    http_client: httpx.Client,
+    budget: HourlyTokenBudget,
+    on_awake: Callable[[], None],
 ) -> MeteredLanguageModel:
     """The local model, with every call traced (when tracing is on) and counted against
     the hourly token budget. It starts loading in the background right away, so the first
-    reply does not wait for the disk."""
+    reply does not wait for the disk, and on_awake runs when that loading ends."""
     ollama_model = OllamaLanguageModel(
         client=http_client,
         model=settings.ollama_model,
         generation_options=settings.ollama_generation_options(),
         keep_alive=settings.ollama_keep_alive,
     )
-    warm_up_in_background(ollama_model)
+    warm_up_in_background(ollama_model, on_finished=on_awake)
     traced_model = TracedLanguageModel(
         ollama_model,
         model_name=settings.ollama_model,
@@ -281,7 +293,9 @@ def main() -> None:
         if heart is not None:
             heart.watch(body.show_feelings)
             body.show_feelings(heart.check_in())
-        language_model = build_language_model(settings, http_client, budget)
+        language_model = build_language_model(
+            settings, http_client, budget, on_awake=announce_awake(world_server)
+        )
         world_sky = build_world_sky(settings, weather_client)
         world_now = WorldNow(world_sky.look, load_prompt(WORLD_NOW_NAME)).compose
         letters = build_letters(

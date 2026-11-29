@@ -140,6 +140,13 @@ class HeardMessage(BaseModel):
     text: str
 
 
+class AwakeMessage(BaseModel):
+    """Her model finished loading (or gave up trying), so she can think: the world lets her
+    out of her house. Remembered, so a world opened later knows she is already awake."""
+
+    type: Literal["awake"] = "awake"
+
+
 WorldMessage = (
     GoToMessage
     | FeelingsMessage
@@ -149,6 +156,7 @@ WorldMessage = (
     | ListeningMessage
     | SpeechMessage
     | HeardMessage
+    | AwakeMessage
 )
 
 MAX_THING_ID_LENGTH = 64

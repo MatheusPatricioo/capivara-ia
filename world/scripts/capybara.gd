@@ -79,7 +79,7 @@ func set_filmed(is_filmed: bool) -> void:
 ## Sends the capybara to the interaction point with this id (bed, food_bowl, computer...).
 ## Returns false when no point has that id, so the caller can report the mistake.
 func go_to_point(point_id: StringName, speed_scale: float = 1.0) -> bool:
-	var point: InteractionPoint = _find_interaction_point(point_id)
+	var point: InteractionPoint = find_interaction_point(point_id)
 	if point == null:
 		push_warning("Unknown interaction point: %s" % point_id)
 		return false
@@ -103,7 +103,8 @@ func stop_and_face(target: Vector3) -> void:
 	_is_facing_look_target = true
 
 
-func _find_interaction_point(point_id: StringName) -> InteractionPoint:
+## The interaction point with this id, or null when the world has none.
+func find_interaction_point(point_id: StringName) -> InteractionPoint:
 	for node: Node in get_tree().get_nodes_in_group(InteractionPoint.GROUP):
 		var point: InteractionPoint = node as InteractionPoint
 		if point != null and point.point_id == point_id:

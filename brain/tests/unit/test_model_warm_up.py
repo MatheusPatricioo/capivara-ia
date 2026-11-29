@@ -57,3 +57,23 @@ def test_a_model_that_cannot_load_is_only_logged(caplog: pytest.LogCaptureFixtur
         warm_up_in_background(OfflineModel()).join(JOIN_TIMEOUT_SECONDS)
 
     assert "Could not load her model ahead of time" in caplog.text
+
+
+def test_tells_when_the_model_finished_loading(model: RecordingModel) -> None:
+    finished_calls: list[str] = []
+
+    warm_up_in_background(model, on_finished=lambda: finished_calls.append("finished")).join(
+        JOIN_TIMEOUT_SECONDS
+    )
+
+    assert finished_calls == ["finished"]
+
+
+def test_still_tells_it_finished_when_the_model_cannot_load() -> None:
+    finished_calls: list[str] = []
+
+    warm_up_in_background(
+        OfflineModel(), on_finished=lambda: finished_calls.append("finished")
+    ).join(JOIN_TIMEOUT_SECONDS)
+
+    assert finished_calls == ["finished"]
