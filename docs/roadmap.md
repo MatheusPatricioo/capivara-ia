@@ -11,7 +11,7 @@
   5. ~~**Observabilidade:** cada passo do agente (prompt, ferramenta, tokens, tempo) registrado com OpenTelemetry e visto num painel do Langfuse rodando no Docker, com os prompts versionados.~~ ✔ (veja [Observabilidade](observabilidade.md))
   6. **Reflexão e consolidação de memória:** de tempos em tempos ela relê as descobertas e escreve reflexões de nível mais alto, que também viram memória (como no artigo *Generative Agents*).
   7. **Defesa contra prompt injection:** páginas de ataque ("ignore suas instruções e...") nos evals, provando que conteúdo da web é tratado como dado, com uma camada de guardrail.
-  8. **Servidor MCP:** as descobertas e as ferramentas da capivara expostas pelo Model Context Protocol, para qualquer cliente MCP consultar.
+  8. ~~**Servidor MCP:** as descobertas e as ferramentas da capivara expostas pelo Model Context Protocol, para qualquer cliente MCP consultar.~~ ✔ (veja [Servidor MCP](mcp.md))
   9. **Multiagente:** papéis separados (pesquisadora, revisora que confere as fontes, artista) num fluxo orquestrado, medido pelos evals.
   10. **Fine-tuning com LoRA:** um modelo pequeno ajustado (Unsloth, no Colab grátis) com os logs de uso de ferramentas dela, comparado ao modelo base pelos evals.
   11. **Visão e desenhos inéditos:** um modelo de visão local confere se o desenho parece o que ela quis desenhar, e o Sketch-RNN cria desenhos inéditos em vez de escolher rabiscos prontos.

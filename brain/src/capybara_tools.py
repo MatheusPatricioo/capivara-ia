@@ -91,7 +91,7 @@ def build_capybara_tools(
     seen_sources = SeenSources()
     saved_discoveries = ConversationDiscoveries()
     web_search_tool = WebSearchTool(
-        _build_web_searcher(settings, http_client),
+        build_web_searcher(settings, http_client),
         seen_sources=seen_sources,
         search_history=JsonSearchHistory(settings.discoveries_dir / SEARCH_HISTORY_FILE_NAME),
         search_log=JsonlSearchLog(settings.discoveries_dir / SEARCH_LOG_RELATIVE_PATH),
@@ -155,7 +155,7 @@ def _build_illustrator(
     )
 
 
-def _build_web_searcher(settings: Settings, http_client: httpx.Client) -> WebSearcher:
+def build_web_searcher(settings: Settings, http_client: httpx.Client) -> WebSearcher:
     """DuckDuckGo (through ddgs) first; Wikipedia when it finds nothing, if a contact is set."""
     main_searcher = DuckDuckGoWebSearcher(
         DDGS(),
