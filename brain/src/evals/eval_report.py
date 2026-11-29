@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from statistics import mean
 
 from src.evals.agent_run import AgentRun, GradedRun
+from src.evals.agent_trace import ToolCallRecord
 from src.evals.faithfulness_judge import FaithfulnessVerdict
 from src.evals.feeling_eval import FeelingRun
 from src.evals.retrieval_metrics import (
@@ -14,6 +15,10 @@ from src.evals.retrieval_metrics import (
     summarize_decisions,
 )
 from src.evals.retrieval_variants import VariantResult
+from src.evals.reviewer_eval import ReviewerRun, ReviewerSummary, sweep_thresholds
+
+# How a refusal by the source reviewer starts (see review_gate.py).
+REVIEWER_MARKER = "the source reviewer"
 
 
 @dataclass(frozen=True)
@@ -29,6 +34,7 @@ def render_report(
     retrieval: Sequence[VariantResult],
     graded_runs: Sequence[GradedRun],
     feeling_runs: Sequence[FeelingRun] = (),
+    reviewer_runs: Sequence[ReviewerRun] = (),
 ) -> str:
     sections = [
         f"# {header.title}",
@@ -43,7 +49,60 @@ def render_report(
         sections.append(_agent_section(graded_runs))
     if feeling_runs:
         sections.append(_feelings_section(feeling_runs))
+    if reviewer_runs:
+        sections.append(_reviewer_section(reviewer_runs))
     return "\n\n".join(sections) + "\n"
+
+
+def _reviewer_section(runs: Sequence[ReviewerRun]) -> str:
+    summary = ReviewerSummary.of(list(runs))
+    metrics = [
+        (
+            "Rascunhos com fato inventado barrados",
+            _share(summary.invented_caught, summary.invented_total),
+        ),
+        (
+            "Rascunhos fiéis barrados por engano",
+            _share(summary.faithful_rejected, summary.faithful_total),
+        ),
+        ("Sem veredito (falha da revisora)", _share(summary.no_verdict, len(runs))),
+    ]
+    lines = ["## Revisora de fontes", "", "| Métrica | Valor |", "|---|---|"]
+    lines += [f"| {label} | {value} |" for label, value in metrics]
+    lines += [
+        "",
+        "| Limite de aprovação | Inventados barrados | Fiéis barrados por engano |",
+        "|---|---|---|",
+    ]
+    lines += [
+        f"| {outcome.min_supported_share:.2f} "
+        f"| {_share(outcome.invented_caught, outcome.invented_total)} "
+        f"| {_share(outcome.faithful_rejected, outcome.faithful_total)} |"
+        for outcome in sweep_thresholds(list(runs))
+    ]
+    lines += ["", "| Caso | Esperado | Acertou |", "|---|---|---|"]
+    lines += [f"| {name} | {expected} | {share} |" for name, expected, share in _case_shares(runs)]
+    wrong = [run for run in runs if not run.is_right and run.unsupported_claims]
+    if wrong:
+        lines += ["", "Afirmações sem citação nos casos errados:", ""]
+        lines += [
+            f"- {run.case.name}: {claim}" for run in wrong for claim in run.unsupported_claims
+        ]
+    return "\n".join(lines)
+
+
+def _case_shares(runs: Sequence[ReviewerRun]) -> list[tuple[str, str, str]]:
+    results: dict[str, list[ReviewerRun]] = {}
+    for run in runs:
+        results.setdefault(run.case.name, []).append(run)
+    return [
+        (
+            name,
+            "passa" if case_runs[0].case.should_pass else "barra",
+            _share(sum(run.is_right for run in case_runs), len(case_runs)),
+        )
+        for name, case_runs in results.items()
+    ]
 
 
 def _feelings_section(runs: Sequence[FeelingRun]) -> str:
@@ -137,6 +196,7 @@ def _agent_section(graded_runs: Sequence[GradedRun]) -> str:
         ("Tokens por execução (média)", f"{mean(run.trace.tokens for run in runs):.0f}"),
         ("Chamadas de ferramenta", str(len(tool_calls))),
         ("Chamadas recusadas pela ferramenta", _share(refused_calls, len(tool_calls))),
+        ("Descobertas barradas pela revisora", str(_reviewer_rejections(tool_calls))),
         ("Chamadas escritas como texto (resgatadas)", _share(recovered, len(tool_calls))),
         ("Descobertas julgadas", str(len(verdicts))),
         ("Fiéis às páginas (juiz)", _share(faithful, len(verdicts))),
@@ -180,6 +240,10 @@ def _mean_score(verdicts: Sequence[FaithfulnessVerdict]) -> str:
     if not verdicts:
         return "—"
     return f"{mean(verdict.score for verdict in verdicts):.0%}"
+
+
+def _reviewer_rejections(tool_calls: Sequence[ToolCallRecord]) -> int:
+    return sum(call.failed and REVIEWER_MARKER in call.result for call in tool_calls)
 
 
 def _replies(runs: Sequence[AgentRun]) -> list[int]:

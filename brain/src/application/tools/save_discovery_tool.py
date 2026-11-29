@@ -2,9 +2,12 @@ import logging
 from collections.abc import Callable
 from datetime import date
 
+from opentelemetry import trace
 from pydantic import Field, field_validator
 
+from src.application import tracing
 from src.application.drawing_artist import SavedDrawing
+from src.application.review_gate import DiscoveryRejectedError, ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.seen_sources import SeenSources
 from src.application.tools.tool_arguments import (
@@ -18,6 +21,7 @@ from src.domain.language_model import ToolDefinition
 from src.domain.tool import ToolError
 
 ALLOWED_URL_PREFIXES = ("http://", "https://")
+ARTIST_AGENT_NAME = "artista"
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +52,14 @@ class SaveDiscoveryArguments(ToolArguments):
 
 
 class SaveDiscoveryTool:
+    """The end of the research flow, where the team meets:
+
+    1. the researcher (the conversation calling this tool) hands in a discovery;
+    2. the source reviewer checks every fact against the pages she cited (review_gate);
+    3. only then it is saved;
+    4. and the artist sketches it (illustrate).
+    """
+
     def __init__(
         self,
         repository: DiscoveryRepository,
@@ -56,8 +68,12 @@ class SaveDiscoveryTool:
         illustrate: Callable[[Discovery], SavedDrawing | None] | None = None,
         saved_discoveries: ConversationDiscoveries | None = None,
         follow_up: str = "",
+        review_gate: ReviewGate | None = None,
     ) -> None:
         """illustrate is offered every discovery right after it is saved (None: no drawing).
+
+        review_gate, when given, must approve each discovery before it is saved; a rejection
+        goes back to her as a tool error saying what to fix.
 
         saved_discoveries, when given, receives every discovery saved in this conversation.
         follow_up is added at the end of every successful save result (like the invitation
@@ -70,6 +86,8 @@ class SaveDiscoveryTool:
         self._illustrate = illustrate
         self._saved_discoveries = saved_discoveries
         self._follow_up = follow_up.strip()
+        self._review_gate = review_gate
+        self._tracer = trace.get_tracer(__name__)
 
     @property
     def definition(self) -> ToolDefinition:
@@ -92,6 +110,7 @@ class SaveDiscoveryTool:
             sources=self._sources(parsed.sources),
             discovered_on=self._today(),
         )
+        self._review(discovery)
         try:
             file_name = self._repository.save(discovery)
         except DiscoveryStorageError as error:
@@ -99,8 +118,29 @@ class SaveDiscoveryTool:
         logger.info("Discovery saved: %s (sources: %s)", file_name, ", ".join(discovery.sources))
         if self._saved_discoveries is not None:
             self._saved_discoveries.remember(discovery)
-        saved_drawing = self._illustrate(discovery) if self._illustrate else None
+        saved_drawing = self._sketch(discovery)
         return self._with_follow_up(self._result_message(file_name, saved_drawing))
+
+    def _review(self, discovery: Discovery) -> None:
+        if self._review_gate is None:
+            return
+        evidence = self._seen_sources.evidence_for(discovery.sources)
+        try:
+            self._review_gate.check(discovery, evidence)
+        except DiscoveryRejectedError as error:
+            raise ToolError(str(error)) from error
+
+    def _sketch(self, discovery: Discovery) -> SavedDrawing | None:
+        """The artist's turn, as its own agent span in the trace."""
+        if self._illustrate is None:
+            return None
+        with self._tracer.start_as_current_span("artist") as span:
+            span.set_attribute(tracing.OBSERVATION_TYPE, tracing.AGENT)
+            span.set_attribute(tracing.AGENT_NAME, ARTIST_AGENT_NAME)
+            tracing.record_input(span, discovery.title)
+            saved_drawing = self._illustrate(discovery)
+            tracing.record_output(span, saved_drawing.file_name if saved_drawing else None)
+            return saved_drawing
 
     def _with_follow_up(self, message: str) -> str:
         """The follow-up comes last, the part of a tool result the model follows best."""

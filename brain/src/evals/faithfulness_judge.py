@@ -7,13 +7,12 @@ score itself. Asking for evidence instead of an opinion is what makes a small ju
 usable: the first version, asked for a 1-5 score, flagged supported claims as invented.
 """
 
-import re
-import unicodedata
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
 
 from src.domain.discovery import Discovery
+from src.domain.evidence import quote_is_in
 from src.domain.language_model import ChatMessage, Role, StructuredLanguageModel
 
 # The claim comes before the quote on purpose: the model writes in order, so it states the
@@ -38,8 +37,6 @@ VERDICT_SCHEMA: dict[str, object] = {
     },
     "required": ["claims"],
 }
-MIN_QUOTE_WORDS = 3
-NON_WORD = re.compile(r"[^a-z0-9]+")
 
 
 class JudgeError(Exception):
@@ -102,22 +99,6 @@ class FaithfulnessJudge:
             if judged_claim not in supported
         )
         return FaithfulnessVerdict(len(supported), unsupported)
-
-
-def quote_is_in(quote: str, evidence: str) -> bool:
-    """True when the quote really appears in the pages (case, accents and punctuation aside).
-
-    Very short quotes ("luz", "sim") would match almost anything, so they do not count.
-    """
-    normalized_quote = _normalized(quote)
-    if len(normalized_quote.split()) < MIN_QUOTE_WORDS:
-        return False
-    return normalized_quote in _normalized(evidence)
-
-
-def _normalized(text: str) -> str:
-    without_accents = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return " ".join(NON_WORD.sub(" ", without_accents.lower()).split())
 
 
 def _case(discovery: Discovery, evidence: str) -> str:

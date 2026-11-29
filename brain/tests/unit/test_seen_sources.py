@@ -1,6 +1,7 @@
 import pytest
 
 from src.application.tools.seen_sources import SeenSources
+from src.domain.web_search import SearchResult
 
 SEARCHED_URL = "https://example.com/swim"
 UNSEEN_URL = "https://example.com/made-up"
@@ -50,3 +51,29 @@ def test_a_search_without_results_keeps_the_previous_ones(seen_sources: SeenSour
     seen_sources.remember([])
 
     assert seen_sources.latest_results == (SEARCHED_URL,)
+
+
+SWIM_PAGE = SearchResult("Capivaras nadam", SEARCHED_URL, "Ficam até cinco minutos debaixo d'água.")
+
+
+def test_a_remembered_page_counts_as_a_seen_source() -> None:
+    sources = SeenSources()
+    sources.remember_pages([SWIM_PAGE])
+
+    assert sources.contains(SEARCHED_URL)
+
+
+def test_gives_what_she_read_of_a_cited_source() -> None:
+    sources = SeenSources()
+    sources.remember_pages([SWIM_PAGE])
+
+    assert sources.evidence_for([SEARCHED_URL]) == (
+        "Capivaras nadam\nhttps://example.com/swim\nFicam até cinco minutos debaixo d'água."
+    )
+
+
+def test_gives_no_evidence_for_a_page_she_never_read() -> None:
+    sources = SeenSources()
+    sources.remember_pages([SWIM_PAGE])
+
+    assert sources.evidence_for([UNSEEN_URL]) == ""

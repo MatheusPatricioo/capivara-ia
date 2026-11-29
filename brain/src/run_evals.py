@@ -13,15 +13,21 @@ capybara's real memory is never touched.
 
 import argparse
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 
 import httpx
 
+from src.application.llm_source_reviewer import LlmSourceReviewer
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
-from src.capybara_tools import SUGGESTION_INVITATION_PROMPT_NAME, TOOL_RESULT_REMINDER_OVERRIDES
+from src.application.review_gate import ReviewGate
+from src.capybara_tools import (
+    SOURCE_REVIEWER_PROMPT_NAME,
+    SUGGESTION_INVITATION_PROMPT_NAME,
+    TOOL_RESULT_REMINDER_OVERRIDES,
+)
 from src.domain.discovery_memory import DiscoveryMemory
 from src.evals.agent_eval import AgentEvalSetup, CapybaraPrompts, grade_run, run_scenario
 from src.evals.agent_run import GradedRun
@@ -38,6 +44,7 @@ from src.evals.retrieval_variants import (
     VariantResult,
     run_variant,
 )
+from src.evals.reviewer_eval import ReviewerCaseSet, ReviewerRun, run_reviewer_case
 from src.infrastructure.logging_setup import configure_logging
 from src.infrastructure.memory_database import prepare_side_database
 from src.infrastructure.ollama_language_model import OllamaLanguageModel
@@ -66,7 +73,8 @@ JUDGE_PROMPT_NAME = "judge_faithfulness"
 EVAL_DATABASE_SUFFIX = "eval"
 RECALL_LIMIT = 5
 DEFAULT_REPEATS = 3
-SUITES = ("all", "retrieval", "agent", "feelings")
+SUITES = ("all", "retrieval", "agent", "feelings", "reviewer")
+REVIEWER_CASES = EVALS_DIR / "datasets" / "reviewer_cases.json"
 FEELING_SCENARIOS = EVALS_DIR / "datasets" / "feeling_scenarios.json"
 TONE_JUDGE_PROMPT_NAME = "judge_feeling_tone"
 FEELING_DIARY_PROMPT_NAME = "feeling_diary"
@@ -98,7 +106,14 @@ def main(arguments: Sequence[str] | None = None) -> None:
             else []
         )
         graded_runs = (
-            _run_agent(settings, http_client, embedder, options.repeats, options.scenario)
+            _run_agent(
+                settings,
+                http_client,
+                embedder,
+                options.repeats,
+                options.scenario,
+                with_reviewer=options.revisora == "on",
+            )
             if options.suite in ("all", "agent")
             else []
         )
@@ -107,11 +122,16 @@ def main(arguments: Sequence[str] | None = None) -> None:
             if options.suite in ("all", "feelings")
             else []
         )
+        reviewer_runs = (
+            _run_reviewer(settings, http_client, options.repeats, options.scenario)
+            if options.suite in ("all", "reviewer")
+            else []
+        )
     title = f"Evals {date.today().isoformat()}" + (f" — {options.label}" if options.label else "")
     header = ReportHeader(
         title, settings.ollama_model, settings.ollama_embedding_model, options.repeats
     )
-    report = render_report(header, retrieval, graded_runs, feeling_runs)
+    report = render_report(header, retrieval, graded_runs, feeling_runs, reviewer_runs)
     report_file = _write_report(report, options.label)
     print(report)
     print(f"Relatório salvo em {report_file}")
@@ -122,6 +142,12 @@ def _parse_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--suite", choices=SUITES, default="all")
     parser.add_argument("--repeats", type=int, default=DEFAULT_REPEATS)
     parser.add_argument("--scenario", help="roda só o cenário com este nome")
+    parser.add_argument(
+        "--revisora",
+        choices=("on", "off"),
+        default="on",
+        help="o eval de agente roda com ou sem a revisora de fontes (padrão: on)",
+    )
     parser.add_argument("--label", default="", help="nome curto do relatório (ex: baseline)")
     return parser.parse_args(arguments)
 
@@ -174,6 +200,7 @@ def _run_agent(
     embedder: OllamaTextEmbedder,
     repeats: int,
     only_scenario: str | None,
+    with_reviewer: bool,
 ) -> list[GradedRun]:
     language_model = OllamaLanguageModel(
         client=http_client,
@@ -190,6 +217,7 @@ def _run_agent(
         recall_tool=settings.memory_recall_tool,
         suggestion_repeat_min_similarity=settings.suggestion_repeat_min_similarity,
         recovered_tool_calls=lambda: language_model.recovered_tool_call_count,
+        review_gate=_review_gate_factory(settings, language_model) if with_reviewer else None,
     )
     judge = FaithfulnessJudge(language_model, load_prompt(JUDGE_PROMPT_NAME, EVAL_PROMPTS_DIR))
     scenarios = [
@@ -206,6 +234,43 @@ def _run_agent(
             run = run_scenario(scenario, setup)
             graded_runs.append(grade_run(run, scenario, judge))
     return graded_runs
+
+
+def _review_gate_factory(
+    settings: Settings, language_model: OllamaLanguageModel
+) -> Callable[[], ReviewGate]:
+    reviewer = LlmSourceReviewer(language_model, load_prompt(SOURCE_REVIEWER_PROMPT_NAME))
+
+    def fresh_gate() -> ReviewGate:
+        return ReviewGate(
+            reviewer,
+            min_supported_share=settings.reviewer_min_supported_share,
+            max_rounds=settings.reviewer_max_rounds,
+        )
+
+    return fresh_gate
+
+
+def _run_reviewer(
+    settings: Settings, http_client: httpx.Client, repeats: int, only_case: str | None
+) -> list[ReviewerRun]:
+    language_model = OllamaLanguageModel(
+        client=http_client,
+        model=settings.ollama_model,
+        generation_options=settings.ollama_generation_options(),
+    )
+    reviewer = LlmSourceReviewer(language_model, load_prompt(SOURCE_REVIEWER_PROMPT_NAME))
+    cases = [
+        case
+        for case in ReviewerCaseSet.load(REVIEWER_CASES).cases
+        if only_case is None or case.name == only_case
+    ]
+    runs: list[ReviewerRun] = []
+    for case in cases:
+        for attempt in range(1, repeats + 1):
+            print(f"Revisora: {case.name} ({attempt}/{repeats})...", flush=True)
+            runs.append(run_reviewer_case(case, reviewer, settings.reviewer_min_supported_share))
+    return runs
 
 
 def _run_feelings(

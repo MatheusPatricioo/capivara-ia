@@ -3,13 +3,9 @@ from datetime import date
 import pytest
 
 from src.domain.discovery import Discovery
+from src.domain.evidence import quote_is_in
 from src.domain.language_model import ChatMessage, StructuredReply
-from src.evals.faithfulness_judge import (
-    FaithfulnessJudge,
-    FaithfulnessVerdict,
-    JudgeError,
-    quote_is_in,
-)
+from src.evals.faithfulness_judge import FaithfulnessJudge, FaithfulnessVerdict, JudgeError
 
 DISCOVERY = Discovery(
     title="Vaga-lumes brilham",

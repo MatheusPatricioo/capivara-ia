@@ -4,12 +4,15 @@ from datetime import date
 import pytest
 
 from src.application.drawing_artist import SavedDrawing
+from src.application.review_gate import ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.save_discovery_tool import SaveDiscoveryTool
 from src.application.tools.seen_sources import SeenSources
 from src.domain.discovery import Discovery, DiscoveryStorageError
 from src.domain.drawing import Drawing, Point, Stroke
 from src.domain.tool import ToolError
+from src.domain.web_search import SearchResult
+from tests.fakes.source_reviewers import APPROVING, REJECTING, CannedSourceReviewer
 
 TODAY = date(2026, 11, 22)
 SAVED_FILE_NAME = "2026-11-22-capivaras-nadam.md"
@@ -328,3 +331,69 @@ def test_has_no_follow_up_when_the_save_fails(seen_sources: SeenSources) -> None
 
     with pytest.raises(ToolError, match="could not save the discovery"):
         tool.run(VALID_ARGUMENTS)
+
+
+def tool_reviewed_by(
+    reviewer: CannedSourceReviewer, repository: InMemoryDiscoveryRepository
+) -> SaveDiscoveryTool:
+    seen = SeenSources()
+    seen.remember_pages(
+        [
+            SearchResult("Nadar", SEARCHED_URLS[0], "Capybaras can stay underwater."),
+            SearchResult("Lago", SEARCHED_URLS[1], "They live near ponds."),
+        ]
+    )
+    gate = ReviewGate(reviewer, min_supported_share=0.75, max_rounds=2)
+    return SaveDiscoveryTool(repository, seen, today=lambda: TODAY, review_gate=gate)
+
+
+def test_saves_a_discovery_the_reviewer_approved(repository: InMemoryDiscoveryRepository) -> None:
+    tool_reviewed_by(CannedSourceReviewer(APPROVING), repository).run(VALID_ARGUMENTS)
+
+    assert len(repository.saved_discoveries) == 1
+
+
+def test_does_not_save_a_discovery_the_reviewer_rejected(
+    repository: InMemoryDiscoveryRepository,
+) -> None:
+    with pytest.raises(ToolError, match="vivem dez anos"):
+        tool_reviewed_by(CannedSourceReviewer(REJECTING), repository).run(VALID_ARGUMENTS)
+
+    assert repository.saved_discoveries == []
+
+
+def test_the_reviewer_reads_what_she_read_of_the_cited_sources(
+    repository: InMemoryDiscoveryRepository,
+) -> None:
+    reviewer = CannedSourceReviewer(APPROVING)
+
+    tool_reviewed_by(reviewer, repository).run(VALID_ARGUMENTS)
+
+    [(_, evidence)] = reviewer.reviewed
+    assert "Capybaras can stay underwater." in evidence
+
+
+def test_the_artist_only_draws_an_approved_discovery(
+    repository: InMemoryDiscoveryRepository,
+) -> None:
+    drawn: list[Discovery] = []
+
+    def draw(discovery: Discovery) -> SavedDrawing | None:
+        drawn.append(discovery)
+        return None
+
+    seen = SeenSources()
+    seen.remember(SEARCHED_URLS)
+    gate = ReviewGate(CannedSourceReviewer(REJECTING), min_supported_share=0.75, max_rounds=2)
+    tool = SaveDiscoveryTool(
+        repository,
+        seen,
+        today=lambda: TODAY,
+        illustrate=draw,
+        review_gate=gate,
+    )
+
+    with pytest.raises(ToolError):
+        tool.run(VALID_ARGUMENTS)
+
+    assert drawn == []
