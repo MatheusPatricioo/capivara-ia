@@ -13,6 +13,9 @@ HOME_PLACEHOLDER = "{home}"
 # Where she is while resting, said to her in every cycle and every chat message.
 HOME_SENTENCES = {
     Rest.AWAKE: "",
+    Rest.NIGHT_OWL: (
+        " É noite, mas você está sem sono e continua acordada, aproveitando a calmaria."
+    ),
     Rest.SLEEPING: " Você estava dormindo na sua casinha, quentinha e com sono.",
     Rest.SHELTERING: (
         " Você está abrigada na sua casinha, olhando a chuva pela porta, pensativa:"

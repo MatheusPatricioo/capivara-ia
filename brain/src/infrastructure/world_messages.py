@@ -141,11 +141,12 @@ class HeardMessage(BaseModel):
 
 
 class RestMessage(BaseModel):
-    """Whether she is out (awake), asleep in her house (night) or sheltering in it from the
-    rain. Remembered, so a world opened at night shows her already in bed."""
+    """Whether she is out (awake by day, night_owl when she stays up at night), asleep in
+    her house (night) or sheltering in it from the rain. Remembered, so a world opened at
+    night shows her already in bed."""
 
     type: Literal["rest"] = "rest"
-    state: Literal["awake", "sleeping", "sheltering"]
+    state: Literal["awake", "night_owl", "sleeping", "sheltering"]
 
 
 class AwakeMessage(BaseModel):

@@ -2,6 +2,7 @@ from datetime import time
 
 import pytest
 
+from src.application.night_owl import NightOwl
 from src.application.rest_keeper import HomeboundBody, RestKeeper
 from src.application.world_sky import SkyView
 from src.domain.body import Place
@@ -32,6 +33,18 @@ def changes() -> list[Rest]:
 @pytest.fixture
 def keeper(changes: list[Rest]) -> RestKeeper:
     return RestKeeper(on_change=changes.append)
+
+
+@pytest.fixture
+def sleepy_keeper(changes: list[Rest]) -> RestKeeper:
+    """A night owl that never chooses to stay up: only being woken gets her up."""
+    night_owl = NightOwl(chance=0.0, woken_seconds=1800.0)
+    return RestKeeper(on_change=changes.append, night_owl=night_owl)
+
+
+@pytest.fixture
+def owl_keeper(changes: list[Rest]) -> RestKeeper:
+    return RestKeeper(on_change=changes.append, night_owl=NightOwl(1.0, woken_seconds=1800.0))
 
 
 @pytest.fixture
@@ -69,6 +82,34 @@ def test_sheltering_from_the_rain_is_not_sleeping(keeper: RestKeeper) -> None:
     assert not keeper.is_asleep()
 
 
+def test_on_a_night_she_stays_up_she_is_a_night_owl(owl_keeper: RestKeeper) -> None:
+    owl_keeper.update(sky_at(23))
+
+    assert owl_keeper.now() is Rest.NIGHT_OWL
+
+
+def test_waking_her_up_gets_her_up_at_once(sleepy_keeper: RestKeeper, changes: list[Rest]) -> None:
+    sleepy_keeper.update(sky_at(23))
+    sleepy_keeper.wake_up()
+
+    assert changes == [Rest.SLEEPING, Rest.NIGHT_OWL]
+
+
+def test_waking_her_up_before_the_first_sky_tells_nothing(
+    sleepy_keeper: RestKeeper, changes: list[Rest]
+) -> None:
+    sleepy_keeper.wake_up()
+
+    assert changes == []
+
+
+def test_without_a_night_owl_waking_her_up_keeps_her_asleep(keeper: RestKeeper) -> None:
+    keeper.update(sky_at(23))
+    keeper.wake_up()
+
+    assert keeper.is_asleep()
+
+
 def test_the_body_goes_out_while_she_is_awake(body: RecordingBody) -> None:
     HomeboundBody(body, lambda: Rest.AWAKE).go_to(Place.COMPUTER)
 
@@ -91,3 +132,9 @@ def test_the_body_may_always_go_home(body: RecordingBody) -> None:
     HomeboundBody(body, lambda: Rest.SHELTERING).go_to(Place.DOG_HOUSE)
 
     assert body.places == [Place.DOG_HOUSE]
+
+
+def test_the_body_goes_out_while_she_stays_up_at_night(body: RecordingBody) -> None:
+    HomeboundBody(body, lambda: Rest.NIGHT_OWL).go_to(Place.COMPUTER)
+
+    assert body.places == [Place.COMPUTER]

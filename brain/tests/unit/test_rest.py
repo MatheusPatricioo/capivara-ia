@@ -38,3 +38,31 @@ def test_night_starts_at_sunset() -> None:
 
 def test_she_wakes_up_at_sunrise() -> None:
     assert rest_for(WorldTime(time(6, 0)), None) is Rest.AWAKE
+
+
+def test_she_is_up_at_night_when_she_stays_up() -> None:
+    assert rest_for(MIDNIGHT, Weather(Sky.CLEAR, 16.0), stays_up=True) is Rest.NIGHT_OWL
+
+
+def test_staying_up_changes_nothing_during_the_day() -> None:
+    assert rest_for(NOON, Weather(Sky.CLEAR, 24.0), stays_up=True) is Rest.AWAKE
+
+
+def test_up_on_a_rainy_night_she_shelters() -> None:
+    assert rest_for(MIDNIGHT, Weather(Sky.RAIN, 15.0), stays_up=True) is Rest.SHELTERING
+
+
+def test_being_awake_lets_her_out() -> None:
+    assert Rest.AWAKE.lets_her_out
+
+
+def test_staying_up_at_night_lets_her_out() -> None:
+    assert Rest.NIGHT_OWL.lets_her_out
+
+
+def test_sleeping_keeps_her_home() -> None:
+    assert not Rest.SLEEPING.lets_her_out
+
+
+def test_sheltering_keeps_her_home() -> None:
+    assert not Rest.SHELTERING.lets_her_out

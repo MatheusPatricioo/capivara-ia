@@ -46,8 +46,9 @@ signal connection_changed(is_connected: bool)
 ## Her model finished loading, so she can think (true), or the brain went away (false).
 ## Connected is not enough: the first minute after the brain starts, she is still waking up.
 signal awake_changed(is_awake: bool)
-## Whether she is out (REST_AWAKE), asleep in her house at night (REST_SLEEPING) or
-## sheltering in it from the rain (REST_SHELTERING). The brain decides; the world shows it.
+## Whether she is out (REST_AWAKE by day, REST_NIGHT_OWL when she stays up at night),
+## asleep in her house at night (REST_SLEEPING) or sheltering in it from the rain
+## (REST_SHELTERING). The brain decides; the world shows it.
 signal rest_changed(rest: StringName)
 ## The answer to a request sent with send_request(): it carries the same request_id.
 ## Use BrainQuestion.ask() to send a request and wait for its own reply.
@@ -68,6 +69,7 @@ const VOICE_MODE_MUTE: StringName = &"mute"
 const VOICE_MODE_CONVERSATION: StringName = &"conversation"
 
 const REST_AWAKE: StringName = &"awake"
+const REST_NIGHT_OWL: StringName = &"night_owl"
 const REST_SLEEPING: StringName = &"sleeping"
 const REST_SHELTERING: StringName = &"sheltering"
 

@@ -4,6 +4,7 @@ extends Node
 ## Keeps the parent capybara inside her house while she cannot be out:
 ## - the brain is offline or still loading her model (Brain.awake_changed);
 ## - the brain says it is night and she sleeps, or it rains and she shelters (Brain.rest_changed).
+##   Some nights she stays up (REST_NIGHT_OWL) and goes out like by day.
 ## She waits hidden at the door. When she may go out, she steps out and starts strolling;
 ## when she must go back, she walks home and goes inside. If her creator talks to her
 ## while she is inside, she comes to the door to answer (her speech balloon needs her
@@ -43,9 +44,10 @@ func is_inside() -> bool:
 	return _is_inside
 
 
-## Out only when the brain can think and it is a dry day.
+## Out only when the brain can think and she is up on a dry day or night.
 func may_go_out() -> bool:
-	return Brain.is_awake() and Brain.rest() == Brain.REST_AWAKE
+	var rest: StringName = Brain.rest()
+	return Brain.is_awake() and (rest == Brain.REST_AWAKE or rest == Brain.REST_NIGHT_OWL)
 
 
 ## The brain may already be awake on a sunny day when the world opens.
