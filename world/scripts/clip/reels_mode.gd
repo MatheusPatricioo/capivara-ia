@@ -11,6 +11,9 @@ extends CanvasLayer
 ## (ReelsRecorder): the clean vertical picture with the game's sound, into an MP4 in the
 ## clips folder. Pressing again stops; turning Reels off also stops and saves.
 ##
+## The P key turns the capture of her creator's voice on and off (ReelsMicrophone), shown
+## by the microphone icon over the picture. During a take, a paused stretch is silence.
+##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
 ## not exist in the Movie Maker clips, which already film with the clip camera.
 
@@ -18,6 +21,7 @@ extends CanvasLayer
 const LAYER: int = 3
 const TOGGLE_ACTION: StringName = &"toggle_reels_mode"
 const RECORD_ACTION: StringName = &"toggle_reels_recording"
+const MICROPHONE_ACTION: StringName = &"toggle_reels_microphone"
 const RECORD_BUTTON_TOP: float = 60.0
 const RECORD_TEXT: String = "●  Gravar  (G)"
 const STOP_TEXT: String = "■  Parar  (G)"
@@ -44,6 +48,7 @@ var _stage: ReelsStage
 var _button: Button
 var _record_button: Button
 var _recorder: ReelsRecorder
+var _microphone: ReelsMicrophone
 var _message_timer: Timer
 
 
@@ -62,6 +67,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle()
 	elif event.is_action_pressed(RECORD_ACTION) and _is_on:
 		toggle_recording()
+	elif event.is_action_pressed(MICROPHONE_ACTION) and _is_on:
+		_microphone.toggle_capture()
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -97,11 +104,13 @@ func _turn_on() -> void:
 	BrainStatus.hide()
 	_button.text = ON_TEXT
 	_record_button.show()
+	_microphone.open()
 
 
 func _turn_off() -> void:
 	if _recorder.is_recording():
 		toggle_recording()
+	_microphone.close()
 	_is_on = false
 	clip_director.stop()
 	_stage.turn_off()
@@ -136,7 +145,12 @@ func _build() -> void:
 
 
 func _build_recording() -> void:
+	_microphone = ReelsMicrophone.new()
+	_microphone.capture_changed.connect(_stage.show_microphone_live)
+	add_child(_microphone)
+
 	_recorder = ReelsRecorder.new()
+	_recorder.microphone = _microphone
 	_recorder.saved.connect(_on_saved)
 	_recorder.failed.connect(_on_failed)
 	add_child(_recorder)

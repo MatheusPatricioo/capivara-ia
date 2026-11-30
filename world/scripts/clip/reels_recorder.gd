@@ -1,15 +1,20 @@
 class_name ReelsRecorder
 extends Node
 
-## Records the clean vertical picture of Reels mode, with the game's sound, into an MP4.
+## Records the clean vertical picture of Reels mode, with the game's sound and her
+## creator's voice, into an MP4.
 ##
 ## Video: every frame the SubViewport's image is read from the video card and its raw
 ## pixels are piped into ffmpeg, which encodes H.264 while the game runs. Frames follow a
 ## real-time clock at FPS: when the game draws slower, the last image is repeated, so the
 ## video keeps the real pace and stays in sync with the sound. A thread writes to the pipe,
 ## so the game does not wait for ffmpeg on every frame.
-## Sound: an AudioEffectRecord on the Master bus, saved as a WAV when the recording stops.
-## Then ffmpeg joins both into the final MP4 (in another thread) and the parts are deleted.
+## Sound: an AudioEffectRecord on the Master bus (the game) and one on the microphone bus
+## (ReelsMicrophone, the voice). Both start and stop in the same frame as the video clock,
+## so the three parts share the same zero and the same end.
+## Then ffmpeg joins them into the final MP4 (in another thread): a shorter sound is only
+## padded with silence at its end, never at its start, and the voice can be moved by
+## MIC_OFFSET_MS to undo the microphone's input delay. The parts are kept next to the MP4.
 ##
 ## The folder comes from CLIPS_DIR (D:/clipes by default, like record_clip.ps1 and the studio)
 ## and ffmpeg from FFMPEG_PATH (the PATH by default).
@@ -23,12 +28,16 @@ const CLIPS_DIR_ENVIRONMENT_VARIABLE: String = "CLIPS_DIR"
 const DEFAULT_CLIPS_DIR: String = "D:/clipes"
 const FFMPEG_ENVIRONMENT_VARIABLE: String = "FFMPEG_PATH"
 const DEFAULT_FFMPEG: String = "ffmpeg"
+const MIC_OFFSET_ENVIRONMENT_VARIABLE: String = "MIC_OFFSET_MS"
 const MASTER_BUS: int = 0
+## The game sound sits under the voice, so the narration leads.
+const GAME_UNDER_VOICE_DB: float = -8.0
+## A sound whose length differs from the video by more than this is reported in the log.
+const MAX_LENGTH_MISMATCH_SECONDS: float = 0.1
+const MILLISECONDS_PER_SECOND: float = 1000.0
 ## Raw frames waiting for the pipe. Each one is about 6 MB (1080x1920 RGB): past this the
 ## game waits for ffmpeg instead of filling the memory.
 const MAX_QUEUED_FRAMES: int = 8
-## After a long hitch, at most this many copies of one image, so a freeze is not a flood.
-const MAX_REPEATED_FRAMES: int = 5
 const PROCESS_POLL_MSEC: int = 50
 const MICROSECONDS_PER_SECOND: float = 1_000_000.0
 
@@ -39,6 +48,8 @@ var _frames_sent: int = 0
 var _ffmpeg_pid: int = -1
 var _pipe: FileAccess = null
 var _audio_recorder: AudioEffectRecord = null
+## Optional: without it the take has only the game sound.
+var microphone: ReelsMicrophone = null
 var _part_paths: Dictionary = {}
 
 var _writer: Thread = null
@@ -73,6 +84,8 @@ func start(viewport: SubViewport) -> void:
 	_ffmpeg_pid = -1
 	_pipe = null
 	_start_audio()
+	if microphone != null:
+		microphone.start_take()
 	_started_at_usec = Time.get_ticks_usec()
 	_is_recording = true
 
@@ -82,26 +95,34 @@ func stop() -> void:
 	if not _is_recording:
 		return
 	_is_recording = false
-	var audio_path: String = _save_audio()
+	var voice: AudioStreamWAV = microphone.finish_take() if microphone != null else null
+	var game_audio_path: String = _save_audio()
+	var video_seconds: float = float(_frames_sent) / FPS
+	var voice_path: String = _save_wav(voice, _part_paths["voice"], video_seconds)
 	_close_video()
 	if _ffmpeg_pid == -1:
 		failed.emit("Nenhum quadro foi gravado")
 		return
+	var sounds: Dictionary = {"game": game_audio_path, "voice": voice_path}
 	_finisher = Thread.new()
-	_finisher.start(_finish.bind(_ffmpeg_pid, audio_path, _part_paths))
+	_finisher.start(_finish.bind(_ffmpeg_pid, sounds, video_seconds, _part_paths))
 
 
 func _process(_delta: float) -> void:
 	if not _is_recording:
 		return
 	var elapsed_seconds: float = (Time.get_ticks_usec() - _started_at_usec) / MICROSECONDS_PER_SECOND
-	var frames_due: int = mini(int(elapsed_seconds * FPS) + 1 - _frames_sent, MAX_REPEATED_FRAMES)
+	# Every frame due is sent, even after a long hitch (the frozen image repeats, like a
+	# phone recording): dropping some would make the video shorter than the sound.
+	var frames_due: int = int(elapsed_seconds * FPS) + 1 - _frames_sent
 	if frames_due <= 0:
 		return
 	var image: Image = _viewport.get_texture().get_image()
 	if _pipe == null and not _start_video(image):
 		_is_recording = false
 		_discard_audio()
+		if microphone != null:
+			microphone.finish_take()
 		failed.emit("Não encontrei o ffmpeg (instale ou defina %s)" % FFMPEG_ENVIRONMENT_VARIABLE)
 		return
 	var pixels: PackedByteArray = image.get_data()
@@ -132,7 +153,9 @@ func _start_video(first_image: Image) -> bool:
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
 		_part_paths["video"],
 	]
-	var process: Dictionary = OS.execute_with_pipe(_ffmpeg_path(), arguments, false)
+	# A blocking pipe: when ffmpeg falls behind, the writer thread waits for it. A
+	# non-blocking pipe returns at once without writing, and that frame is lost.
+	var process: Dictionary = OS.execute_with_pipe(_ffmpeg_path(), arguments, true)
 	if process.is_empty():
 		return false
 	_pipe = process["stdio"]
@@ -191,8 +214,9 @@ func _close_video() -> void:
 	_pipe = null
 
 
-## Runs in the finisher thread: waits for the video, joins the sound and cleans up.
-func _finish(ffmpeg_pid: int, audio_path: String, part_paths: Dictionary) -> void:
+## Runs in the finisher thread: waits for the video, then joins it with the sounds. The
+## parts (video, game sound, voice) stay next to the MP4.
+func _finish(ffmpeg_pid: int, sounds: Dictionary, video_seconds: float, part_paths: Dictionary) -> void:
 	while OS.is_process_running(ffmpeg_pid):
 		OS.delay_msec(PROCESS_POLL_MSEC)
 	var video_path: String = part_paths["video"]
@@ -200,23 +224,62 @@ func _finish(ffmpeg_pid: int, audio_path: String, part_paths: Dictionary) -> voi
 	if not FileAccess.file_exists(video_path):
 		_report_failure.call_deferred("O ffmpeg não gerou o vídeo")
 		return
-	var exit_code: int = OS.execute(_ffmpeg_path(), _join_arguments(video_path, audio_path, output_path))
-	DirAccess.remove_absolute(video_path)
-	if not audio_path.is_empty():
-		DirAccess.remove_absolute(audio_path)
+	var arguments: PackedStringArray = join_arguments(
+		video_path, sounds["game"], sounds["voice"], output_path, video_seconds, _mic_offset_ms()
+	)
+	var ffmpeg_output: Array = []
+	var exit_code: int = OS.execute(_ffmpeg_path(), arguments, ffmpeg_output, true)
 	if exit_code != 0:
+		push_warning("ffmpeg could not join the parts: %s" % str(ffmpeg_output))
 		_report_failure.call_deferred("O ffmpeg não conseguiu juntar vídeo e som")
 		return
 	_report_saved.call_deferred(output_path)
 
 
-## Without sound, the video is only moved into an MP4 ready for the phone.
-func _join_arguments(video_path: String, audio_path: String, output_path: String) -> PackedStringArray:
+## The ffmpeg command that joins the parts into the final MP4. Each sound is padded with
+## silence at its end up to the video's length, and the output is cut at that length.
+## voice_offset_ms > 0 moves the voice earlier (it arrived late from the microphone);
+## < 0 moves it later. With both sounds, the game sits under the voice.
+static func join_arguments(
+	video_path: String,
+	game_audio_path: String,
+	voice_path: String,
+	output_path: String,
+	video_seconds: float,
+	voice_offset_ms: float,
+) -> PackedStringArray:
 	var arguments: PackedStringArray = ["-y", "-loglevel", "error", "-i", video_path]
-	if not audio_path.is_empty():
-		arguments.append_array(["-i", audio_path, "-c:a", "aac", "-b:a", "192k", "-shortest"])
-	arguments.append_array(["-c:v", "copy", "-movflags", "+faststart", output_path])
+	var filters: PackedStringArray = []
+	var labels: PackedStringArray = []
+	var has_voice: bool = not voice_path.is_empty()
+	var input_index: int = 1
+	if not game_audio_path.is_empty():
+		arguments.append_array(["-i", game_audio_path])
+		var game_volume: String = "volume=%.1fdB," % GAME_UNDER_VOICE_DB if has_voice else ""
+		filters.append("[%d:a]%sapad=whole_dur=%.3f[game]" % [input_index, game_volume, video_seconds])
+		labels.append("[game]")
+		input_index += 1
+	if has_voice:
+		arguments.append_array(["-i", voice_path])
+		var shift: String = _voice_shift_filter(voice_offset_ms)
+		filters.append("[%d:a]%sapad=whole_dur=%.3f[voice]" % [input_index, shift, video_seconds])
+		labels.append("[voice]")
+	if labels.size() == 2:
+		filters.append("[game][voice]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[sound]")
+		labels = PackedStringArray(["[sound]"])
+	if not labels.is_empty():
+		arguments.append_array(["-filter_complex", ";".join(filters), "-map", "0:v", "-map", labels[0]])
+		arguments.append_array(["-c:a", "aac", "-b:a", "192k"])
+	arguments.append_array(["-c:v", "copy", "-t", "%.3f" % video_seconds, "-movflags", "+faststart", output_path])
 	return arguments
+
+
+static func _voice_shift_filter(voice_offset_ms: float) -> String:
+	if voice_offset_ms > 0.0:
+		return "atrim=start=%.3f,asetpts=PTS-STARTPTS," % (voice_offset_ms / MILLISECONDS_PER_SECOND)
+	if voice_offset_ms < 0.0:
+		return "adelay=%d:all=1," % int(-voice_offset_ms)
+	return ""
 
 
 func _report_saved(output_path: String) -> void:
@@ -242,20 +305,29 @@ func _start_audio() -> void:
 	_audio_recorder.set_recording_active(true)
 
 
-## The path of the WAV, or "" when no sound was recorded.
+## The path of the game sound's WAV, or "" when no sound was recorded.
 func _save_audio() -> String:
 	if _audio_recorder == null:
 		return ""
 	_audio_recorder.set_recording_active(false)
 	var recording: AudioStreamWAV = _audio_recorder.get_recording()
 	_discard_audio()
+	return _save_wav(recording, _part_paths["game_audio"], float(_frames_sent) / FPS)
+
+
+## Saves one sound of the take and reports how its length compares with the video's.
+## Returns its path, or "" when there is no sound.
+func _save_wav(recording: AudioStreamWAV, path: String, video_seconds: float) -> String:
 	if recording == null:
 		return ""
-	var audio_path: String = _part_paths["audio"]
-	if recording.save_to_wav(audio_path) != OK:
-		push_warning("Could not save the clip's sound to %s" % audio_path)
+	var sound_seconds: float = recording.get_length()
+	print("Reels part %s: %.3f s of sound for %.3f s of video" % [path.get_file(), sound_seconds, video_seconds])
+	if absf(sound_seconds - video_seconds) > MAX_LENGTH_MISMATCH_SECONDS:
+		push_warning("%s differs from the video by %.3f s" % [path.get_file(), sound_seconds - video_seconds])
+	if recording.save_to_wav(path) != OK:
+		push_warning("Could not save the sound to %s" % path)
 		return ""
-	return audio_path
+	return path
 
 
 func _discard_audio() -> void:
@@ -274,18 +346,23 @@ static func _clips_dir() -> String:
 	return custom_dir if not custom_dir.is_empty() else DEFAULT_CLIPS_DIR
 
 
+static func _mic_offset_ms() -> float:
+	return OS.get_environment(MIC_OFFSET_ENVIRONMENT_VARIABLE).to_float()
+
+
 static func _ffmpeg_path() -> String:
 	var custom_path: String = OS.get_environment(FFMPEG_ENVIRONMENT_VARIABLE)
 	return custom_path if not custom_path.is_empty() else DEFAULT_FFMPEG
 
 
-## Named after the moment it starts, like reels-2026-11-29-153012.mp4. The parts sit next
-## to it until ffmpeg joins them.
+## Named after the moment it starts, like reels-2026-11-29-153012.mp4. The parts stay next
+## to it: the silent video, the game sound and the voice.
 static func _paths_for_new_clip(clips_dir: String) -> Dictionary:
 	var moment: String = Time.get_datetime_string_from_system().replace("T", "-").replace(":", "")
 	var base_path: String = clips_dir.path_join("reels-%s" % moment)
 	return {
-		"video": base_path + ".video.part.mp4",
-		"audio": base_path + ".audio.part.wav",
+		"video": base_path + ".video.mp4",
+		"game_audio": base_path + ".game.wav",
+		"voice": base_path + ".voice.wav",
 		"output": base_path + ".mp4",
 	}

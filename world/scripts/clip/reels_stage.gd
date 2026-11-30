@@ -46,6 +46,11 @@ func show_recording(is_recording: bool) -> void:
 	_overlay.set_recording(is_recording)
 
 
+## Shows whether her creator's voice is being captured, on the microphone icon.
+func show_microphone_live(is_live: bool) -> void:
+	_overlay.set_microphone_live(is_live)
+
+
 ## Off, the SubViewport stops rendering: the world is drawn once again, as before.
 func turn_off() -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
