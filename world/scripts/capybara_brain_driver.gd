@@ -29,6 +29,9 @@ func _ready() -> void:
 
 
 func _on_go_to_requested(point_id: StringName) -> void:
+	if _capybara.is_scripted:
+		print("Capybara is following a take's script, not going to %s" % point_id)
+		return
 	if _listening.is_listening():
 		print("Capybara is listening to her creator, not going to %s" % point_id)
 		return

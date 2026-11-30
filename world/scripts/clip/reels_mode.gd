@@ -20,6 +20,9 @@ extends CanvasLayer
 ## the brain to publish it on Instagram (in the background, the game goes on); the line
 ## then shows the link to open the post, or why it failed.
 ##
+## The "Roteiro" button (or T) records a take guided by roteiro.txt (ReelsScriptTake): she
+## follows its steps while it records, and only then.
+##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
 ## not exist in the Movie Maker clips, which already film with the clip camera.
 
@@ -28,14 +31,28 @@ const LAYER: int = 3
 const TOGGLE_ACTION: StringName = &"toggle_reels_mode"
 const RECORD_ACTION: StringName = &"toggle_reels_recording"
 const MICROPHONE_ACTION: StringName = &"toggle_reels_microphone"
+const SCRIPT_ACTION: StringName = &"toggle_reels_script"
+const DISCARD_ACTION: StringName = &"discard_reels_take"
+const RESTART_TEXT: String = "↺  Recomeçar  (X)"
+const RESTARTING_TEXT: String = "Recomeçando…"
+const CAPTIONING_DISCARD_SUFFIX: String = "   ·   Descartar  (X)"
+const DISCARDING_TEXT: String = "Descartando o take…"
+const TAKE_DISCARDED_TEMPLATE: String = "Take %s descartado (está na Lixeira)"
 const RECORD_BUTTON_TOP: float = 60.0
 const MICROPHONE_BUTTON_TOP: float = 104.0
-const EDIT_STATUS_TOP: float = 148.0
+const SCRIPT_BUTTON_TOP: float = 148.0
+const RESTART_BUTTON_TOP: float = 192.0
+const EDIT_STATUS_TOP: float = 236.0
+const PROMPTER_TOP: float = 280.0
 const MICROPHONE_OFF_TEXT: String = "Microfone  (P)"
 const MICROPHONE_ON_TEXT: String = "●  Microfone ligado  (P)"
 const EDITING_TEXT: String = "Legendando o take…"
 const REVIEW_TEMPLATE: String = "Revisar post: %s"
 const PUBLISHING_TEXT: String = "Publicando no Instagram…"
+const TRIMMING_TEXT: String = "Cortando o vídeo…"
+const TRIM_FAILED_TEMPLATE: String = "Não cortou: %s"
+## Kept by the studio once a take is cut; while it exists, every post cuts again from it.
+const FULL_VIDEO_FILE_NAME: String = "final-completo.mp4"
 const PUBLISHED_TEXT: String = "Publicado! Abrir o post"
 const PUBLISH_FAILED_TEMPLATE: String = "Não publicou: %s"
 const PUBLISH_QUESTION_FAILURES: Dictionary = {
@@ -58,6 +75,7 @@ const RECORD_TEXT: String = "●  Gravar  (G)"
 const STOP_TEXT: String = "■  Parar  (G)"
 const SAVING_TEXT: String = "Salvando…"
 const SAVED_TEMPLATE: String = "Salvo: %s"
+const NO_VOICE_TEXT: String = "Take sem narração (microfone desligado, P): não legendei"
 ## How long the "Salvo" or error message stays on the button.
 const MESSAGE_SECONDS: float = 5.0
 const RECORDING_COLOR: Color = Color(0.75, 0.13, 0.13, 0.9)
@@ -89,7 +107,16 @@ var _review: ReelsReview
 var _take_to_review: EditedTake
 ## The link of the last post published, opened by the status line while it shows it.
 var _published_url: String = ""
+## The approved post waiting for its cut: {"take": EditedTake, "text": String}.
+var _post_to_publish: Dictionary = {}
 var _message_timer: Timer
+var _script_take: ReelsScriptTake
+## Set while the studio burns in captions fixed on the review screen: its result goes back
+## to the review, not to the status line.
+var _is_recaptioning: bool = false
+var _restart_button: Button
+## Set when Recomeçar threw the take away: a new one starts once it is gone.
+var _is_restart_wanted: bool = false
 
 
 func _ready() -> void:
@@ -106,7 +133,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(TOGGLE_ACTION):
 		toggle()
 	elif event.is_action_pressed(RECORD_ACTION) and _is_on:
-		toggle_recording()
+		_on_record_pressed()
+	elif event.is_action_pressed(SCRIPT_ACTION) and _is_on:
+		_script_take.toggle()
+	elif event.is_action_pressed(DISCARD_ACTION) and (_is_on or _editor.is_captioning()):
+		_on_discard_pressed()
 	elif event.is_action_pressed(MICROPHONE_ACTION) and _is_on:
 		_microphone.toggle_capture()
 	else:
@@ -133,6 +164,55 @@ func toggle_recording() -> void:
 		_show_recording_button()
 
 
+## G or the button: during a script take, it stops the script (and saves the take).
+func _on_record_pressed() -> void:
+	if _script_take.is_running():
+		_script_take.cancel()
+	else:
+		toggle_recording()
+
+
+## X: while recording, throws the take away and starts again; while the last take is
+## captioned, throws it away and stops the captioning. Thrown-away takes go to the Recycle Bin.
+func _on_discard_pressed() -> void:
+	if _script_take.is_running():
+		_script_take.restart()
+	elif _recorder.is_recording():
+		_is_restart_wanted = true
+		_discard_recording()
+	elif _editor.is_captioning():
+		_editor.cancel()
+		_show_edit_status(DISCARDING_TEXT, 0.0)
+
+
+func _discard_recording() -> void:
+	_recorder.discard()
+	_stage.show_recording(false)
+	_restart_button.hide()
+	_set_record_button(RESTARTING_TEXT, BUTTON_COLOR, BUTTON_COLOR)
+	_record_button.disabled = true
+
+
+func _on_discarded() -> void:
+	_show_idle_button()
+	if _is_restart_wanted:
+		_is_restart_wanted = false
+		toggle_recording()
+
+
+func _on_edit_cancelled(take_path: String) -> void:
+	_show_edit_status(TAKE_DISCARDED_TEMPLATE % take_path.get_file().get_basename(), EDIT_MESSAGE_SECONDS)
+
+
+## The script take asks to start or stop recording.
+func _on_script_recording_requested(is_wanted: bool) -> void:
+	# A script take is made to be narrated: the microphone goes live with it.
+	if is_wanted:
+		_microphone.set_capturing(true)
+	if is_wanted != _recorder.is_recording():
+		toggle_recording()
+
+
 func _turn_on() -> void:
 	_is_on = true
 	_stage.turn_on(clip_camera)
@@ -145,10 +225,13 @@ func _turn_on() -> void:
 	_button.text = ON_TEXT
 	_record_button.show()
 	_microphone_button.show()
+	_script_take.set_available(true)
 	_microphone.open()
 
 
 func _turn_off() -> void:
+	_script_take.cancel()
+	_script_take.set_available(false)
 	if _recorder.is_recording():
 		toggle_recording()
 	_microphone.close()
@@ -195,17 +278,22 @@ func _build_recording() -> void:
 	_editor = ReelsEditor.new()
 	_editor.edited.connect(_on_edited)
 	_editor.edit_failed.connect(_on_edit_failed)
+	_editor.trimmed.connect(_on_trimmed)
+	_editor.trim_failed.connect(_on_trim_failed)
+	_editor.edit_cancelled.connect(_on_edit_cancelled)
 	add_child(_editor)
 
 	_review = ReelsReview.new()
 	_review.post_approved.connect(_on_post_approved)
 	_review.discarded.connect(_on_post_discarded)
+	_review.captions_edited.connect(_on_captions_edited)
 	add_child(_review)
 
 	_recorder = ReelsRecorder.new()
 	_recorder.microphone = _microphone
 	_recorder.saved.connect(_on_saved)
 	_recorder.failed.connect(_on_failed)
+	_recorder.discarded.connect(_on_discarded)
 	add_child(_recorder)
 
 	_message_timer = Timer.new()
@@ -221,11 +309,30 @@ func _build_recording() -> void:
 	_record_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(BUTTON_MARGIN))
 	_record_button.offset_top = RECORD_BUTTON_TOP
 	_record_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_record_button.pressed.connect(toggle_recording)
+	_record_button.pressed.connect(_on_record_pressed)
 	_record_button.hide()
 	add_child(_record_button)
 	_show_idle_button()
 	_build_microphone_button()
+	var script_button: Button = _side_button(SCRIPT_BUTTON_TOP)
+	script_button.add_theme_stylebox_override("normal", _button_style(BUTTON_COLOR))
+	script_button.add_theme_stylebox_override("hover", _button_style(BUTTON_HOVER_COLOR))
+	script_button.add_theme_stylebox_override("pressed", _button_style(BUTTON_HOVER_COLOR))
+	_script_take = ReelsScriptTake.new()
+	add_child(_script_take)
+	var screen_cut: ReelsScreenCut = ReelsScreenCut.new()
+	_stage.viewport().add_child(screen_cut)
+	_script_take.setup(script_button, PROMPTER_TOP, _recorder, speech_balloon, screen_cut)
+	_script_take.recording_requested.connect(_on_script_recording_requested)
+	_script_take.discard_requested.connect(_discard_recording)
+	_restart_button = _side_button(RESTART_BUTTON_TOP)
+	_restart_button.text = RESTART_TEXT
+	_restart_button.add_theme_stylebox_override("normal", _button_style(BUTTON_COLOR))
+	_restart_button.add_theme_stylebox_override("hover", _button_style(BUTTON_HOVER_COLOR))
+	_restart_button.add_theme_stylebox_override("pressed", _button_style(BUTTON_HOVER_COLOR))
+	_restart_button.pressed.connect(_on_discard_pressed)
+	_restart_button.hide()
+	add_child(_restart_button)
 	_build_edit_status()
 
 
@@ -287,6 +394,10 @@ func _show_edit_status(text: String, stays_seconds: float) -> void:
 
 
 func _on_edited(take: EditedTake) -> void:
+	if _is_recaptioning:
+		_is_recaptioning = false
+		_review.show_recaptioned(take)
+		return
 	print("Reels take captioned: %s" % take.final_path)
 	_take_to_review = take
 	_show_edit_status(REVIEW_TEMPLATE % take.folder_name(), 0.0)
@@ -294,14 +405,16 @@ func _on_edited(take: EditedTake) -> void:
 
 
 func _on_status_pressed() -> void:
-	if not _published_url.is_empty():
+	if _editor.is_captioning():
+		_on_discard_pressed()
+	elif not _published_url.is_empty():
 		OS.shell_open(_published_url)
 	elif _take_to_review != null:
 		_edit_status.hide()
 		_review.open(_take_to_review)
 
 
-func _on_post_approved(take: EditedTake, caption: String, hashtags: String) -> void:
+func _on_post_approved(take: EditedTake, caption: String, hashtags: String, start_cut_seconds: float, end_cut_seconds: float) -> void:
 	_take_to_review = null
 	var post_path: String = take.folder_path().path_join(POST_FILE_NAME)
 	var post_file: FileAccess = FileAccess.open(post_path, FileAccess.WRITE)
@@ -312,7 +425,27 @@ func _on_post_approved(take: EditedTake, caption: String, hashtags: String) -> v
 	post_file.store_string(post_text + "\n")
 	post_file.close()
 	print("Reels post approved: %s" % post_path)
-	_publish(take, post_text)
+	var was_cut_before: bool = FileAccess.file_exists(take.folder_path().path_join(FULL_VIDEO_FILE_NAME))
+	if start_cut_seconds <= 0.0 and end_cut_seconds <= 0.0 and not was_cut_before:
+		_publish(take, post_text)
+		return
+	# Cut first (or brought back whole, when an earlier cut is undone), then published.
+	_post_to_publish = {"take": take, "text": post_text}
+	_show_edit_status(TRIMMING_TEXT, 0.0)
+	_editor.trim(take, start_cut_seconds, end_cut_seconds)
+
+
+func _on_trimmed(take: EditedTake) -> void:
+	var post: Dictionary = _post_to_publish
+	_post_to_publish = {}
+	if post.get("take") == take:
+		_publish(take, post["text"])
+
+
+func _on_trim_failed(reason: String) -> void:
+	_post_to_publish = {}
+	push_warning("Reels take not cut: %s" % reason)
+	_show_edit_status(TRIM_FAILED_TEMPLATE % reason, PUBLISH_MESSAGE_SECONDS)
 
 
 ## Only reached from the "Postar" button of the review screen.
@@ -343,12 +476,25 @@ func _save_published_link(take: EditedTake, url: String) -> void:
 		link_file.close()
 
 
+## The studio runs on the take again: it finds the fixed legenda.srt and skips Whisper.
+func _on_captions_edited(take: EditedTake) -> void:
+	if _editor.is_editing():
+		_review.show_recaption_failed("ainda estou editando outro take, tente de novo em instantes")
+		return
+	_is_recaptioning = true
+	_editor.edit(take.folder_path() + ".mp4")
+
+
 func _on_post_discarded(take: EditedTake) -> void:
 	_take_to_review = null
 	_show_edit_status(DISCARDED_TEMPLATE % take.folder_name(), EDIT_MESSAGE_SECONDS)
 
 
 func _on_edit_failed(reason: String) -> void:
+	if _is_recaptioning:
+		_is_recaptioning = false
+		_review.show_recaption_failed(reason)
+		return
 	push_warning("Reels captioning failed: %s" % reason)
 	_show_edit_status(EDIT_FAILED_TEMPLATE % reason, EDIT_MESSAGE_SECONDS)
 
@@ -361,10 +507,12 @@ func _show_idle_button() -> void:
 
 func _show_recording_button() -> void:
 	_message_timer.stop()
+	_restart_button.show()
 	_set_record_button(STOP_TEXT, RECORDING_COLOR, RECORDING_HOVER_COLOR)
 
 
 func _show_saving() -> void:
+	_restart_button.hide()
 	_set_record_button(SAVING_TEXT, BUTTON_COLOR, BUTTON_COLOR)
 	_record_button.disabled = true
 
@@ -374,7 +522,10 @@ func _on_saved(output_path: String) -> void:
 	_show_message(SAVED_TEMPLATE % output_path.get_file())
 	if ReelsEditor.has_voice(output_path):
 		_editor.edit(output_path)
-		_show_edit_status(EDITING_TEXT, 0.0)
+		_show_edit_status(EDITING_TEXT + CAPTIONING_DISCARD_SUFFIX, 0.0)
+		_edit_status.disabled = false
+	else:
+		_show_edit_status(NO_VOICE_TEXT, EDIT_MESSAGE_SECONDS)
 
 
 func _on_failed(reason: String) -> void:

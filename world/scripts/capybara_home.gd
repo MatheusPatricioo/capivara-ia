@@ -71,7 +71,23 @@ func _start_inside() -> void:
 		_go_to_gazebo()
 
 
+## Where she belongs now, by the brain's last word: out, in the gazebo or at home. Also
+## called when a take's script hands her back.
+func refresh() -> void:
+	_refresh()
+
+
+## A take's script may start while she is inside (at night, in the rain): she shows up at
+## the door to play it. refresh() at its end sends her back in if she must stay home.
+func come_out_for_script() -> void:
+	_is_going_home = false
+	if _is_inside:
+		_set_inside(false)
+
+
 func _refresh() -> void:
+	if _capybara.is_scripted:
+		return
 	if may_go_out():
 		_step_out()
 	elif belongs_in_gazebo():
@@ -113,7 +129,7 @@ func _go_home() -> void:
 
 
 func _on_destination_reached() -> void:
-	if not _is_going_home:
+	if not _is_going_home or _capybara.is_scripted:
 		return
 	_is_going_home = false
 	_set_inside(true)

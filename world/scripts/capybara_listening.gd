@@ -24,6 +24,9 @@ func is_listening() -> bool:
 
 
 func _on_listening_requested(seconds: float) -> void:
+	# A take's script keeps her on her marks: her creator is recording, not chatting.
+	if _capybara.is_scripted:
+		return
 	var was_listening: bool = is_listening()
 	_seconds_left = seconds
 	if was_listening or not is_listening():

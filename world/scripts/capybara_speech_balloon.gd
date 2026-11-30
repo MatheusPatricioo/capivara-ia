@@ -104,6 +104,13 @@ func _on_speech_received(speech_id: int, caption: String) -> void:
 	_show_for(caption, clampf(reading_seconds, min_seconds, max_seconds))
 
 
+## Shows words of a take's script for the time it takes to read them; returns that time.
+func say(words: String) -> float:
+	var reading_seconds: float = clampf(words.length() * seconds_per_character, min_seconds, max_seconds)
+	_show_for(words, reading_seconds)
+	return reading_seconds
+
+
 func _show_for(balloon_text: String, seconds: float) -> void:
 	_label.text = balloon_text
 	_fit_label_width()

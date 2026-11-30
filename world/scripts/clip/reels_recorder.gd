@@ -27,6 +27,8 @@ extends Node
 ## The file is ready (output_path), or the recording could not be made (reason, in Portuguese).
 signal saved(output_path: String)
 signal failed(reason: String)
+## A take thrown away with discard() is gone (in the Recycle Bin): a new one may start.
+signal discarded
 
 const FPS: int = 30
 const CLIPS_DIR_ENVIRONMENT_VARIABLE: String = "CLIPS_DIR"
@@ -138,6 +140,38 @@ func stop() -> void:
 	var sounds: Dictionary = {"game": game_audio_path, "voice": voice_path}
 	_finisher = Thread.new()
 	_finisher.start(_finish.bind(_ffmpeg_pid, sounds, video_seconds, _part_paths))
+
+
+## Stops recording without saving: the parts written so far go to the Recycle Bin and
+## discarded is emitted when they are gone. For a take her creator will not use.
+func discard() -> void:
+	if _is_waiting_to_start:
+		_is_waiting_to_start = false
+		discarded.emit.call_deferred()
+		return
+	if not _is_recording:
+		return
+	_is_recording = false
+	if microphone != null:
+		microphone.finish_take()
+	_held_frames.clear()
+	_discard_audio()
+	_close_video()
+	_finisher = Thread.new()
+	_finisher.start(_throw_away.bind(_ffmpeg_pid, _part_paths["output"]))
+
+
+## Runs in the finisher thread: ffmpeg closes the silent video first, then it can go.
+func _throw_away(ffmpeg_pid: int, output_path: String) -> void:
+	while ffmpeg_pid != -1 and OS.is_process_running(ffmpeg_pid):
+		OS.delay_msec(PROCESS_POLL_MSEC)
+	ReelsTakeFiles.move_to_trash(output_path)
+	_report_discarded.call_deferred()
+
+
+func _report_discarded() -> void:
+	_join_finisher()
+	discarded.emit()
 
 
 func _process(_delta: float) -> void:

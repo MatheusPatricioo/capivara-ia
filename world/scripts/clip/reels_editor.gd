@@ -8,11 +8,20 @@ extends Node
 ##
 ## The studio runs with the project's .venv, or STUDIO_PYTHON when set. It only launches
 ## the tool and reads its result: the editing itself lives in studio/.
+##
+## A take her creator will not use can be thrown away while it is captioned (cancel()):
+## the studio's Python and what it started (Whisper, ffmpeg) are killed and the take goes
+## to the Recycle Bin.
 
 ## The edited video is ready, with what the review screen needs next to it.
 signal edited(take: EditedTake)
 ## The edit could not be made; reason is in Portuguese.
 signal edit_failed(reason: String)
+## The take's final.mp4 was cut as asked (python -m studio.trim_reels).
+signal trimmed(take: EditedTake)
+signal trim_failed(reason: String)
+## The captioning was cancelled and the take (take_path) went to the Recycle Bin.
+signal edit_cancelled(take_path: String)
 
 const PYTHON_ENVIRONMENT_VARIABLE: String = "STUDIO_PYTHON"
 const VENV_PYTHON_RELATIVE_PATH: String = ".venv/Scripts/python.exe"
@@ -25,12 +34,28 @@ const ERROR_PREFIX: String = "Erro:"
 ## studio.edit_reels: 0 is done, 2 is done with a failed caption check.
 const EXIT_DONE: int = 0
 const EXIT_CHECK_FAILED: int = 2
+const PROCESS_POLL_MSEC: int = 50
+const PIPE_CHUNK_BYTES: int = 4096
 
 var _worker: Thread = null
+var _is_captioning: bool = false
+## Set by cancel() on the main thread, read by the worker while the studio runs.
+var _is_cancel_wanted: bool = false
 
 
 func is_editing() -> bool:
 	return _worker != null and _worker.is_alive()
+
+
+## True while a take is being captioned (not while one is cut): only that can be cancelled.
+func is_captioning() -> bool:
+	return is_editing() and _is_captioning
+
+
+## Throws away the take being captioned: edit_cancelled comes once it is in the Recycle Bin.
+func cancel() -> void:
+	if is_captioning():
+		_is_cancel_wanted = true
 
 
 ## True when the take has her creator's voice next to it, so there is something to caption.
@@ -44,23 +69,49 @@ func edit(take_path: String) -> void:
 		edit_failed.emit("Ainda estou legendando o take anterior")
 		return
 	_join_worker()
+	_is_captioning = true
+	_is_cancel_wanted = false
 	_worker = Thread.new()
 	_worker.start(_run_studio.bind(take_path))
 
 
+## Cuts start_cut_seconds from the start and end_cut_seconds from the end of the take's
+## final.mp4, in the background; trimmed or trim_failed comes later.
+func trim(take: EditedTake, start_cut_seconds: float, end_cut_seconds: float) -> void:
+	if is_editing():
+		trim_failed.emit("Ainda estou editando outro take")
+		return
+	_join_worker()
+	_is_captioning = false
+	_is_cancel_wanted = false
+	_worker = Thread.new()
+	_worker.start(_run_trim.bind(take, start_cut_seconds, end_cut_seconds))
+
+
+## Runs in the worker thread.
+func _run_trim(take: EditedTake, start_cut_seconds: float, end_cut_seconds: float) -> void:
+	var arguments: PackedStringArray = [
+		"-m", "studio.trim_reels", take.folder_path(),
+		"--inicio", "%.3f" % start_cut_seconds, "--fim", "%.3f" % end_cut_seconds,
+	]
+	var result: Dictionary = _run_python(arguments)
+	var printed: String = result["printed"]
+	if result["exit_code"] == EXIT_DONE and not _printed_path(printed, FINAL_VIDEO_PREFIX).is_empty():
+		_report_trimmed.call_deferred(take)
+		return
+	push_warning("studio.trim_reels exited with %d:\n%s" % [result["exit_code"], printed])
+	_report_trim_failure.call_deferred(_error_of(printed, result["exit_code"]))
+
+
 ## Runs in the worker thread.
 func _run_studio(take_path: String) -> void:
-	var project_root: String = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-	# The studio is a package at the project root, and its messages have accents and arrows:
-	# without UTF-8, Python on Windows fails to print them into the pipe.
-	OS.set_environment("PYTHONPATH", project_root)
-	OS.set_environment("PYTHONIOENCODING", "utf-8")
-	var output: Array = []
-	var arguments: PackedStringArray = ["-m", "studio.edit_reels", take_path]
-	var exit_code: int = OS.execute(_python_path(project_root), arguments, output, true)
-	# Godot reads a program's output byte by byte (as Latin-1): turned back into the bytes
-	# the studio wrote, they are read again as the UTF-8 they are.
-	var printed: String = _read_as_utf8("\n".join(output))
+	var result: Dictionary = _run_python(["-m", "studio.edit_reels", take_path])
+	if result["cancelled"]:
+		ReelsTakeFiles.move_to_trash(take_path)
+		_report_cancelled.call_deferred(take_path)
+		return
+	var exit_code: int = result["exit_code"]
+	var printed: String = result["printed"]
 	if exit_code == EXIT_DONE or exit_code == EXIT_CHECK_FAILED:
 		var take: EditedTake = _edited_take(printed, exit_code == EXIT_DONE)
 		if take != null:
@@ -70,13 +121,50 @@ func _run_studio(take_path: String) -> void:
 	_report_failure.call_deferred(_error_of(printed, exit_code))
 
 
-## Each character read as Latin-1 is exactly one byte of what the program wrote.
-static func _read_as_utf8(latin1_text: String) -> String:
+## Runs the studio's Python and waits, reading what it prints as it goes:
+## {"exit_code": int, "printed": String, "cancelled": bool}. A cancel() meanwhile kills it.
+func _run_python(arguments: PackedStringArray) -> Dictionary:
+	var project_root: String = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+	# The studio is a package at the project root, and its messages have accents and arrows:
+	# without UTF-8, Python on Windows fails to print them into the pipe.
+	OS.set_environment("PYTHONPATH", project_root)
+	OS.set_environment("PYTHONIOENCODING", "utf-8")
+	var process: Dictionary = OS.execute_with_pipe(_python_path(project_root), arguments, false)
+	if process.is_empty():
+		return {"exit_code": -1, "printed": "", "cancelled": false}
+	var process_id: int = process["pid"]
+	var output: PackedByteArray = PackedByteArray()
+	var is_cancelled: bool = false
+	while OS.is_process_running(process_id):
+		if _is_cancel_wanted and not is_cancelled:
+			is_cancelled = true
+			_kill_process_tree(process_id)
+		output.append_array(_read_available(process["stdio"]))
+		output.append_array(_read_available(process["stderr"]))
+		OS.delay_msec(PROCESS_POLL_MSEC)
+	output.append_array(_read_available(process["stdio"]))
+	output.append_array(_read_available(process["stderr"]))
+	return {
+		"exit_code": OS.get_process_exit_code(process_id),
+		"printed": output.get_string_from_utf8(),
+		"cancelled": is_cancelled,
+	}
+
+
+## What the program printed since the last read (the pipe never blocks).
+static func _read_available(pipe: FileAccess) -> PackedByteArray:
 	var bytes: PackedByteArray = PackedByteArray()
-	bytes.resize(latin1_text.length())
-	for index: int in latin1_text.length():
-		bytes[index] = latin1_text.unicode_at(index) & 0xFF
-	return bytes.get_string_from_utf8()
+	while true:
+		var chunk: PackedByteArray = pipe.get_buffer(PIPE_CHUNK_BYTES)
+		if chunk.is_empty():
+			break
+		bytes.append_array(chunk)
+	return bytes
+
+
+## The studio starts Whisper's and ffmpeg's processes too: /T ends them with it.
+static func _kill_process_tree(process_id: int) -> void:
+	OS.execute("taskkill", ["/T", "/F", "/PID", str(process_id)])
 
 
 static func _python_path(project_root: String) -> String:
@@ -115,6 +203,21 @@ static func _error_of(printed: String, exit_code: int) -> String:
 func _report_edited(take: EditedTake) -> void:
 	_join_worker()
 	edited.emit(take)
+
+
+func _report_cancelled(take_path: String) -> void:
+	_join_worker()
+	edit_cancelled.emit(take_path)
+
+
+func _report_trimmed(take: EditedTake) -> void:
+	_join_worker()
+	trimmed.emit(take)
+
+
+func _report_trim_failure(reason: String) -> void:
+	_join_worker()
+	trim_failed.emit(reason)
 
 
 func _report_failure(reason: String) -> void:

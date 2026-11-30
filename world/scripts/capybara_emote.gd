@@ -64,6 +64,14 @@ func _on_feelings_changed(
 	_repeat_timer.start()
 
 
+## Pops a symbol chosen by a take's script, without changing the feeling she shows.
+func show_symbol(symbol: String) -> void:
+	var feeling_symbol: String = _symbol
+	_symbol = symbol
+	_pop()
+	_symbol = feeling_symbol
+
+
 func _pop() -> void:
 	if _symbol.is_empty():
 		return

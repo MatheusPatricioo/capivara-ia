@@ -1,0 +1,72 @@
+# Roteiro de um take do modo Reels.
+# Copie para roteiro.txt (na mesma pasta), edite e, no modo Reels, aperte T (ou o botão
+# Roteiro). Um passo por linha, no formato "comando: valor". Linhas com # são comentários.
+#
+#   ir: <lugar>                computador, lago, comedouro, casa, correio, coreto
+#   esperar: <segundos>        fica parada (ex: 3 ou 2,5)
+#   passear: <segundos>        anda livre pelo jardim
+#   emote: <sentimento>        alegria, curiosidade, entusiasmo, surpresa, orgulho, carinho,
+#                              alivio, determinacao, tristeza, sono, tedio, raiva
+#   falar: <texto>             mostra o texto no balão dela
+#   pesquisar: <assunto>       vai até o computador e mostra que está pesquisando
+#   mostrar_desenhos: <número> vai até o computador e abre os últimos desenhos na tela
+#
+# A gravação começa depois da contagem 3, 2, 1 e para sozinha no fim.
+
+# Roteiro do Reels #1: "Deixei uma capivara sozinha com internet"
+# Cada bloco acompanha uma fala. Ajuste os "esperar" depois do primeiro teste.
+
+# Fala 1: "Deixei uma capivara sozinha com internet. Péssima ideia?"
+emote: entusiasmo
+esperar: 1,5
+emote: surpresa
+esperar: 1
+
+# Fala 2: "Ela não existe. Eu programei ela do zero: ela vive nesse mundinho 3D,
+#          com um cérebro de IA que roda aqui no meu PC."
+passear: 6
+
+# Fala 3: "E ela tem o próprio computador. Sim, um computador dentro do meu computador.
+#          Com internet de verdade."
+ir: computador
+emote: orgulho
+esperar: 2
+
+# Fala 4: "No dia a dia, ninguém manda nela. Ela decide quando comer,"
+ir: comedouro
+emote: alegria
+esperar: 1,5
+
+# "quando dormir..."
+ir: casa
+emote: sono
+esperar: 1,5
+
+# "...e quando sentar no computador pra pesquisar alguma coisa."
+pesquisar: como desenhar estrelas
+
+# Fala 5: "Tudo que ela descobre, ela guarda na memória."
+emote: orgulho
+falar: Guardei tudinho na memória!
+esperar: 2
+
+# "Às vezes ela canta."
+emote: alegria
+falar: ♪ lá lá lá ♪
+esperar: 1,5
+
+# "E desenha. Desenha até demais, na verdade."
+mostrar_desenhos: 4
+emote: entusiasmo
+falar: Olha quantos!
+esperar: 2
+
+# Fala 6: "Vou mostrando a evolução dela aqui no perfil."
+ir: lago
+emote: carinho
+esperar: 2
+
+# Fala 7: "No próximo vídeo, o top 3 desenhos dela. Talento? Vocês decidem."
+falar: Qual é o mais bonito?
+emote: alegria
+esperar: 5

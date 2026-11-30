@@ -5,22 +5,48 @@ extends CanvasLayer
 ## loop on the left; on the right, the post caption and hashtags she suggests (asked to the
 ## brain, which writes them in her voice) wait in editable fields. "Postar" approves the
 ## post as edited, "Descartar" closes without posting. Nothing here posts by itself.
+## The ruler under the video (TrimRuler) chooses how much of the start and the end to cut;
+## the preview loops over what stays.
 ##
 ## The suggestion is only a starting point: with the brain offline, the fields open empty
 ## and her creator writes them.
 
 ## Her creator approved this post, with the caption and hashtags as they were left.
-signal post_approved(take: EditedTake, caption: String, hashtags: String)
+signal post_approved(take: EditedTake, caption: String, hashtags: String, start_cut_seconds: float, end_cut_seconds: float)
 signal discarded(take: EditedTake)
+## Her creator fixed the video's captions (legenda.srt is saved): the studio should burn
+## them in again, then show_recaptioned() or show_recaption_failed() comes back.
+signal captions_edited(take: EditedTake)
 
 ## Above the chat (5): the review covers the whole screen while open.
 const LAYER: int = 6
 ## Her model writes the post on the brain's machine: a local model can take a while.
 const SUGGESTION_TIMEOUT_SECONDS: float = 120.0
 const VIDEO_MAX_HEIGHT: float = 720.0
-const SCREEN_MARGIN: float = 160.0
+## Room for the panel's padding, the ruler and its label below the video.
+const SCREEN_MARGIN: float = 250.0
+## A cut this small is no cut: the ruler's handles are never that precise.
+const NO_CUT_SECONDS: float = 0.01
+const NO_CUT_TEMPLATE: String = "Sem corte · %s s"
+const CUT_TEMPLATE: String = "Corta %s s do começo e %s s do fim · fica %s s"
 const FORM_WIDTH: float = 520.0
-const CAPTION_HEIGHT: float = 200.0
+## The form fits the default 648-pixel-tall window, with the post buttons in view.
+const CAPTION_HEIGHT: float = 90.0
+const VIDEO_CAPTIONS_HEIGHT: float = 150.0
+const FORM_SEPARATION: int = 8
+const TIME_WIDTH: float = 52.0
+const VIDEO_CAPTIONS_HINT: String = "Legenda do vídeo · clique num bloco para ver o trecho"
+const NO_VIDEO_CAPTIONS_TEXT: String = "Não achei a legenda.srt deste take."
+## Elapsed time and the estimate: the studio takes about twice the video's length.
+const APPLYING_TEMPLATE: String = "Aplicando a legenda no vídeo… %s (vídeo de %d s: uns %s). A prévia nova aparece sozinha."
+const APPLY_SECONDS_PER_VIDEO_SECOND: float = 2.0
+## The preview plays a copy in the game's own folder, so the studio can write a new
+## revisao.ogv meanwhile (Windows locks a file that is being played). Two names take
+## turns: the new copy never overwrites the one on screen.
+const PREVIEW_COPY_TEMPLATE: String = "user://reels_preview_%d.ogv"
+const APPLIED_TEXT: String = "Legenda corrigida! Confira na prévia."
+const APPLY_FAILED_TEMPLATE: String = "Não consegui aplicar a legenda: %s"
+const SAVE_FAILED_TEXT: String = "Não consegui salvar a legenda.srt."
 const TITLE_FONT_SIZE: int = 22
 const FONT_SIZE: int = 15
 const BACKDROP_COLOR: Color = Color(0.0, 0.0, 0.0, 0.72)
@@ -45,10 +71,23 @@ const FAILURE_REASONS: Dictionary = {
 var _take: EditedTake
 var _title: Label
 var _video: VideoStreamPlayer
+var _ruler: TrimRuler
+var _cut_label: Label
 var _caption_field: TextEdit
 var _hashtags_field: LineEdit
 var _status: Label
 var _post_button: Button
+var _discard_button: Button
+var _caption_rows: VBoxContainer
+var _captions_scroll: ScrollContainer
+var _caption_blocks: Array[CaptionFile.Block] = []
+var _caption_edits: Array[LineEdit] = []
+var _apply_button: Button
+var _is_applying: bool = false
+var _applying_started_msec: int = 0
+var _applying_estimate: String = ""
+var _video_seconds: int = 0
+var _preview_copy_index: int = 0
 ## Each open gets a number, so a suggestion that arrives after the screen was closed or
 ## opened for another take is ignored.
 var _open_count: int = 0
@@ -70,9 +109,31 @@ func open(take: EditedTake) -> void:
 	_title.text = TITLE_TEMPLATE % take.folder_name()
 	_caption_field.text = ""
 	_hashtags_field.text = ""
+	_is_applying = false
 	_play(take.review_video_path)
+	_load_video_captions(take)
 	show()
 	_ask_for_suggestion(take, _open_count)
+
+
+## The studio burned the corrected captions in: the new preview plays, the cut stays.
+func show_recaptioned(take: EditedTake) -> void:
+	if not visible:
+		return
+	_take = take
+	var start_cut: float = _ruler.start_cut()
+	var end_cut: float = _ruler.end_cut()
+	_play(take.review_video_path)
+	_ruler.set_cuts(start_cut, end_cut)
+	_show_cut()
+	_load_video_captions(take)
+	_finish_applying(APPLIED_TEXT)
+
+
+func show_recaption_failed(reason: String) -> void:
+	if not visible:
+		return
+	_finish_applying(APPLY_FAILED_TEMPLATE % reason)
 
 
 func _close() -> void:
@@ -92,9 +153,55 @@ func _input(event: InputEvent) -> void:
 
 func _play(review_video_path: String) -> void:
 	var stream: VideoStreamTheora = VideoStreamTheora.new()
-	stream.file = review_video_path
+	stream.file = _preview_copy_of(review_video_path)
 	_video.stream = stream
 	_video.play()
+	_ruler.reset(_video.get_stream_length())
+	_show_cut()
+
+
+## The preview plays only what stays: from the start handle to the end handle, in a loop.
+## The path to play: a fresh copy of the studio's preview, or the preview itself when the
+## copy cannot be made.
+func _preview_copy_of(review_video_path: String) -> String:
+	# Stopped before it lets go of its file: dropping a stream that is playing crashes Godot.
+	_video.stop()
+	_video.stream = null
+	_preview_copy_index = 1 - _preview_copy_index
+	var copy_path: String = ProjectSettings.globalize_path(PREVIEW_COPY_TEMPLATE % _preview_copy_index)
+	if DirAccess.copy_absolute(review_video_path, copy_path) != OK:
+		push_warning("Could not copy the preview to %s; playing it in place" % copy_path)
+		return review_video_path
+	return copy_path
+
+
+func _process(_delta: float) -> void:
+	if _is_applying and visible:
+		_show_applying_progress()
+	if not visible or not _video.is_playing():
+		return
+	var position: float = _video.stream_position
+	_ruler.playhead_seconds = position
+	if position >= _ruler.end_seconds or position < _ruler.start_seconds - NO_CUT_SECONDS:
+		_video.stream_position = _ruler.start_seconds
+
+
+func _on_handle_moved(seconds: float) -> void:
+	_video.stream_position = seconds
+	_show_cut()
+
+
+func _show_cut() -> void:
+	var kept: String = _seconds_text(_ruler.end_seconds - _ruler.start_seconds)
+	if _ruler.start_cut() < NO_CUT_SECONDS and _ruler.end_cut() < NO_CUT_SECONDS:
+		_cut_label.text = NO_CUT_TEMPLATE % kept
+	else:
+		_cut_label.text = CUT_TEMPLATE % [_seconds_text(_ruler.start_cut()), _seconds_text(_ruler.end_cut()), kept]
+
+
+## "0,3", the Brazilian way.
+static func _seconds_text(seconds: float) -> String:
+	return ("%.1f" % seconds).replace(".", ",")
 
 
 func _ask_for_suggestion(take: EditedTake, open_number: int) -> void:
@@ -120,15 +227,102 @@ func _ask_for_suggestion(take: EditedTake, open_number: int) -> void:
 func _set_form_enabled(is_enabled: bool) -> void:
 	_caption_field.editable = is_enabled
 	_hashtags_field.editable = is_enabled
-	_post_button.disabled = not is_enabled
+	_post_button.disabled = not is_enabled or _is_applying
+
+
+## One field per caption block, with the time it shows up in the video.
+func _load_video_captions(take: EditedTake) -> void:
+	for row: Node in _caption_rows.get_children():
+		row.queue_free()
+	_caption_edits.clear()
+	_caption_blocks = CaptionFile.read(CaptionFile.path_in(take.folder_path()))
+	if _caption_blocks.is_empty():
+		_caption_rows.add_child(_label(NO_VIDEO_CAPTIONS_TEXT, FONT_SIZE, HINT_COLOR))
+	for block: CaptionFile.Block in _caption_blocks:
+		_caption_rows.add_child(_caption_row(block))
+	_apply_button.disabled = true
+	_captions_scroll.scroll_vertical = 0
+
+
+func _caption_row(block: CaptionFile.Block) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	var time: Label = _label(_clock_text(block.start_seconds), FONT_SIZE, HINT_COLOR)
+	time.custom_minimum_size.x = TIME_WIDTH
+	row.add_child(time)
+	var edit: LineEdit = LineEdit.new()
+	edit.text = block.text
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.add_theme_font_size_override("font_size", FONT_SIZE)
+	edit.text_changed.connect(func(_text: String) -> void: _apply_button.disabled = _is_applying)
+	edit.focus_entered.connect(_on_caption_focused.bind(block))
+	row.add_child(edit)
+	_caption_edits.append(edit)
+	return row
+
+
+## The preview jumps to the block being fixed, so her creator hears what was said.
+func _on_caption_focused(block: CaptionFile.Block) -> void:
+	if _video.stream == null:
+		return
+	var seconds: float = clampf(block.start_seconds, _ruler.start_seconds, _ruler.end_seconds)
+	_video.stream_position = seconds
+
+
+func _on_apply_pressed() -> void:
+	for index: int in _caption_blocks.size():
+		_caption_blocks[index].text = _caption_edits[index].text
+	if CaptionFile.write(CaptionFile.path_in(_take.folder_path()), _caption_blocks) != OK:
+		_status.text = SAVE_FAILED_TEXT
+		return
+	_is_applying = true
+	_applying_started_msec = Time.get_ticks_msec()
+	_video_seconds = int(_video.get_stream_length())
+	_applying_estimate = _duration_text(_video_seconds * APPLY_SECONDS_PER_VIDEO_SECOND)
+	_apply_button.disabled = true
+	_discard_button.disabled = true
+	_post_button.disabled = true
+	for edit: LineEdit in _caption_edits:
+		edit.editable = false
+	_show_applying_progress()
+	captions_edited.emit(_take)
+
+
+func _show_applying_progress() -> void:
+	var elapsed_seconds: float = (Time.get_ticks_msec() - _applying_started_msec) / 1000.0
+	_status.text = APPLYING_TEMPLATE % [_clock_text(elapsed_seconds), _video_seconds, _applying_estimate]
+
+
+## "40 s", "2 min".
+static func _duration_text(seconds: float) -> String:
+	if seconds < 60.0:
+		return "%d s" % int(seconds)
+	return "%d min" % roundi(seconds / 60.0)
+
+
+func _finish_applying(message: String) -> void:
+	_is_applying = false
+	_discard_button.disabled = false
+	_post_button.disabled = not _caption_field.editable
+	for edit: LineEdit in _caption_edits:
+		edit.editable = true
+	_status.text = message
+
+
+## "0:07" for 7.4 s.
+static func _clock_text(seconds: float) -> String:
+	var whole_seconds: int = int(seconds)
+	@warning_ignore("integer_division")
+	return "%d:%02d" % [whole_seconds / 60, whole_seconds % 60]
 
 
 func _on_post_pressed() -> void:
 	var take: EditedTake = _take
 	var caption: String = _caption_field.text.strip_edges()
 	var hashtags: String = _hashtags_field.text.strip_edges()
+	var start_cut: float = _ruler.start_cut() if _ruler.start_cut() >= NO_CUT_SECONDS else 0.0
+	var end_cut: float = _ruler.end_cut() if _ruler.end_cut() >= NO_CUT_SECONDS else 0.0
 	_close()
-	post_approved.emit(take, caption, hashtags)
+	post_approved.emit(take, caption, hashtags, start_cut, end_cut)
 
 
 func _on_discard_pressed() -> void:
@@ -156,10 +350,25 @@ func _build() -> void:
 	columns.add_theme_constant_override("separation", 24)
 	panel.add_child(columns)
 
+	var preview: VBoxContainer = VBoxContainer.new()
+	preview.add_theme_constant_override("separation", 8)
+	columns.add_child(preview)
+
 	_video = VideoStreamPlayer.new()
 	_video.expand = true
+	# Its own 9:16 width, whatever the ruler's label needs.
+	_video.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_video.finished.connect(_video.play)
-	columns.add_child(_video)
+	preview.add_child(_video)
+
+	_ruler = TrimRuler.new()
+	_ruler.handle_moved.connect(_on_handle_moved)
+	preview.add_child(_ruler)
+
+	_cut_label = _label("", FONT_SIZE, HINT_COLOR)
+	_cut_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cut_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preview.add_child(_cut_label)
 	_fit_video()
 	get_viewport().size_changed.connect(_fit_video)
 
@@ -169,7 +378,7 @@ func _build() -> void:
 func _build_form() -> VBoxContainer:
 	var form: VBoxContainer = VBoxContainer.new()
 	form.custom_minimum_size.x = FORM_WIDTH
-	form.add_theme_constant_override("separation", 10)
+	form.add_theme_constant_override("separation", FORM_SEPARATION)
 
 	_title = _label("", TITLE_FONT_SIZE, TEXT_COLOR)
 	form.add_child(_title)
@@ -187,6 +396,17 @@ func _build_form() -> VBoxContainer:
 	_hashtags_field.add_theme_font_size_override("font_size", FONT_SIZE)
 	form.add_child(_hashtags_field)
 
+	var captions_hint: Label = _label(VIDEO_CAPTIONS_HINT, FONT_SIZE, HINT_COLOR)
+	form.add_child(captions_hint)
+	_captions_scroll = ScrollContainer.new()
+	var captions_scroll: ScrollContainer = _captions_scroll
+	captions_scroll.custom_minimum_size.y = VIDEO_CAPTIONS_HEIGHT
+	captions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	form.add_child(captions_scroll)
+	_caption_rows = VBoxContainer.new()
+	_caption_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	captions_scroll.add_child(_caption_rows)
+
 	_status = _label("", FONT_SIZE, HINT_COLOR)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size.x = FORM_WIDTH
@@ -199,9 +419,15 @@ func _build_form() -> VBoxContainer:
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", 12)
-	var discard_button: Button = _button("Descartar", DISCARD_COLOR, DISCARD_HOVER_COLOR)
-	discard_button.pressed.connect(_on_discard_pressed)
-	buttons.add_child(discard_button)
+	_apply_button = _button("Aplicar legenda", DISCARD_COLOR, DISCARD_HOVER_COLOR)
+	_apply_button.pressed.connect(_on_apply_pressed)
+	buttons.add_child(_apply_button)
+	var gap: Control = Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(gap)
+	_discard_button = _button("Descartar", DISCARD_COLOR, DISCARD_HOVER_COLOR)
+	_discard_button.pressed.connect(_on_discard_pressed)
+	buttons.add_child(_discard_button)
 	_post_button = _button("Postar", POST_COLOR, POST_HOVER_COLOR)
 	_post_button.pressed.connect(_on_post_pressed)
 	buttons.add_child(_post_button)
