@@ -16,6 +16,7 @@ from src.application.inner_voice import InnerVoice
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.metered_language_model import MeteredLanguageModel
 from src.application.night_owl import NightOwl
+from src.application.rain_shelter import RainShelter
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
 from src.application.rest_keeper import HomeboundBody, RestKeeper
@@ -84,6 +85,8 @@ REST_ANNOUNCEMENTS = {
     Rest.NIGHT_OWL: "A capivara está sem sono: ficou acordada de noite (os ciclos continuam).",
     Rest.SLEEPING: "Anoiteceu: a capivara foi dormir na casinha (os ciclos pausam até amanhecer).",
     Rest.SHELTERING: "Está chovendo: a capivara ficou na casinha, pensativa.",
+    Rest.AT_WINDOW: "Está chovendo: a capivara está na janela da casinha, vendo a chuva.",
+    Rest.IN_GAZEBO: "Está chovendo: a capivara foi para o coreto ver a chuva.",
 }
 
 logger = logging.getLogger(__name__)
@@ -345,7 +348,9 @@ def main() -> None:
             heart.watch(body.show_feelings)
             body.show_feelings(heart.check_in())
         rest_keeper = RestKeeper(
-            on_change=show_and_announce_rest(body), night_owl=build_night_owl(settings)
+            on_change=show_and_announce_rest(body),
+            night_owl=build_night_owl(settings),
+            rain_shelter=RainShelter(),
         )
         # Her tools, letters and self-care move this body: it stays home while she rests.
         home_body = HomeboundBody(body, rest_keeper.now)

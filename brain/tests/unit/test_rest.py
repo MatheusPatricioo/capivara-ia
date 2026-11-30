@@ -1,6 +1,6 @@
 from datetime import time
 
-from src.domain.rest import Rest, rest_for
+from src.domain.rest import Rest, Shelter, rest_for
 from src.domain.weather import Sky, Weather
 from src.domain.world_clock import WorldTime
 
@@ -66,3 +66,33 @@ def test_sleeping_keeps_her_home() -> None:
 
 def test_sheltering_keeps_her_home() -> None:
     assert not Rest.SHELTERING.lets_her_out
+
+
+def test_in_the_rain_she_may_watch_from_the_window() -> None:
+    assert rest_for(NOON, Weather(Sky.RAIN, 19.0), shelter=Shelter.WINDOW) is Rest.AT_WINDOW
+
+
+def test_in_the_rain_she_may_sit_in_the_gazebo() -> None:
+    assert rest_for(NOON, Weather(Sky.RAIN, 19.0), shelter=Shelter.GAZEBO) is Rest.IN_GAZEBO
+
+
+def test_the_shelter_changes_nothing_on_a_dry_day() -> None:
+    assert rest_for(NOON, Weather(Sky.CLEAR, 24.0), shelter=Shelter.GAZEBO) is Rest.AWAKE
+
+
+def test_asleep_on_a_rainy_night_the_shelter_changes_nothing() -> None:
+    assert rest_for(MIDNIGHT, Weather(Sky.RAIN, 15.0), shelter=Shelter.GAZEBO) is Rest.SLEEPING
+
+
+def test_up_on_a_rainy_night_she_may_sit_in_the_gazebo() -> None:
+    rest = rest_for(MIDNIGHT, Weather(Sky.RAIN, 15.0), stays_up=True, shelter=Shelter.GAZEBO)
+
+    assert rest is Rest.IN_GAZEBO
+
+
+def test_watching_from_the_window_keeps_her_home() -> None:
+    assert not Rest.AT_WINDOW.lets_her_out
+
+
+def test_sitting_in_the_gazebo_keeps_her_from_other_places() -> None:
+    assert not Rest.IN_GAZEBO.lets_her_out

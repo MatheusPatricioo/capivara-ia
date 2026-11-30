@@ -21,6 +21,14 @@ HOME_SENTENCES = {
         " Você está abrigada na sua casinha, olhando a chuva pela porta, pensativa:"
         " é um bom momento para refletir e escrever, não para sair."
     ),
+    Rest.AT_WINDOW: (
+        " Está chovendo e você está na janela da sua casinha, vendo as gotas escorrerem:"
+        " um bom momento para refletir e escrever, não para sair."
+    ),
+    Rest.IN_GAZEBO: (
+        " Está chovendo e você está sentada no coreto, ouvindo a chuva no telhado e vendo"
+        " tudo molhado ao redor: um bom momento para refletir e escrever, não para sair."
+    ),
 }
 
 SKY_NAMES = {

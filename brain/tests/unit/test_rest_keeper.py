@@ -3,10 +3,11 @@ from datetime import time
 import pytest
 
 from src.application.night_owl import NightOwl
+from src.application.rain_shelter import RainShelter
 from src.application.rest_keeper import HomeboundBody, RestKeeper
 from src.application.world_sky import SkyView
 from src.domain.body import Place
-from src.domain.rest import Rest
+from src.domain.rest import Rest, Shelter
 from src.domain.weather import Sky, Weather
 from src.domain.world_clock import WorldTime
 
@@ -45,6 +46,13 @@ def sleepy_keeper(changes: list[Rest]) -> RestKeeper:
 @pytest.fixture
 def owl_keeper(changes: list[Rest]) -> RestKeeper:
     return RestKeeper(on_change=changes.append, night_owl=NightOwl(1.0, woken_seconds=1800.0))
+
+
+@pytest.fixture
+def gazebo_keeper(changes: list[Rest]) -> RestKeeper:
+    """A rain shelter that always picks the gazebo."""
+    rain_shelter = RainShelter(choose=lambda shelters: Shelter.GAZEBO)
+    return RestKeeper(on_change=changes.append, rain_shelter=rain_shelter)
 
 
 @pytest.fixture
@@ -108,6 +116,18 @@ def test_without_a_night_owl_waking_her_up_keeps_her_asleep(keeper: RestKeeper) 
     keeper.wake_up()
 
     assert keeper.is_asleep()
+
+
+def test_in_the_rain_she_goes_to_the_shelter_she_chose(gazebo_keeper: RestKeeper) -> None:
+    gazebo_keeper.update(sky_at(12, Sky.RAIN))
+
+    assert gazebo_keeper.now() is Rest.IN_GAZEBO
+
+
+def test_without_a_rain_shelter_she_waits_inside_the_house(keeper: RestKeeper) -> None:
+    keeper.update(sky_at(12, Sky.RAIN))
+
+    assert keeper.now() is Rest.SHELTERING
 
 
 def test_the_body_goes_out_while_she_is_awake(body: RecordingBody) -> None:

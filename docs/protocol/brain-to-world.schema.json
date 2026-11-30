@@ -517,7 +517,7 @@
       "type": "object"
     },
     "RestMessage": {
-      "description": "Whether she is out (awake by day, night_owl when she stays up at night), asleep in\nher house (night) or sheltering in it from the rain. Remembered, so a world opened at\nnight shows her already in bed.",
+      "description": "Whether she is out (awake by day, night_owl when she stays up at night), asleep in\nher house (night) or waiting for the rain inside it (sheltering), at its window\n(at_window) or in the gazebo (in_gazebo). Remembered, so a world opened at night shows\nher already in bed.",
       "properties": {
         "type": {
           "const": "rest",
@@ -530,7 +530,9 @@
             "awake",
             "night_owl",
             "sleeping",
-            "sheltering"
+            "sheltering",
+            "at_window",
+            "in_gazebo"
           ],
           "title": "State",
           "type": "string"
