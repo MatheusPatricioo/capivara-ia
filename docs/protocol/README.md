@@ -29,6 +29,8 @@ O pedido `suggest_post` pede à capivara a legenda e as hashtags de um vídeo do
 {"type": "post_suggestion", "request_id": "world-3", "caption": "Fui ver os vaga-lumes!", "hashtags": ["#capivara", "#natureza"]}
 ```
 
+O pedido `publish_post` publica o vídeo legendado de um clipe (o mundo só o manda depois que o criador clica em Postar). Ele leva o nome da pasta do clipe (`clip`, sem caminho) e o texto aprovado, e a resposta é `post_published`, com a `url` do post, ou `publish_failed`, com a `message` em português. O upload pode levar minutos.
+
 O cliente nunca lê a pasta de descobertas. Ele trata o `id` como uma etiqueta opaca, só para pedir o item depois, e mostra o `title`, que já vem pronto do cérebro. O `folder_path` serve apenas para exibir a pasta ou abri-la quando o cérebro roda na mesma máquina.
 
 ## Gerar de novo

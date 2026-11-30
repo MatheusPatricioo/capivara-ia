@@ -18,6 +18,7 @@ from src.application.metered_language_model import MeteredLanguageModel
 from src.application.night_owl import NightOwl
 from src.application.post_writer import PostWriter
 from src.application.rain_shelter import RainShelter
+from src.application.reels_post_publisher import ReelsPostPublisher
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
 from src.application.rest_keeper import HomeboundBody, RestKeeper
@@ -46,6 +47,7 @@ from src.domain.feelings.appraisal import EmotionalEvent, EventKind
 from src.domain.feelings.behavior import cycle_pace
 from src.domain.language_model import StructuredLanguageModel
 from src.domain.rest import Rest
+from src.infrastructure.instagram_reels_publisher import InstagramReelsPublisher
 from src.infrastructure.jsonl_search_log import SEARCH_LOG_RELATIVE_PATH, JsonlSearchLog
 from src.infrastructure.logging_setup import configure_logging
 from src.infrastructure.markdown_discovery_repository import MarkdownDiscoveryRepository
@@ -312,11 +314,23 @@ def show_and_announce_rest(body: WebSocketBody) -> Callable[[Rest], None]:
 
 
 def build_saved_things_answerer(settings: Settings) -> WorldRequestHandler:
-    """Lets the world show her notes, drawings and searches without reading the disk."""
-    return WorldRequestHandler(
+    """Lets the world show her notes, drawings and searches without reading the disk, and
+    publish the Reels posts her creator approved (when Instagram is configured)."""
+    handler = WorldRequestHandler(
         SavedFilesReader(settings.discoveries_dir),
         JsonlSearchLog(settings.discoveries_dir / SEARCH_LOG_RELATIVE_PATH),
     )
+    if settings.instagram_configured():
+        instagram = InstagramReelsPublisher(
+            settings.instagram_user_id,
+            settings.instagram_access_token,
+            settings.instagram_api_version,
+        )
+        handler.publish_posts_with(
+            ReelsPostPublisher(settings.clips_dir, instagram, settings.instagram_mark_ai_generated),
+            instagram.network_name,
+        )
+    return handler
 
 
 def main() -> None:

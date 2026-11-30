@@ -144,8 +144,20 @@ class Settings(BaseSettings):
     langfuse_host: str = "http://localhost:3000"
     langfuse_public_key: str = "pk-lf-capivara-local"
     langfuse_secret_key: SecretStr = SecretStr("sk-lf-capivara-local")
+    # Reels posts: the clips folder the world and the studio use (CLIPS_DIR), and the
+    # Instagram account they are published on (Content Publishing API, Facebook Login).
+    # With the user id or the token empty, posting stays off.
+    clips_dir: Path = Path("D:/clipes")
+    instagram_user_id: str = ""
+    instagram_access_token: SecretStr = SecretStr("")
+    instagram_api_version: str = "v27.0"
+    # Asks Instagram to show the "AI info" label on the post (is_ai_generated).
+    instagram_mark_ai_generated: bool = True
     log_level: LogLevel = "INFO"
     log_file: Path = PROJECT_ROOT / "logs" / "capybara.log"
+
+    def instagram_configured(self) -> bool:
+        return bool(self.instagram_user_id and self.instagram_access_token.get_secret_value())
 
     def ollama_generation_options(self) -> OllamaGenerationOptions:
         return OllamaGenerationOptions(

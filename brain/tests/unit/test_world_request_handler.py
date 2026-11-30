@@ -7,6 +7,7 @@ import pytest
 
 from src.domain.language_model import LanguageModelError
 from src.domain.post import PostSuggestion
+from src.domain.publishing import PublishedPost, PublishingError
 from src.domain.search_log import FoundPage, SearchRecord
 from src.infrastructure.jsonl_search_log import JsonlSearchLog
 from src.infrastructure.saved_files_reader import SavedFilesReader
@@ -21,7 +22,10 @@ from src.infrastructure.world_requests import (
     GetSearchHistoryRequest,
     ListDiscoveriesRequest,
     ListDrawingsRequest,
+    PostPublishedReply,
     PostSuggestionReply,
+    PublishFailedReply,
+    PublishPostRequest,
     RequestFailedReply,
     SearchHistoryReply,
     SuggestPostRequest,
@@ -191,3 +195,55 @@ def test_a_post_with_her_model_offline_is_unavailable(handler: WorldRequestHandl
     reply = handler.handle(SuggestPostRequest(request_id="r11", narration="oi"))
 
     assert reply == RequestFailedReply(request_id="r11", reason="unavailable")
+
+
+class FakePostPublisher:
+    def __init__(self, failure: PublishingError | None = None) -> None:
+        self._failure = failure
+        self.published: list[tuple[str, str]] = []
+
+    def publish(self, clip_name: str, text: str) -> PublishedPost:
+        if self._failure is not None:
+            raise self._failure
+        self.published.append((clip_name, text))
+        return PublishedPost("https://www.instagram.com/reel/abc/")
+
+
+def publish_request(request_id: str) -> PublishPostRequest:
+    return PublishPostRequest(request_id=request_id, clip="reels-1", text="Olha eu! #capivara")
+
+
+def test_publishes_the_approved_post(handler: WorldRequestHandler) -> None:
+    handler.publish_posts_with(FakePostPublisher(), "Instagram")
+
+    reply = handler.handle(publish_request("r12"))
+
+    assert reply == PostPublishedReply(
+        request_id="r12", network="Instagram", url="https://www.instagram.com/reel/abc/"
+    )
+
+
+def test_the_clip_and_text_reach_the_publisher(handler: WorldRequestHandler) -> None:
+    publisher = FakePostPublisher()
+    handler.publish_posts_with(publisher, "Instagram")
+
+    handler.handle(publish_request("r13"))
+
+    assert publisher.published == [("reels-1", "Olha eu! #capivara")]
+
+
+def test_publishing_without_a_network_says_how_to_configure_it(
+    handler: WorldRequestHandler,
+) -> None:
+    reply = handler.handle(publish_request("r14"))
+
+    assert isinstance(reply, PublishFailedReply)
+    assert "INSTAGRAM_ACCESS_TOKEN" in reply.message
+
+
+def test_a_refused_post_gives_the_reason(handler: WorldRequestHandler) -> None:
+    handler.publish_posts_with(FakePostPublisher(PublishingError("Token expirado.")), "Instagram")
+
+    reply = handler.handle(publish_request("r15"))
+
+    assert reply == PublishFailedReply(request_id="r15", message="Token expirado.")

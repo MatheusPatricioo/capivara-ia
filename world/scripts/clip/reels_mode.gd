@@ -16,7 +16,9 @@ extends CanvasLayer
 ## a take, a paused stretch is silence. A saved take with the creator's voice is captioned at once
 ## by the studio (ReelsEditor), with its progress shown below the buttons. When it is
 ## ready, that line becomes the "Revisar post" button: the review screen (ReelsReview)
-## shows the video with the post caption she suggests, to post or discard.
+## shows the video with the post caption she suggests, to post or discard. "Postar" asks
+## the brain to publish it on Instagram (in the background, the game goes on); the line
+## then shows the link to open the post, or why it failed.
 ##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
 ## not exist in the Movie Maker clips, which already film with the clip camera.
@@ -33,7 +35,19 @@ const MICROPHONE_OFF_TEXT: String = "Microfone  (P)"
 const MICROPHONE_ON_TEXT: String = "●  Microfone ligado  (P)"
 const EDITING_TEXT: String = "Legendando o take…"
 const REVIEW_TEMPLATE: String = "Revisar post: %s"
-const APPROVED_TEMPLATE: String = "Post aprovado: %s (a publicação chega na etapa 4)"
+const PUBLISHING_TEXT: String = "Publicando no Instagram…"
+const PUBLISHED_TEXT: String = "Publicado! Abrir o post"
+const PUBLISH_FAILED_TEMPLATE: String = "Não publicou: %s"
+const PUBLISH_QUESTION_FAILURES: Dictionary = {
+	"offline": "o cérebro está desligado",
+	"timeout": "o Instagram demorou demais (confira no app antes de tentar de novo)",
+	"unreadable": "erro inesperado no cérebro (veja o log dele)",
+}
+## The upload and Instagram's processing of the video can take minutes.
+const PUBLISH_TIMEOUT_SECONDS: float = 600.0
+const PUBLISH_MESSAGE_SECONDS: float = 30.0
+## Saved next to final.mp4 once the post is live: the link.
+const PUBLISHED_FILE_NAME: String = "publicado.txt"
 const DISCARDED_TEMPLATE: String = "Post descartado: %s (o vídeo continua na pasta)"
 ## Saved next to final.mp4 when a post is approved: the caption, a blank line, the hashtags.
 const POST_FILE_NAME: String = "post.txt"
@@ -73,6 +87,8 @@ var _edit_status_timer: Timer
 var _review: ReelsReview
 ## The last take the studio edited, waiting for its review.
 var _take_to_review: EditedTake
+## The link of the last post published, opened by the status line while it shows it.
+var _published_url: String = ""
 var _message_timer: Timer
 
 
@@ -229,7 +245,7 @@ func _build_edit_status() -> void:
 	_edit_status.add_theme_stylebox_override("normal", _button_style(RECORDING_COLOR))
 	_edit_status.add_theme_stylebox_override("hover", _button_style(RECORDING_HOVER_COLOR))
 	_edit_status.add_theme_stylebox_override("pressed", _button_style(RECORDING_HOVER_COLOR))
-	_edit_status.pressed.connect(_open_review)
+	_edit_status.pressed.connect(_on_status_pressed)
 	_edit_status.hide()
 	add_child(_edit_status)
 	_edit_status_timer = Timer.new()
@@ -263,6 +279,7 @@ func _show_microphone_button(is_live: bool) -> void:
 func _show_edit_status(text: String, stays_seconds: float) -> void:
 	_edit_status.text = text
 	_edit_status.disabled = true
+	_published_url = ""
 	_edit_status.show()
 	_edit_status_timer.stop()
 	if stays_seconds > 0.0:
@@ -276,11 +293,12 @@ func _on_edited(take: EditedTake) -> void:
 	_edit_status.disabled = false
 
 
-func _open_review() -> void:
-	if _take_to_review == null:
-		return
-	_edit_status.hide()
-	_review.open(_take_to_review)
+func _on_status_pressed() -> void:
+	if not _published_url.is_empty():
+		OS.shell_open(_published_url)
+	elif _take_to_review != null:
+		_edit_status.hide()
+		_review.open(_take_to_review)
 
 
 func _on_post_approved(take: EditedTake, caption: String, hashtags: String) -> void:
@@ -290,10 +308,39 @@ func _on_post_approved(take: EditedTake, caption: String, hashtags: String) -> v
 	if post_file == null:
 		_on_edit_failed("não consegui salvar %s" % post_path)
 		return
-	post_file.store_string("%s\n\n%s\n" % [caption, hashtags])
+	var post_text: String = ("%s\n\n%s" % [caption, hashtags]).strip_edges()
+	post_file.store_string(post_text + "\n")
 	post_file.close()
 	print("Reels post approved: %s" % post_path)
-	_show_edit_status(APPROVED_TEMPLATE % take.folder_name(), EDIT_MESSAGE_SECONDS)
+	_publish(take, post_text)
+
+
+## Only reached from the "Postar" button of the review screen.
+func _publish(take: EditedTake, post_text: String) -> void:
+	_show_edit_status(PUBLISHING_TEXT, 0.0)
+	var request: Dictionary = {"type": "publish_post", "clip": take.folder_name(), "text": post_text}
+	var reply: Dictionary = await BrainQuestion.ask(request, PUBLISH_TIMEOUT_SECONDS)
+	if str(reply.get("type", "")) == "post_published":
+		var url: String = str(reply.get("url", ""))
+		print("Reels post published: %s" % url)
+		_save_published_link(take, url)
+		_show_edit_status(PUBLISHED_TEXT, PUBLISH_MESSAGE_SECONDS)
+		_published_url = url
+		_edit_status.disabled = false
+		return
+	var reason: String = str(reply.get("message", ""))
+	if reason.is_empty():
+		var failure: String = str(reply.get("reason", ""))
+		reason = PUBLISH_QUESTION_FAILURES.get(failure, failure)
+	push_warning("Reels post not published: %s" % reason)
+	_show_edit_status(PUBLISH_FAILED_TEMPLATE % reason, PUBLISH_MESSAGE_SECONDS)
+
+
+func _save_published_link(take: EditedTake, url: String) -> void:
+	var link_file: FileAccess = FileAccess.open(take.folder_path().path_join(PUBLISHED_FILE_NAME), FileAccess.WRITE)
+	if link_file != null:
+		link_file.store_string(url + "\n")
+		link_file.close()
 
 
 func _on_post_discarded(take: EditedTake) -> void:

@@ -11,6 +11,7 @@ from typing import Protocol, assert_never
 
 from src.domain.language_model import LanguageModelError
 from src.domain.post import PostSuggestion
+from src.domain.publishing import PublishedPost, PublishingError
 from src.domain.search_log import SearchLogError, SearchRecord
 from src.infrastructure.jsonl_search_log import JsonlSearchLog
 from src.infrastructure.saved_files_reader import (
@@ -31,7 +32,10 @@ from src.infrastructure.world_requests import (
     GetSearchHistoryRequest,
     ListDiscoveriesRequest,
     ListDrawingsRequest,
+    PostPublishedReply,
     PostSuggestionReply,
+    PublishFailedReply,
+    PublishPostRequest,
     RequestFailedReply,
     SavedItemSummary,
     SearchEntry,
@@ -48,16 +52,33 @@ class PostSuggester(Protocol):
     def suggest(self, narration: str) -> PostSuggestion: ...
 
 
+class PostPublisher(Protocol):
+    def publish(self, clip_name: str, text: str) -> PublishedPost: ...
+
+
+NOT_CONFIGURED_MESSAGE = (
+    "O Instagram não está configurado: defina INSTAGRAM_USER_ID e INSTAGRAM_ACCESS_TOKEN "
+    "no brain/.env e reinicie o cérebro."
+)
+
+
 class WorldRequestHandler:
     def __init__(self, saved_files: SavedFilesReader, search_log: JsonlSearchLog) -> None:
         self._saved_files = saved_files
         self._search_log = search_log
         self._post_suggester: PostSuggester | None = None
+        self._post_publisher: PostPublisher | None = None
+        self._network_name = ""
 
     def suggest_posts_with(self, post_suggester: PostSuggester) -> None:
         """Her model is made after the world server opens: until it is given here, post
         suggestions fail as unavailable."""
         self._post_suggester = post_suggester
+
+    def publish_posts_with(self, post_publisher: PostPublisher, network_name: str) -> None:
+        """Without it, publishing fails with a message on how to configure the network."""
+        self._post_publisher = post_publisher
+        self._network_name = network_name
 
     def handle(self, request: WorldRequest) -> WorldReply:
         try:
@@ -97,8 +118,22 @@ class WorldRequestHandler:
                 )
             case SuggestPostRequest():
                 return self._post_suggestion(request)
+            case PublishPostRequest():
+                return self._publication(request)
             case _:
                 assert_never(request)
+
+    def _publication(self, request: PublishPostRequest) -> PostPublishedReply | PublishFailedReply:
+        if self._post_publisher is None:
+            return PublishFailedReply(request_id=request.request_id, message=NOT_CONFIGURED_MESSAGE)
+        try:
+            published = self._post_publisher.publish(request.clip, request.text)
+        except PublishingError as error:
+            logger.warning("Could not publish %s: %s", request.clip, error)
+            return PublishFailedReply(request_id=request.request_id, message=str(error))
+        return PostPublishedReply(
+            request_id=request.request_id, network=self._network_name, url=published.url
+        )
 
     def _post_suggestion(self, request: SuggestPostRequest) -> PostSuggestionReply:
         if self._post_suggester is None:

@@ -482,6 +482,39 @@
       "title": "MailboxMessage",
       "type": "object"
     },
+    "PostPublishedReply": {
+      "properties": {
+        "type": {
+          "const": "post_published",
+          "default": "post_published",
+          "title": "Type",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "network": {
+          "title": "Network",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "network",
+        "url"
+      ],
+      "title": "PostPublishedReply",
+      "type": "object"
+    },
     "PostSuggestionReply": {
       "description": "Her suggestion, for her creator to edit: nothing is posted from here.",
       "properties": {
@@ -517,6 +550,35 @@
         "hashtags"
       ],
       "title": "PostSuggestionReply",
+      "type": "object"
+    },
+    "PublishFailedReply": {
+      "description": "The post was not published; message, in Portuguese, says why.",
+      "properties": {
+        "type": {
+          "const": "publish_failed",
+          "default": "publish_failed",
+          "title": "Type",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "message"
+      ],
+      "title": "PublishFailedReply",
       "type": "object"
     },
     "RequestFailedReply": {
@@ -788,7 +850,9 @@
       "heard": "#/$defs/HeardMessage",
       "listening": "#/$defs/ListeningMessage",
       "mailbox": "#/$defs/MailboxMessage",
+      "post_published": "#/$defs/PostPublishedReply",
       "post_suggestion": "#/$defs/PostSuggestionReply",
+      "publish_failed": "#/$defs/PublishFailedReply",
       "request_failed": "#/$defs/RequestFailedReply",
       "rest": "#/$defs/RestMessage",
       "search_history": "#/$defs/SearchHistoryReply",
@@ -845,6 +909,12 @@
     },
     {
       "$ref": "#/$defs/PostSuggestionReply"
+    },
+    {
+      "$ref": "#/$defs/PostPublishedReply"
+    },
+    {
+      "$ref": "#/$defs/PublishFailedReply"
     },
     {
       "$ref": "#/$defs/RequestFailedReply"
