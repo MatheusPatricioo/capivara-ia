@@ -1,0 +1,101 @@
+"""Edits a Reels take on its own: captions from her creator's voice and the final video.
+
+    python -m studio.edit_reels D:\\clipes\\reels-2026-11-29-153012.mp4 [--refazer-legenda]
+
+The take needs the parts the world's Reels mode keeps (with the microphone on, P). The
+clip's folder (D:\\clipes\\reels-2026-11-29-153012\\) gets legenda.srt, editable: run this
+again after editing it and the edit keeps the corrections. final.mp4 has the voice at about
+-14 LUFS and TikTok-style captions burned in; conferencia\\ has frames to look at.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+from studio.captioning import CaptioningError, WordTranscriber, captions_path
+from studio.clip_folder import ClipFolder
+from studio.ffmpeg_tools import StudioToolError, SubprocessRunner, probe_duration_seconds
+from studio.finalize import FONTS_DIR, print_checks
+from studio.finalizing import ExportTools, FinalizingError
+from studio.loudness import LoudnessError
+from studio.reels_editing import edit_reels_take
+from studio.reels_take import ReelsTake, ReelsTakeError
+from studio.settings import StudioSettings
+from studio.word_transcriber import FasterWhisperWordTranscriber, TranscriptionError
+
+EXIT_CHECK_FAILED = 2
+# The last line, for programs that run this one (the world's Reels mode): plain ASCII,
+# easy to find among the messages for people.
+FINAL_VIDEO_PREFIX = "FINAL_VIDEO="
+
+
+def parse_arguments(arguments: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Legenda e edita um take do modo Reels.")
+    parser.add_argument("take", type=Path, help="O take do Reels (reels-....mp4).")
+    parser.add_argument(
+        "--refazer-legenda",
+        action="store_true",
+        help="Transcreve de novo, apagando as correções do legenda.srt.",
+    )
+    parser.add_argument(
+        "--capa-em",
+        type=float,
+        default=None,
+        metavar="SEGUNDOS",
+        help="O segundo do clipe usado na capa (padrão: o meio).",
+    )
+    return parser.parse_args(arguments)
+
+
+def main(arguments: list[str] | None = None) -> int:
+    options = parse_arguments(sys.argv[1:] if arguments is None else arguments)
+    settings = StudioSettings()
+
+    def load_transcriber() -> WordTranscriber:
+        print(f"Transcrevendo a sua voz com o Whisper {settings.whisper_model}...")
+        return FasterWhisperWordTranscriber.load(
+            settings.whisper_model,
+            settings.whisper_language,
+            settings.whisper_device,
+            settings.whisper_compute_type,
+        )
+
+    try:
+        take = ReelsTake.from_mixed(options.take)
+        folder = ClipFolder(take.mixed_path, settings.clips_dir)
+        clip_seconds = probe_duration_seconds(settings.ffprobe_path, take.video_path)
+        print("Editando (cena, legenda, volume e conferência)...")
+        edited = edit_reels_take(
+            take,
+            folder,
+            clip_seconds,
+            load_transcriber,
+            ExportTools(settings.ffmpeg_path, settings.ffprobe_path, FONTS_DIR),
+            SubprocessRunner(),
+            redo_captions=options.refazer_legenda,
+            cover_at_seconds=options.capa_em,
+        )
+    except (
+        ReelsTakeError,
+        CaptioningError,
+        TranscriptionError,
+        FinalizingError,
+        StudioToolError,
+        LoudnessError,
+    ) as error:
+        print(f"Erro: {error}")
+        return 1
+    captions_note = "nova" if edited.transcribed else "mantida, com as suas correções"
+    print(f"Legenda: {captions_path(folder.path)} ({captions_note})")
+    print(f"Vídeo:   {edited.finalized.video_path}")
+    print(f"Capa:    {edited.finalized.cover_path}")
+    voice_lufs = f"{edited.finalized.voice_lufs_before:.1f}"
+    final_lufs = f"{edited.finalized.final_lufs:.1f}"
+    print(f"Volume:  voz gravada {voice_lufs} LUFS → vídeo final {final_lufs} LUFS")
+    print_checks(edited.checks)
+    print(f"{FINAL_VIDEO_PREFIX}{edited.finalized.video_path}")
+    return 0 if edited.passed else EXIT_CHECK_FAILED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

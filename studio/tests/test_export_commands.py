@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from studio.export_commands import filter_path, measure_mix, render_final
+from studio.export_commands import filter_path, measure_mix, mux_scene, render_final
 
 CLIP = Path("D:/clipes/reels-1.mp4")
 NARRATION = Path("D:/clipes/reels-1/narracao.wav")
@@ -62,3 +62,11 @@ def test_measures_the_mix_without_writing_a_file() -> None:
     command = measure_mix("ffmpeg", CLIP, NARRATION, "VOICE", clip_has_audio=True)
 
     assert command[-3:] == ["-f", "null", "-"]
+
+
+def test_the_scene_copies_the_picture_and_takes_only_the_game_sound() -> None:
+    arguments = mux_scene(
+        "ffmpeg", Path("reels-1.video.mp4"), Path("reels-1.game.wav"), Path("cena.mp4")
+    )
+
+    assert "-map 0:v -map 1:a -c:v copy" in " ".join(arguments)

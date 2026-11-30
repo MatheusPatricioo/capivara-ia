@@ -11,8 +11,10 @@ extends CanvasLayer
 ## (ReelsRecorder): the clean vertical picture with the game's sound, into an MP4 in the
 ## clips folder. Pressing again stops; turning Reels off also stops and saves.
 ##
-## The P key turns the capture of her creator's voice on and off (ReelsMicrophone), shown
-## by the microphone icon over the picture. During a take, a paused stretch is silence.
+## The "Microfone" button below it, or the P key, turns the capture of her creator's voice
+## on and off (ReelsMicrophone), also shown by the microphone icon over the picture. During
+## a take, a paused stretch is silence. A saved take with the creator's voice is captioned at once
+## by the studio (ReelsEditor), with its progress shown below the buttons.
 ##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
 ## not exist in the Movie Maker clips, which already film with the clip camera.
@@ -23,6 +25,16 @@ const TOGGLE_ACTION: StringName = &"toggle_reels_mode"
 const RECORD_ACTION: StringName = &"toggle_reels_recording"
 const MICROPHONE_ACTION: StringName = &"toggle_reels_microphone"
 const RECORD_BUTTON_TOP: float = 60.0
+const MICROPHONE_BUTTON_TOP: float = 104.0
+const EDIT_STATUS_TOP: float = 148.0
+const MICROPHONE_OFF_TEXT: String = "Microfone  (P)"
+const MICROPHONE_ON_TEXT: String = "●  Microfone ligado  (P)"
+const EDITING_TEXT: String = "Legendando o take…"
+const EDITED_TEMPLATE: String = "Legenda pronta: %s"
+const EDITED_WITH_WARNING_TEMPLATE: String = "Legenda pronta (confira os quadros): %s"
+const EDIT_FAILED_TEMPLATE: String = "Legenda falhou: %s"
+## How long the result of the captioning stays on screen.
+const EDIT_MESSAGE_SECONDS: float = 10.0
 const RECORD_TEXT: String = "●  Gravar  (G)"
 const STOP_TEXT: String = "■  Parar  (G)"
 const SAVING_TEXT: String = "Salvando…"
@@ -49,6 +61,10 @@ var _button: Button
 var _record_button: Button
 var _recorder: ReelsRecorder
 var _microphone: ReelsMicrophone
+var _microphone_button: Button
+var _editor: ReelsEditor
+var _edit_status: Button
+var _edit_status_timer: Timer
 var _message_timer: Timer
 
 
@@ -104,6 +120,7 @@ func _turn_on() -> void:
 	BrainStatus.hide()
 	_button.text = ON_TEXT
 	_record_button.show()
+	_microphone_button.show()
 	_microphone.open()
 
 
@@ -111,6 +128,7 @@ func _turn_off() -> void:
 	if _recorder.is_recording():
 		toggle_recording()
 	_microphone.close()
+	_microphone_button.hide()
 	_is_on = false
 	clip_director.stop()
 	_stage.turn_off()
@@ -147,7 +165,13 @@ func _build() -> void:
 func _build_recording() -> void:
 	_microphone = ReelsMicrophone.new()
 	_microphone.capture_changed.connect(_stage.show_microphone_live)
+	_microphone.capture_changed.connect(_show_microphone_button)
 	add_child(_microphone)
+
+	_editor = ReelsEditor.new()
+	_editor.edited.connect(_on_edited)
+	_editor.edit_failed.connect(_on_edit_failed)
+	add_child(_editor)
 
 	_recorder = ReelsRecorder.new()
 	_recorder.microphone = _microphone
@@ -172,6 +196,70 @@ func _build_recording() -> void:
 	_record_button.hide()
 	add_child(_record_button)
 	_show_idle_button()
+	_build_microphone_button()
+	_build_edit_status()
+
+
+func _build_microphone_button() -> void:
+	_microphone_button = _side_button(MICROPHONE_BUTTON_TOP)
+	_microphone_button.pressed.connect(_microphone.toggle_capture)
+	_microphone_button.hide()
+	add_child(_microphone_button)
+	_show_microphone_button(false)
+
+
+## Only shows progress: it cannot be pressed.
+func _build_edit_status() -> void:
+	_edit_status = _side_button(EDIT_STATUS_TOP)
+	_edit_status.disabled = true
+	_edit_status.add_theme_stylebox_override("disabled", _button_style(BUTTON_COLOR))
+	_edit_status.hide()
+	add_child(_edit_status)
+	_edit_status_timer = Timer.new()
+	_edit_status_timer.one_shot = true
+	_edit_status_timer.timeout.connect(_edit_status.hide)
+	add_child(_edit_status_timer)
+
+
+## A button in the column at the top right, below the others.
+func _side_button(top: float) -> Button:
+	var button: Button = Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", FONT_SIZE)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+		button.add_theme_color_override(state, TEXT_COLOR)
+	button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(BUTTON_MARGIN))
+	button.offset_top = top
+	button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	return button
+
+
+func _show_microphone_button(is_live: bool) -> void:
+	_microphone_button.text = MICROPHONE_ON_TEXT if is_live else MICROPHONE_OFF_TEXT
+	var color: Color = RECORDING_COLOR if is_live else BUTTON_COLOR
+	var hover_color: Color = RECORDING_HOVER_COLOR if is_live else BUTTON_HOVER_COLOR
+	_microphone_button.add_theme_stylebox_override("normal", _button_style(color))
+	_microphone_button.add_theme_stylebox_override("hover", _button_style(hover_color))
+	_microphone_button.add_theme_stylebox_override("pressed", _button_style(hover_color))
+
+
+func _show_edit_status(text: String, stays_seconds: float) -> void:
+	_edit_status.text = text
+	_edit_status.show()
+	_edit_status_timer.stop()
+	if stays_seconds > 0.0:
+		_edit_status_timer.start(stays_seconds)
+
+
+func _on_edited(final_path: String, passed: bool) -> void:
+	print("Reels take captioned: %s" % final_path)
+	var template: String = EDITED_TEMPLATE if passed else EDITED_WITH_WARNING_TEMPLATE
+	_show_edit_status(template % final_path.get_base_dir().get_file(), EDIT_MESSAGE_SECONDS)
+
+
+func _on_edit_failed(reason: String) -> void:
+	push_warning("Reels captioning failed: %s" % reason)
+	_show_edit_status(EDIT_FAILED_TEMPLATE % reason, EDIT_MESSAGE_SECONDS)
 
 
 func _show_idle_button() -> void:
@@ -193,6 +281,9 @@ func _show_saving() -> void:
 func _on_saved(output_path: String) -> void:
 	print("Reels take saved to %s" % output_path)
 	_show_message(SAVED_TEMPLATE % output_path.get_file())
+	if ReelsEditor.has_voice(output_path):
+		_editor.edit(output_path)
+		_show_edit_status(EDITING_TEXT, 0.0)
 
 
 func _on_failed(reason: String) -> void:

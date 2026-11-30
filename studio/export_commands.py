@@ -26,6 +26,21 @@ def filter_path(path: Path) -> str:
     return "'" + path.as_posix().replace(":", "\\:") + "'"
 
 
+def mux_scene(
+    ffmpeg_path: str, video_path: Path, game_audio_path: Path, output_path: Path
+) -> list[str]:
+    """The picture of a Reels take with only the game sound: the scene the narration goes
+    over. The picture is copied as it is; the sound becomes AAC."""
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(video_path), "-i", str(game_audio_path),
+        "-map", "0:v", "-map", "1:a",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+        "-shortest", "-movflags", "+faststart",
+        str(output_path),
+    ]  # fmt: skip
+
+
 def measure_loudness(ffmpeg_path: str, audio_path: Path) -> list[str]:
     return [
         ffmpeg_path, "-hide_banner", "-nostats",

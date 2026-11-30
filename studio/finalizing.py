@@ -55,8 +55,13 @@ def finalize_clip(
     tools: ExportTools,
     runner: ToolRunner,
     cover_at_seconds: float | None = None,
+    scene_path: Path | None = None,
 ) -> FinalizedClip:
-    """cover_at_seconds picks the cover's frame; the middle of the clip by default."""
+    """cover_at_seconds picks the cover's frame; the middle of the clip by default.
+    scene_path is the picture (and game sound) the narration goes over; the clip itself by
+    default. A Reels take passes its scene without the voice, which is already mixed into
+    the clip."""
+    scene = folder.clip_path if scene_path is None else scene_path
     captions = _timed_captions(folder)
     (folder.path / export_commands.ASS_FILE_NAME).write_text(build_ass(captions), encoding="utf-8")
     voice = parse_measurement(
@@ -65,15 +70,13 @@ def finalize_clip(
         ).stderr
     )
     has_audio = bool(
-        runner.run(
-            export_commands.has_audio_stream(tools.ffprobe_path, folder.clip_path)
-        ).stdout.strip()
+        runner.run(export_commands.has_audio_stream(tools.ffprobe_path, scene)).stdout.strip()
     )
     voice_filter = normalizing_filter(voice)
     mix = parse_measurement(
         runner.run(
             export_commands.measure_mix(
-                tools.ffmpeg_path, folder.clip_path, folder.narration_path, voice_filter, has_audio
+                tools.ffmpeg_path, scene, folder.narration_path, voice_filter, has_audio
             )
         ).stderr
     )
@@ -81,7 +84,7 @@ def finalize_clip(
     runner.run(
         export_commands.render_final(
             tools.ffmpeg_path,
-            folder.clip_path,
+            scene,
             folder.narration_path,
             voice_filter,
             normalizing_filter(mix),
@@ -93,9 +96,7 @@ def finalize_clip(
     )
     cover_path = folder.path / COVER_FILE_NAME
     cover_at = clip_seconds / 2 if cover_at_seconds is None else cover_at_seconds
-    runner.run(
-        export_commands.extract_frame(tools.ffmpeg_path, folder.clip_path, cover_at, cover_path)
-    )
+    runner.run(export_commands.extract_frame(tools.ffmpeg_path, scene, cover_at, cover_path))
     final = parse_measurement(
         runner.run(export_commands.measure_loudness(tools.ffmpeg_path, video_path)).stderr
     )
