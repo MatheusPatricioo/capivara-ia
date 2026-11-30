@@ -51,6 +51,7 @@ const APPLIED_TEXT: String = "Legenda corrigida! Confira na prévia."
 const TIGHTENING_TEMPLATE: String = "Encurtando o take (pausas e velocidade)… %s (vídeo de %d s: uns %s). O take curto aparece sozinho."
 const TIGHTENED_TEXT: String = "Take encurtado! Confira na prévia (o original continua na pasta)."
 const TIGHTEN_FAILED_TEMPLATE: String = "Não consegui encurtar o take: %s"
+const DISABLED_TEXT_ALPHA: float = 0.35
 ## The studio names a shortened take reels-<moment>-curto: it cannot be shortened again.
 const TIGHT_SUFFIX: String = "-curto"
 const APPLY_FAILED_TEMPLATE: String = "Não consegui aplicar a legenda: %s"
@@ -513,8 +514,10 @@ func _button(text: String, color: Color, hover_color: Color) -> Button:
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", FONT_SIZE)
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, TEXT_COLOR)
+	# A switched-off button fades out, so it does not look clickable.
+	button.add_theme_color_override("font_disabled_color", Color(TEXT_COLOR, DISABLED_TEXT_ALPHA))
 	button.add_theme_stylebox_override("normal", _box(color, 10))
 	button.add_theme_stylebox_override("hover", _box(hover_color, 10))
 	button.add_theme_stylebox_override("pressed", _box(hover_color, 10))
