@@ -30,6 +30,7 @@ const VOICE_SUFFIX: String = ".voice.wav"
 const FINAL_VIDEO_PREFIX: String = "FINAL_VIDEO="
 const REVIEW_VIDEO_PREFIX: String = "REVIEW_VIDEO="
 const NARRATION_TEXT_PREFIX: String = "NARRATION_TEXT="
+const TIGHT_TAKE_PREFIX: String = "TIGHT_TAKE="
 const ERROR_PREFIX: String = "Erro:"
 ## studio.edit_reels: 0 is done, 2 is done with a failed caption check.
 const EXIT_DONE: int = 0
@@ -75,6 +76,20 @@ func edit(take_path: String) -> void:
 	_worker.start(_run_studio.bind(take_path))
 
 
+## Shortens the take (python -m studio.tighten_reels: long pauses cut, a little faster)
+## and edits the shortened take, reels-<moment>-curto, with the take's corrected captions;
+## edited (with the new take) or edit_failed comes later. The original take is kept.
+func tighten(take_path: String) -> void:
+	if is_editing():
+		edit_failed.emit("Ainda estou editando outro take")
+		return
+	_join_worker()
+	_is_captioning = false
+	_is_cancel_wanted = false
+	_worker = Thread.new()
+	_worker.start(_run_tighten.bind(take_path))
+
+
 ## Cuts start_cut_seconds from the start and end_cut_seconds from the end of the take's
 ## final.mp4, in the background; trimmed or trim_failed comes later.
 func trim(take: EditedTake, start_cut_seconds: float, end_cut_seconds: float) -> void:
@@ -101,6 +116,18 @@ func _run_trim(take: EditedTake, start_cut_seconds: float, end_cut_seconds: floa
 		return
 	push_warning("studio.trim_reels exited with %d:\n%s" % [result["exit_code"], printed])
 	_report_trim_failure.call_deferred(_error_of(printed, result["exit_code"]))
+
+
+## Runs in the worker thread.
+func _run_tighten(take_path: String) -> void:
+	var result: Dictionary = _run_python(["-m", "studio.tighten_reels", take_path])
+	var printed: String = result["printed"]
+	var tight_path: String = _printed_path(printed, TIGHT_TAKE_PREFIX)
+	if result["exit_code"] != EXIT_DONE or tight_path.is_empty():
+		push_warning("studio.tighten_reels exited with %d:\n%s" % [result["exit_code"], printed])
+		_report_failure.call_deferred(_error_of(printed, result["exit_code"]))
+		return
+	_run_studio(tight_path)
 
 
 ## Runs in the worker thread.

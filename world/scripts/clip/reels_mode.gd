@@ -114,6 +114,8 @@ var _script_take: ReelsScriptTake
 ## Set while the studio burns in captions fixed on the review screen: its result goes back
 ## to the review, not to the status line.
 var _is_recaptioning: bool = false
+## Set while the studio shortens the take on the review screen.
+var _is_tightening: bool = false
 var _restart_button: Button
 ## Set when Recomeçar threw the take away: a new one starts once it is gone.
 var _is_restart_wanted: bool = false
@@ -287,6 +289,7 @@ func _build_recording() -> void:
 	_review.post_approved.connect(_on_post_approved)
 	_review.discarded.connect(_on_post_discarded)
 	_review.captions_edited.connect(_on_captions_edited)
+	_review.tighten_requested.connect(_on_tighten_requested)
 	add_child(_review)
 
 	_recorder = ReelsRecorder.new()
@@ -398,6 +401,10 @@ func _on_edited(take: EditedTake) -> void:
 		_is_recaptioning = false
 		_review.show_recaptioned(take)
 		return
+	if _is_tightening:
+		_is_tightening = false
+		_review.show_tightened(take)
+		return
 	print("Reels take captioned: %s" % take.final_path)
 	_take_to_review = take
 	_show_edit_status(REVIEW_TEMPLATE % take.folder_name(), 0.0)
@@ -485,6 +492,15 @@ func _on_captions_edited(take: EditedTake) -> void:
 	_editor.edit(take.folder_path() + ".mp4")
 
 
+## The studio shortens the raw take (reels-<moment>.mp4) and edits the shortened one.
+func _on_tighten_requested(take: EditedTake) -> void:
+	if _editor.is_editing():
+		_review.show_tighten_failed("ainda estou editando outro take, tente de novo em instantes")
+		return
+	_is_tightening = true
+	_editor.tighten(take.folder_path() + ".mp4")
+
+
 func _on_post_discarded(take: EditedTake) -> void:
 	_take_to_review = null
 	_show_edit_status(DISCARDED_TEMPLATE % take.folder_name(), EDIT_MESSAGE_SECONDS)
@@ -494,6 +510,10 @@ func _on_edit_failed(reason: String) -> void:
 	if _is_recaptioning:
 		_is_recaptioning = false
 		_review.show_recaption_failed(reason)
+		return
+	if _is_tightening:
+		_is_tightening = false
+		_review.show_tighten_failed(reason)
 		return
 	push_warning("Reels captioning failed: %s" % reason)
 	_show_edit_status(EDIT_FAILED_TEMPLATE % reason, EDIT_MESSAGE_SECONDS)

@@ -17,6 +17,9 @@ signal discarded(take: EditedTake)
 ## Her creator fixed the video's captions (legenda.srt is saved): the studio should burn
 ## them in again, then show_recaptioned() or show_recaption_failed() comes back.
 signal captions_edited(take: EditedTake)
+## Her creator wants the take shorter (pauses cut, a little faster): show_tightened() or
+## show_tighten_failed() comes back with the shortened take.
+signal tighten_requested(take: EditedTake)
 
 ## Above the chat (5): the review covers the whole screen while open.
 const LAYER: int = 6
@@ -45,6 +48,11 @@ const APPLY_SECONDS_PER_VIDEO_SECOND: float = 2.0
 ## turns: the new copy never overwrites the one on screen.
 const PREVIEW_COPY_TEMPLATE: String = "user://reels_preview_%d.ogv"
 const APPLIED_TEXT: String = "Legenda corrigida! Confira na prévia."
+const TIGHTENING_TEMPLATE: String = "Encurtando o take (pausas e velocidade)… %s (vídeo de %d s: uns %s). O take curto aparece sozinho."
+const TIGHTENED_TEXT: String = "Take encurtado! Confira na prévia (o original continua na pasta)."
+const TIGHTEN_FAILED_TEMPLATE: String = "Não consegui encurtar o take: %s"
+## The studio names a shortened take reels-<moment>-curto: it cannot be shortened again.
+const TIGHT_SUFFIX: String = "-curto"
 const APPLY_FAILED_TEMPLATE: String = "Não consegui aplicar a legenda: %s"
 const SAVE_FAILED_TEXT: String = "Não consegui salvar a legenda.srt."
 const TITLE_FONT_SIZE: int = 22
@@ -83,6 +91,9 @@ var _captions_scroll: ScrollContainer
 var _caption_blocks: Array[CaptionFile.Block] = []
 var _caption_edits: Array[LineEdit] = []
 var _apply_button: Button
+var _tighten_button: Button
+## What the status says while the studio works: applying captions or shortening.
+var _busy_template: String = ""
 var _is_applying: bool = false
 var _applying_started_msec: int = 0
 var _applying_estimate: String = ""
@@ -112,6 +123,7 @@ func open(take: EditedTake) -> void:
 	_is_applying = false
 	_play(take.review_video_path)
 	_load_video_captions(take)
+	_tighten_button.disabled = _is_tight(take)
 	show()
 	_ask_for_suggestion(take, _open_count)
 
@@ -128,6 +140,27 @@ func show_recaptioned(take: EditedTake) -> void:
 	_show_cut()
 	_load_video_captions(take)
 	_finish_applying(APPLIED_TEXT)
+
+
+## The shortened take replaces the one on screen: a new video, so the ruler starts over.
+func show_tightened(take: EditedTake) -> void:
+	if not visible:
+		return
+	_take = take
+	_title.text = TITLE_TEMPLATE % take.folder_name()
+	_play(take.review_video_path)
+	_load_video_captions(take)
+	_finish_applying(TIGHTENED_TEXT)
+
+
+func show_tighten_failed(reason: String) -> void:
+	if not visible:
+		return
+	_finish_applying(TIGHTEN_FAILED_TEMPLATE % reason)
+
+
+static func _is_tight(take: EditedTake) -> bool:
+	return take.folder_name().ends_with(TIGHT_SUFFIX)
 
 
 func show_recaption_failed(reason: String) -> void:
@@ -269,27 +302,48 @@ func _on_caption_focused(block: CaptionFile.Block) -> void:
 
 
 func _on_apply_pressed() -> void:
+	if not _save_video_captions():
+		return
+	_start_busy(APPLYING_TEMPLATE)
+	captions_edited.emit(_take)
+
+
+## Fixes not applied yet go along: the shortened take carries the take's legenda.srt.
+func _on_tighten_pressed() -> void:
+	if not _save_video_captions():
+		return
+	_start_busy(TIGHTENING_TEMPLATE)
+	tighten_requested.emit(_take)
+
+
+func _save_video_captions() -> bool:
 	for index: int in _caption_blocks.size():
 		_caption_blocks[index].text = _caption_edits[index].text
 	if CaptionFile.write(CaptionFile.path_in(_take.folder_path()), _caption_blocks) != OK:
 		_status.text = SAVE_FAILED_TEXT
-		return
+		return false
+	return true
+
+
+## The studio works in the background: the preview keeps playing, the form waits.
+func _start_busy(template: String) -> void:
+	_busy_template = template
 	_is_applying = true
 	_applying_started_msec = Time.get_ticks_msec()
 	_video_seconds = int(_video.get_stream_length())
 	_applying_estimate = _duration_text(_video_seconds * APPLY_SECONDS_PER_VIDEO_SECOND)
 	_apply_button.disabled = true
+	_tighten_button.disabled = true
 	_discard_button.disabled = true
 	_post_button.disabled = true
 	for edit: LineEdit in _caption_edits:
 		edit.editable = false
 	_show_applying_progress()
-	captions_edited.emit(_take)
 
 
 func _show_applying_progress() -> void:
 	var elapsed_seconds: float = (Time.get_ticks_msec() - _applying_started_msec) / 1000.0
-	_status.text = APPLYING_TEMPLATE % [_clock_text(elapsed_seconds), _video_seconds, _applying_estimate]
+	_status.text = _busy_template % [_clock_text(elapsed_seconds), _video_seconds, _applying_estimate]
 
 
 ## "40 s", "2 min".
@@ -302,6 +356,7 @@ static func _duration_text(seconds: float) -> String:
 func _finish_applying(message: String) -> void:
 	_is_applying = false
 	_discard_button.disabled = false
+	_tighten_button.disabled = _is_tight(_take)
 	_post_button.disabled = not _caption_field.editable
 	for edit: LineEdit in _caption_edits:
 		edit.editable = true
@@ -422,6 +477,10 @@ func _build_form() -> VBoxContainer:
 	_apply_button = _button("Aplicar legenda", DISCARD_COLOR, DISCARD_HOVER_COLOR)
 	_apply_button.pressed.connect(_on_apply_pressed)
 	buttons.add_child(_apply_button)
+	_tighten_button = _button("Encurtar take", DISCARD_COLOR, DISCARD_HOVER_COLOR)
+	_tighten_button.tooltip_text = "Corta as pausas longas e acelera 10%, mantendo a legenda"
+	_tighten_button.pressed.connect(_on_tighten_pressed)
+	buttons.add_child(_tighten_button)
 	var gap: Control = Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(gap)
