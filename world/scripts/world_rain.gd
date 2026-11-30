@@ -47,6 +47,8 @@ func _falling_motion() -> ParticleProcessMaterial:
 	motion.initial_velocity_min = FALL_SPEED_MIN
 	motion.initial_velocity_max = FALL_SPEED_MAX
 	motion.gravity = Vector3(0.0, -9.8, 0.0)
+	# Drops vanish inside particle colliders, like the one under the gazebo roof.
+	motion.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
 	return motion
 
 
