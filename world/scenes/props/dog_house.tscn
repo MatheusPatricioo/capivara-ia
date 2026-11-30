@@ -3,6 +3,32 @@
 [ext_resource type="Script" path="res://scripts/props/prop_model.gd" id="1_prop_model"]
 [ext_resource type="PackedScene" path="res://assets/props/house.glb" id="2_house"]
 [ext_resource type="Script" path="res://scripts/interaction_point.gd" id="3_interaction_point"]
+[ext_resource type="Script" path="res://scripts/props/house_window.gd" id="4_house_window"]
+[ext_resource type="PackedScene" path="res://assets/capybara/capybara.glb" id="5_capybara_model"]
+
+[sub_resource type="StandardMaterial3D" id="Material_window_frame"]
+albedo_color = Color(0.5, 0.33, 0.21, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_window_dark"]
+albedo_color = Color(0.1, 0.09, 0.13, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Mesh_window_pane"]
+material = SubResource("Material_window_dark")
+size = Vector3(0.01, 0.16, 0.2)
+
+[sub_resource type="BoxMesh" id="Mesh_window_bar_horizontal"]
+material = SubResource("Material_window_frame")
+size = Vector3(0.03, 0.025, 0.245)
+
+[sub_resource type="BoxMesh" id="Mesh_window_bar_vertical"]
+material = SubResource("Material_window_frame")
+size = Vector3(0.03, 0.16, 0.025)
+
+[sub_resource type="BoxMesh" id="Mesh_window_sill"]
+material = SubResource("Material_window_frame")
+size = Vector3(0.06, 0.02, 0.28)
 
 [node name="DogHouse" type="StaticBody3D"]
 script = ExtResource("1_prop_model")
@@ -13,3 +39,33 @@ collision_from_model = true
 position = Vector3(0, 0, 0.9)
 script = ExtResource("3_interaction_point")
 point_id = &"dog_house"
+
+[node name="Window" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.22, -0.55)
+script = ExtResource("4_house_window")
+
+[node name="Pane" type="MeshInstance3D" parent="Window"]
+mesh = SubResource("Mesh_window_pane")
+
+[node name="FrameTop" type="MeshInstance3D" parent="Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0.0925, 0)
+mesh = SubResource("Mesh_window_bar_horizontal")
+
+[node name="FrameBottom" type="MeshInstance3D" parent="Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, -0.0925, 0)
+mesh = SubResource("Mesh_window_bar_horizontal")
+
+[node name="FrameLeft" type="MeshInstance3D" parent="Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0, -0.11)
+mesh = SubResource("Mesh_window_bar_vertical")
+
+[node name="FrameRight" type="MeshInstance3D" parent="Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0, 0.11)
+mesh = SubResource("Mesh_window_bar_vertical")
+
+[node name="Sill" type="MeshInstance3D" parent="Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, -0.11, 0)
+mesh = SubResource("Mesh_window_sill")
+
+[node name="PeekingCapybara" parent="Window" instance=ExtResource("5_capybara_model")]
+transform = Transform3D(0.444, 0, 0, 0, 0.444, 0, 0, 0, 0.444, -0.16, -0.065, 0)
