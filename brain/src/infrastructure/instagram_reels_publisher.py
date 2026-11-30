@@ -26,6 +26,10 @@ FINISHED = "FINISHED"
 FAILED_STATUSES = frozenset({"ERROR", "EXPIRED"})
 
 
+UPLOAD_ATTEMPTS = 3
+UPLOAD_RETRY_SECONDS = 5.0
+
+
 class InstagramReelsPublisher:
     def __init__(
         self,
@@ -81,19 +85,27 @@ class InstagramReelsPublisher:
         return _text_field(answer, "id"), _text_field(answer, "uri")
 
     def _upload(self, client: httpx.Client, upload_uri: str, video_path: Path) -> None:
+        """rupload sometimes fails for a moment ("Request processing failed"): a resumable
+        upload may simply be sent again, so it is tried UPLOAD_ATTEMPTS times."""
         video = video_path.read_bytes()
-        response = client.post(
-            upload_uri,
-            content=video,
-            headers={
-                "Authorization": f"OAuth {self._access_token.get_secret_value()}",
-                "offset": "0",
-                "file_size": str(len(video)),
-            },
-        )
-        answer = _json_of(response)
-        if response.is_error or answer.get("success") is not True:
-            raise PublishingError(f"O upload do vídeo falhou: {_error_message(answer)}")
+        message = ""
+        for attempt in range(UPLOAD_ATTEMPTS):
+            if attempt > 0:
+                self._sleep(UPLOAD_RETRY_SECONDS)
+            response = client.post(
+                upload_uri,
+                content=video,
+                headers={
+                    "Authorization": f"OAuth {self._access_token.get_secret_value()}",
+                    "offset": "0",
+                    "file_size": str(len(video)),
+                },
+            )
+            answer = _json_of(response)
+            if not response.is_error and answer.get("success") is True:
+                return
+            message = _error_message(answer)
+        raise PublishingError(f"O upload do vídeo falhou {UPLOAD_ATTEMPTS} vezes: {message}")
 
     def _wait_until_processed(self, client: httpx.Client, container_id: str) -> None:
         for _poll in range(self._max_status_polls):

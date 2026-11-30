@@ -25,11 +25,17 @@ class FakeGraph:
         default_factory=lambda: {"id": "555", "uri": UPLOAD_URI}
     )
     requests: list[httpx.Request] = field(default_factory=list)
+    failed_uploads_left: int = 0
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         path = request.url.path
         if request.url.host == "rupload.facebook.com":
+            if self.failed_uploads_left > 0:
+                self.failed_uploads_left -= 1
+                return httpx.Response(
+                    500, json={"debug_info": {"message": "Request processing failed"}}
+                )
             return httpx.Response(200, json={"success": True, "message": "Upload successful."})
         if path.endswith(f"/{USER_ID}/media"):
             return httpx.Response(200, json=self.container_answer)
@@ -183,3 +189,21 @@ def test_an_unreachable_instagram_fails_without_the_token(post: PostToPublish) -
     with pytest.raises(PublishingError) as failure:
         publisher.publish(post)
     assert TOKEN not in str(failure.value)
+
+
+def test_an_upload_that_fails_for_a_moment_is_sent_again(
+    graph: FakeGraph, publisher: InstagramReelsPublisher, post: PostToPublish
+) -> None:
+    graph.failed_uploads_left = 2
+
+    assert publisher.publish(post).url == PERMALINK
+
+
+def test_an_upload_that_keeps_failing_is_not_published(
+    graph: FakeGraph, publisher: InstagramReelsPublisher, post: PostToPublish
+) -> None:
+    graph.failed_uploads_left = 3
+
+    with pytest.raises(PublishingError, match="falhou 3 vezes: Request processing failed"):
+        publisher.publish(post)
+    assert not any(request.url.path.endswith("/media_publish") for request in graph.requests)
