@@ -49,10 +49,12 @@ from src.infrastructure.world_requests import (
     GetSearchHistoryRequest,
     ListDiscoveriesRequest,
     ListDrawingsRequest,
+    PostSuggestionReply,
     RequestFailedReply,
     SavedItemSummary,
     SearchEntry,
     SearchHistoryReply,
+    SuggestPostRequest,
 )
 
 CAT_DRAWING = SavedItemSummary(id="2026-11-23-gato.png", title="gato", saved_at="2026-11-23T10:20")
@@ -119,6 +121,7 @@ BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
             )
         ],
     ),
+    PostSuggestionReply(request_id="world-7", caption="Olha eu!", hashtags=["#capivara"]),
     RequestFailedReply(request_id="world-6", reason="not_found"),
 ]
 
@@ -135,6 +138,7 @@ WORLD_TO_BRAIN_SAMPLES: list[BaseModel] = [
     ListDrawingsRequest(request_id="world-3"),
     GetDrawingRequest(request_id="world-4", id="2026-11-23-gato.png"),
     GetSearchHistoryRequest(request_id="world-5"),
+    SuggestPostRequest(request_id="world-7", narration="olha os vaga-lumes"),
 ]
 
 

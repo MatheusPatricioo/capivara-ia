@@ -482,6 +482,43 @@
       "title": "MailboxMessage",
       "type": "object"
     },
+    "PostSuggestionReply": {
+      "description": "Her suggestion, for her creator to edit: nothing is posted from here.",
+      "properties": {
+        "type": {
+          "const": "post_suggestion",
+          "default": "post_suggestion",
+          "title": "Type",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "caption": {
+          "title": "Caption",
+          "type": "string"
+        },
+        "hashtags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hashtags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "caption",
+        "hashtags"
+      ],
+      "title": "PostSuggestionReply",
+      "type": "object"
+    },
     "RequestFailedReply": {
       "description": "Sent instead of the expected reply, so the client stops waiting at once.",
       "properties": {
@@ -502,7 +539,8 @@
           "enum": [
             "not_found",
             "unreadable",
-            "invalid_request"
+            "invalid_request",
+            "unavailable"
           ],
           "title": "Reason",
           "type": "string"
@@ -750,6 +788,7 @@
       "heard": "#/$defs/HeardMessage",
       "listening": "#/$defs/ListeningMessage",
       "mailbox": "#/$defs/MailboxMessage",
+      "post_suggestion": "#/$defs/PostSuggestionReply",
       "request_failed": "#/$defs/RequestFailedReply",
       "rest": "#/$defs/RestMessage",
       "search_history": "#/$defs/SearchHistoryReply",
@@ -803,6 +842,9 @@
     },
     {
       "$ref": "#/$defs/SearchHistoryReply"
+    },
+    {
+      "$ref": "#/$defs/PostSuggestionReply"
     },
     {
       "$ref": "#/$defs/RequestFailedReply"

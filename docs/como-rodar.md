@@ -149,6 +149,8 @@ python -m studio.edit_reels D:\clipes\reels-2026-11-29-153012.mp4
 
 Ele monta a cena (a imagem com só o som do jogo), transcreve a sua voz com o faster-whisper (com o tempo de cada palavra) e gera, na pasta do clipe (`D:\clipes\reels-2026-11-29-153012\`), o `legenda.srt` editável, o `final.mp4` (legenda queimada no estilo TikTok, voz em cerca de -14 LUFS) e a `capa.jpg`. No fim, ele extrai alguns quadros para `verificacao\` e confere se a legenda está legível e dentro da área livre do Reels e do TikTok. Se o Whisper errar uma palavra, corrija o `legenda.srt` e rode o mesmo comando de novo: a correção é mantida. `--refazer-legenda` transcreve outra vez, apagando as correções.
 
+**Revisar o post.** Quando a legenda fica pronta, a linha abaixo dos botões vira o botão vermelho **Revisar post**. Ele abre a tela de revisão: o vídeo legendado toca em loop e, ao lado, a legenda do post e as hashtags que a capivara sugere no tom dela (o cérebro escreve com o Qwen a partir da sua narração, em poucos segundos). Edite à vontade. **Postar** aprova o post e salva o texto em `post.txt`, na pasta do clipe. A publicação no Instagram chega na etapa 4. **Descartar** só fecha a tela: o vídeo continua na pasta. Com o cérebro desligado, a tela abre com os campos vazios para você escrever.
+
 **Estúdio: narrar um clipe.** O estúdio (`studio/`, na raiz) deixa um clipe pronto para o TikTok e o Reels. Tudo o que ele faz vai para uma pasta com o nome do clipe dentro de `CLIPS_DIR` (ex: `D:\clipes\reels-2026-11-29-153012\`). O vídeo original nunca é alterado. O primeiro passo é gravar a sua narração:
 
 ```powershell

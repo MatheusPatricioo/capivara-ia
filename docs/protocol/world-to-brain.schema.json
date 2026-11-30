@@ -295,6 +295,36 @@
       "title": "NoticedMessage",
       "type": "object"
     },
+    "SuggestPostRequest": {
+      "description": "Asks her to write the caption and hashtags of a Reels video, from what her creator\nsaid while recording it (empty when the take has no narration).",
+      "properties": {
+        "type": {
+          "const": "suggest_post",
+          "default": "suggest_post",
+          "title": "Type",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "narration": {
+          "maxLength": 4000,
+          "title": "Narration",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "narration"
+      ],
+      "title": "SuggestPostRequest",
+      "type": "object"
+    },
     "VoiceMode": {
       "description": "How much she speaks out loud, chosen by her creator.",
       "enum": [
@@ -338,6 +368,7 @@
       "list_discoveries": "#/$defs/ListDiscoveriesRequest",
       "list_drawings": "#/$defs/ListDrawingsRequest",
       "noticed": "#/$defs/NoticedMessage",
+      "suggest_post": "#/$defs/SuggestPostRequest",
       "voice_mode": "#/$defs/VoiceModeMessage"
     },
     "propertyName": "type"
@@ -378,6 +409,9 @@
     },
     {
       "$ref": "#/$defs/GetSearchHistoryRequest"
+    },
+    {
+      "$ref": "#/$defs/SuggestPostRequest"
     }
   ]
 }

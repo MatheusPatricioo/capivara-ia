@@ -14,7 +14,9 @@ extends CanvasLayer
 ## The "Microfone" button below it, or the P key, turns the capture of her creator's voice
 ## on and off (ReelsMicrophone), also shown by the microphone icon over the picture. During
 ## a take, a paused stretch is silence. A saved take with the creator's voice is captioned at once
-## by the studio (ReelsEditor), with its progress shown below the buttons.
+## by the studio (ReelsEditor), with its progress shown below the buttons. When it is
+## ready, that line becomes the "Revisar post" button: the review screen (ReelsReview)
+## shows the video with the post caption she suggests, to post or discard.
 ##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
 ## not exist in the Movie Maker clips, which already film with the clip camera.
@@ -30,8 +32,11 @@ const EDIT_STATUS_TOP: float = 148.0
 const MICROPHONE_OFF_TEXT: String = "Microfone  (P)"
 const MICROPHONE_ON_TEXT: String = "●  Microfone ligado  (P)"
 const EDITING_TEXT: String = "Legendando o take…"
-const EDITED_TEMPLATE: String = "Legenda pronta: %s"
-const EDITED_WITH_WARNING_TEMPLATE: String = "Legenda pronta (confira os quadros): %s"
+const REVIEW_TEMPLATE: String = "Revisar post: %s"
+const APPROVED_TEMPLATE: String = "Post aprovado: %s (a publicação chega na etapa 4)"
+const DISCARDED_TEMPLATE: String = "Post descartado: %s (o vídeo continua na pasta)"
+## Saved next to final.mp4 when a post is approved: the caption, a blank line, the hashtags.
+const POST_FILE_NAME: String = "post.txt"
 const EDIT_FAILED_TEMPLATE: String = "Legenda falhou: %s"
 ## How long the result of the captioning stays on screen.
 const EDIT_MESSAGE_SECONDS: float = 10.0
@@ -65,6 +70,9 @@ var _microphone_button: Button
 var _editor: ReelsEditor
 var _edit_status: Button
 var _edit_status_timer: Timer
+var _review: ReelsReview
+## The last take the studio edited, waiting for its review.
+var _take_to_review: EditedTake
 var _message_timer: Timer
 
 
@@ -77,7 +85,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if KeyboardFocus.is_typing(get_viewport()):
+	if KeyboardFocus.is_typing(get_viewport()) or _review.is_open():
 		return
 	if event.is_action_pressed(TOGGLE_ACTION):
 		toggle()
@@ -173,6 +181,11 @@ func _build_recording() -> void:
 	_editor.edit_failed.connect(_on_edit_failed)
 	add_child(_editor)
 
+	_review = ReelsReview.new()
+	_review.post_approved.connect(_on_post_approved)
+	_review.discarded.connect(_on_post_discarded)
+	add_child(_review)
+
 	_recorder = ReelsRecorder.new()
 	_recorder.microphone = _microphone
 	_recorder.saved.connect(_on_saved)
@@ -208,11 +221,15 @@ func _build_microphone_button() -> void:
 	_show_microphone_button(false)
 
 
-## Only shows progress: it cannot be pressed.
+## Shows the captioning's progress; it can only be pressed when a take awaits its review.
 func _build_edit_status() -> void:
 	_edit_status = _side_button(EDIT_STATUS_TOP)
 	_edit_status.disabled = true
 	_edit_status.add_theme_stylebox_override("disabled", _button_style(BUTTON_COLOR))
+	_edit_status.add_theme_stylebox_override("normal", _button_style(RECORDING_COLOR))
+	_edit_status.add_theme_stylebox_override("hover", _button_style(RECORDING_HOVER_COLOR))
+	_edit_status.add_theme_stylebox_override("pressed", _button_style(RECORDING_HOVER_COLOR))
+	_edit_status.pressed.connect(_open_review)
 	_edit_status.hide()
 	add_child(_edit_status)
 	_edit_status_timer = Timer.new()
@@ -245,16 +262,43 @@ func _show_microphone_button(is_live: bool) -> void:
 
 func _show_edit_status(text: String, stays_seconds: float) -> void:
 	_edit_status.text = text
+	_edit_status.disabled = true
 	_edit_status.show()
 	_edit_status_timer.stop()
 	if stays_seconds > 0.0:
 		_edit_status_timer.start(stays_seconds)
 
 
-func _on_edited(final_path: String, passed: bool) -> void:
-	print("Reels take captioned: %s" % final_path)
-	var template: String = EDITED_TEMPLATE if passed else EDITED_WITH_WARNING_TEMPLATE
-	_show_edit_status(template % final_path.get_base_dir().get_file(), EDIT_MESSAGE_SECONDS)
+func _on_edited(take: EditedTake) -> void:
+	print("Reels take captioned: %s" % take.final_path)
+	_take_to_review = take
+	_show_edit_status(REVIEW_TEMPLATE % take.folder_name(), 0.0)
+	_edit_status.disabled = false
+
+
+func _open_review() -> void:
+	if _take_to_review == null:
+		return
+	_edit_status.hide()
+	_review.open(_take_to_review)
+
+
+func _on_post_approved(take: EditedTake, caption: String, hashtags: String) -> void:
+	_take_to_review = null
+	var post_path: String = take.folder_path().path_join(POST_FILE_NAME)
+	var post_file: FileAccess = FileAccess.open(post_path, FileAccess.WRITE)
+	if post_file == null:
+		_on_edit_failed("não consegui salvar %s" % post_path)
+		return
+	post_file.store_string("%s\n\n%s\n" % [caption, hashtags])
+	post_file.close()
+	print("Reels post approved: %s" % post_path)
+	_show_edit_status(APPROVED_TEMPLATE % take.folder_name(), EDIT_MESSAGE_SECONDS)
+
+
+func _on_post_discarded(take: EditedTake) -> void:
+	_take_to_review = null
+	_show_edit_status(DISCARDED_TEMPLATE % take.folder_name(), EDIT_MESSAGE_SECONDS)
 
 
 func _on_edit_failed(reason: String) -> void:

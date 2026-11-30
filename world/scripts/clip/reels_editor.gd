@@ -9,17 +9,18 @@ extends Node
 ## The studio runs with the project's .venv, or STUDIO_PYTHON when set. It only launches
 ## the tool and reads its result: the editing itself lives in studio/.
 
-## The edited video is ready. passed is false when a caption check failed (the video is
-## still made; the frames to look at are in its verificacao folder).
-signal edited(final_path: String, passed: bool)
+## The edited video is ready, with what the review screen needs next to it.
+signal edited(take: EditedTake)
 ## The edit could not be made; reason is in Portuguese.
 signal edit_failed(reason: String)
 
 const PYTHON_ENVIRONMENT_VARIABLE: String = "STUDIO_PYTHON"
 const VENV_PYTHON_RELATIVE_PATH: String = ".venv/Scripts/python.exe"
 const VOICE_SUFFIX: String = ".voice.wav"
-## The studio's last line, for programs: FINAL_VIDEO=<path of final.mp4>.
+## The studio's last lines, for programs: <name>=<path>.
 const FINAL_VIDEO_PREFIX: String = "FINAL_VIDEO="
+const REVIEW_VIDEO_PREFIX: String = "REVIEW_VIDEO="
+const NARRATION_TEXT_PREFIX: String = "NARRATION_TEXT="
 const ERROR_PREFIX: String = "Erro:"
 ## studio.edit_reels: 0 is done, 2 is done with a failed caption check.
 const EXIT_DONE: int = 0
@@ -61,9 +62,9 @@ func _run_studio(take_path: String) -> void:
 	# the studio wrote, they are read again as the UTF-8 they are.
 	var printed: String = _read_as_utf8("\n".join(output))
 	if exit_code == EXIT_DONE or exit_code == EXIT_CHECK_FAILED:
-		var final_path: String = _final_path(printed)
-		if not final_path.is_empty():
-			_report_edited.call_deferred(final_path, exit_code == EXIT_DONE)
+		var take: EditedTake = _edited_take(printed, exit_code == EXIT_DONE)
+		if take != null:
+			_report_edited.call_deferred(take)
 			return
 	push_warning("studio.edit_reels exited with %d:\n%s" % [exit_code, printed])
 	_report_failure.call_deferred(_error_of(printed, exit_code))
@@ -83,12 +84,22 @@ static func _python_path(project_root: String) -> String:
 	return custom_path if not custom_path.is_empty() else project_root.path_join(VENV_PYTHON_RELATIVE_PATH)
 
 
-## The path the studio prints after FINAL_VIDEO=, or "" when it printed none.
-static func _final_path(printed: String) -> String:
+## The take as the studio reported it, or null when it printed no final video.
+static func _edited_take(printed: String, passed: bool) -> EditedTake:
+	var take: EditedTake = EditedTake.new()
+	take.final_path = _printed_path(printed, FINAL_VIDEO_PREFIX)
+	take.review_video_path = _printed_path(printed, REVIEW_VIDEO_PREFIX)
+	take.narration_text_path = _printed_path(printed, NARRATION_TEXT_PREFIX)
+	take.passed = passed
+	return take if not take.final_path.is_empty() else null
+
+
+## The path the studio prints after prefix, or "" when it printed none.
+static func _printed_path(printed: String, prefix: String) -> String:
 	for line: String in printed.split("\n"):
 		var trimmed: String = line.strip_edges()
-		if trimmed.begins_with(FINAL_VIDEO_PREFIX):
-			return trimmed.trim_prefix(FINAL_VIDEO_PREFIX)
+		if trimmed.begins_with(prefix):
+			return trimmed.trim_prefix(prefix)
 	return ""
 
 
@@ -101,9 +112,9 @@ static func _error_of(printed: String, exit_code: int) -> String:
 	return "O estúdio não conseguiu legendar (código %d)" % exit_code
 
 
-func _report_edited(final_path: String, passed: bool) -> void:
+func _report_edited(take: EditedTake) -> void:
 	_join_worker()
-	edited.emit(final_path, passed)
+	edited.emit(take)
 
 
 func _report_failure(reason: String) -> void:

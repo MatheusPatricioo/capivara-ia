@@ -2,7 +2,13 @@ from pathlib import Path
 
 import pytest
 
-from studio.export_commands import filter_path, measure_mix, mux_scene, render_final
+from studio.export_commands import (
+    filter_path,
+    measure_mix,
+    mux_scene,
+    render_final,
+    render_review_video,
+)
 
 CLIP = Path("D:/clipes/reels-1.mp4")
 NARRATION = Path("D:/clipes/reels-1/narracao.wav")
@@ -70,3 +76,15 @@ def test_the_scene_copies_the_picture_and_takes_only_the_game_sound() -> None:
     )
 
     assert "-map 0:v -map 1:a -c:v copy" in " ".join(arguments)
+
+
+def test_the_review_video_is_theora_for_godot() -> None:
+    arguments = render_review_video("ffmpeg", Path("final.mp4"), Path("revisao.ogv"))
+
+    assert "-c:v libtheora" in " ".join(arguments)
+
+
+def test_the_review_video_keeps_the_sound_in_vorbis() -> None:
+    arguments = render_review_video("ffmpeg", Path("final.mp4"), Path("revisao.ogv"))
+
+    assert "-c:a libvorbis" in " ".join(arguments)

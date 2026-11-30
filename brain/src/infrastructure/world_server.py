@@ -126,7 +126,9 @@ class WorldServer:
     def _receive(self, connection: ServerConnection, payload: str | bytes) -> None:
         request = parse_world_request(payload)
         if request is not None:
-            self._send(connection, self._answer(request).model_dump_json())
+            # Answered on its own thread: a slow answer (a post written by her model) must not
+            # hold back the events the world keeps sending. The request_id pairs the reply.
+            threading.Thread(target=self._reply, args=(connection, request), daemon=True).start()
             return
         refusal = invalid_request_reply(payload)
         if refusal is not None:
@@ -142,6 +144,9 @@ class WorldServer:
         except Exception:
             # A bug in the listener must not disconnect the world.
             logger.exception("Failed to handle a world event: %s", event)
+
+    def _reply(self, connection: ServerConnection, request: WorldRequest) -> None:
+        self._send(connection, self._answer(request).model_dump_json())
 
     def _answer(self, request: WorldRequest) -> WorldReply:
         try:

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from src.domain.language_model import LanguageModelError
+from src.domain.post import PostSuggestion
 from src.domain.search_log import FoundPage, SearchRecord
 from src.infrastructure.jsonl_search_log import JsonlSearchLog
 from src.infrastructure.saved_files_reader import SavedFilesReader
@@ -19,8 +21,10 @@ from src.infrastructure.world_requests import (
     GetSearchHistoryRequest,
     ListDiscoveriesRequest,
     ListDrawingsRequest,
+    PostSuggestionReply,
     RequestFailedReply,
     SearchHistoryReply,
+    SuggestPostRequest,
 )
 
 CHANGED_AT = datetime(2026, 11, 23, 14, 30).timestamp()
@@ -141,3 +145,49 @@ def test_an_unreadable_note_fails_as_unreadable(
     )
 
     assert handler.handle(request) == RequestFailedReply(request_id="r7", reason="unreadable")
+
+
+class FakePostSuggester:
+    def __init__(self, failure: LanguageModelError | None = None) -> None:
+        self._failure = failure
+        self.narrations: list[str] = []
+
+    def suggest(self, narration: str) -> PostSuggestion:
+        self.narrations.append(narration)
+        if self._failure is not None:
+            raise self._failure
+        return PostSuggestion("Fui ver os vaga-lumes!", ("#capivara", "#natureza"))
+
+
+def test_suggests_a_post_from_the_narration(handler: WorldRequestHandler) -> None:
+    suggester = FakePostSuggester()
+    handler.suggest_posts_with(suggester)
+
+    reply = handler.handle(SuggestPostRequest(request_id="r8", narration="olha os vaga-lumes"))
+
+    assert reply == PostSuggestionReply(
+        request_id="r8", caption="Fui ver os vaga-lumes!", hashtags=["#capivara", "#natureza"]
+    )
+
+
+def test_the_narration_reaches_her_model(handler: WorldRequestHandler) -> None:
+    suggester = FakePostSuggester()
+    handler.suggest_posts_with(suggester)
+
+    handler.handle(SuggestPostRequest(request_id="r9", narration="olha os vaga-lumes"))
+
+    assert suggester.narrations == ["olha os vaga-lumes"]
+
+
+def test_a_post_before_her_model_is_ready_is_unavailable(handler: WorldRequestHandler) -> None:
+    reply = handler.handle(SuggestPostRequest(request_id="r10", narration="oi"))
+
+    assert reply == RequestFailedReply(request_id="r10", reason="unavailable")
+
+
+def test_a_post_with_her_model_offline_is_unavailable(handler: WorldRequestHandler) -> None:
+    handler.suggest_posts_with(FakePostSuggester(LanguageModelError("offline")))
+
+    reply = handler.handle(SuggestPostRequest(request_id="r11", narration="oi"))
+
+    assert reply == RequestFailedReply(request_id="r11", reason="unavailable")

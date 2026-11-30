@@ -161,3 +161,24 @@ def test_checks_frames_of_the_final_video(studio: Studio) -> None:
 
 def test_a_check_without_a_visible_caption_does_not_pass(studio: Studio) -> None:
     assert not studio.edit().passed
+
+
+def test_makes_a_review_video_from_the_final_video(studio: Studio) -> None:
+    studio.edit()
+
+    review_command = studio.runner.command_writing("revisao.ogv")
+    assert str(studio.folder.path / "final.mp4") in review_command
+
+
+def test_writes_what_her_creator_said(studio: Studio) -> None:
+    edited = studio.edit()
+
+    assert edited.narration_text_path.read_text(encoding="utf-8") == "olha só"
+
+
+def test_the_narration_text_follows_the_corrected_captions(studio: Studio) -> None:
+    studio.write_corrected_captions()
+
+    edited = studio.edit()
+
+    assert edited.narration_text_path.read_text(encoding="utf-8") == "olha lá"

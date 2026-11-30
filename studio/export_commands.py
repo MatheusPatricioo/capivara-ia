@@ -20,6 +20,9 @@ FIT_TO_FRAME = (
 ASS_FILE_NAME = "legenda.ass"
 
 
+REVIEW_VIDEO_WIDTH = 540
+
+
 def filter_path(path: Path) -> str:
     """A path inside a filter option: forward slashes, quoted, and the colon of "D:"
     escaped, because ffmpeg reads a bare colon as the start of the next option."""
@@ -39,6 +42,30 @@ def mux_scene(
         "-shortest", "-movflags", "+faststart",
         str(output_path),
     ]  # fmt: skip
+
+
+def render_review_video(ffmpeg_path: str, video_path: Path, output_path: Path) -> list[str]:
+    """A light Ogg Theora copy of the final video, the only format Godot plays, for the
+    review screen in the world. The post itself is always the MP4."""
+    return [
+        ffmpeg_path,
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(video_path),
+        "-vf",
+        f"scale={REVIEW_VIDEO_WIDTH}:-2",
+        "-c:v",
+        "libtheora",
+        "-q:v",
+        "7",
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        "4",
+        str(output_path),
+    ]
 
 
 def measure_loudness(ffmpeg_path: str, audio_path: Path) -> list[str]:

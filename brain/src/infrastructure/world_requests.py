@@ -1,4 +1,5 @@
-"""Requests a visual client sends to read what the capybara saved, and the brain's replies.
+"""Requests a visual client sends to read what the capybara saved or to ask her for a post,
+and the brain's replies.
 
 Unlike events, a request expects an answer: the client picks a request_id, and the reply
 carries the same id back, so the client knows which question it answers even when replies
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, Validatio
 
 MAX_REQUEST_ID_LENGTH = 64
 MAX_ITEM_ID_LENGTH = 120
+MAX_NARRATION_LENGTH = 4000
 
 RequestId = Annotated[
     str,
@@ -62,12 +64,22 @@ class GetSearchHistoryRequest(BaseModel):
     request_id: RequestId
 
 
+class SuggestPostRequest(BaseModel):
+    """Asks her to write the caption and hashtags of a Reels video, from what her creator
+    said while recording it (empty when the take has no narration)."""
+
+    type: Literal["suggest_post"] = "suggest_post"
+    request_id: RequestId
+    narration: str = Field(max_length=MAX_NARRATION_LENGTH)
+
+
 WorldRequest = (
     ListDiscoveriesRequest
     | GetDiscoveryRequest
     | ListDrawingsRequest
     | GetDrawingRequest
     | GetSearchHistoryRequest
+    | SuggestPostRequest
 )
 
 
@@ -142,7 +154,17 @@ class SearchHistoryReply(BaseModel):
     searches: list[SearchEntry]
 
 
-FailureReason = Literal["not_found", "unreadable", "invalid_request"]
+class PostSuggestionReply(BaseModel):
+    """Her suggestion, for her creator to edit: nothing is posted from here."""
+
+    type: Literal["post_suggestion"] = "post_suggestion"
+    request_id: RequestId
+    caption: str
+    hashtags: list[str]
+
+
+FailureReason = Literal["not_found", "unreadable", "invalid_request", "unavailable"]
+"""unavailable: what was asked needs her model, which is offline or still loading."""
 
 
 class RequestFailedReply(BaseModel):
@@ -159,6 +181,7 @@ WorldReply = (
     | DrawingListReply
     | DrawingReply
     | SearchHistoryReply
+    | PostSuggestionReply
     | RequestFailedReply
 )
 

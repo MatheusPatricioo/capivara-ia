@@ -27,6 +27,8 @@ EXIT_CHECK_FAILED = 2
 # The last line, for programs that run this one (the world's Reels mode): plain ASCII,
 # easy to find among the messages for people.
 FINAL_VIDEO_PREFIX = "FINAL_VIDEO="
+REVIEW_VIDEO_PREFIX = "REVIEW_VIDEO="
+NARRATION_TEXT_PREFIX = "NARRATION_TEXT="
 
 
 def parse_arguments(arguments: list[str]) -> argparse.Namespace:
@@ -93,6 +95,8 @@ def main(arguments: list[str] | None = None) -> int:
     final_lufs = f"{edited.finalized.final_lufs:.1f}"
     print(f"Volume:  voz gravada {voice_lufs} LUFS → vídeo final {final_lufs} LUFS")
     print_checks(edited.checks)
+    print(f"{REVIEW_VIDEO_PREFIX}{edited.review_video_path}")
+    print(f"{NARRATION_TEXT_PREFIX}{edited.narration_text_path}")
     print(f"{FINAL_VIDEO_PREFIX}{edited.finalized.video_path}")
     return 0 if edited.passed else EXIT_CHECK_FAILED
 

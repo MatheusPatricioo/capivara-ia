@@ -8,6 +8,9 @@
    captions burned in, then a few frames to confirm the captions are readable and inside
    the area the apps leave free.
 
+For the review screen in the world, it also writes revisao.ogv (the final video in the
+format Godot plays) and narracao.txt (what her creator said, for her post suggestion).
+
 Everything goes to the clip's folder in the clips folder; the take and its parts are only
 read.
 """
@@ -25,6 +28,8 @@ from studio.finalizing import ExportTools, FinalizedClip, ToolRunner, finalize_c
 from studio.reels_take import ReelsTake
 
 SCENE_FILE_NAME = "cena.mp4"
+REVIEW_VIDEO_FILE_NAME = "revisao.ogv"
+NARRATION_TEXT_FILE_NAME = "narracao.txt"
 
 
 @dataclass(frozen=True)
@@ -33,6 +38,8 @@ class EditedReels:
     checks: list[CaptionCheck]
     transcribed: bool
     """False when an existing legenda.srt was kept."""
+    review_video_path: Path
+    narration_text_path: Path
 
     @property
     def passed(self) -> bool:
@@ -59,7 +66,16 @@ def edit_reels_take(
         folder, clip_seconds, tools, runner, cover_at_seconds, scene_path=scene_path
     )
     checks = check_captions(folder.path, finalized.video_path, finalized.captions, tools, runner)
-    return EditedReels(finalized, checks, transcribed)
+    review_video_path = folder.path / REVIEW_VIDEO_FILE_NAME
+    runner.run(
+        export_commands.render_review_video(
+            tools.ffmpeg_path, finalized.video_path, review_video_path
+        )
+    )
+    narration_text_path = folder.path / NARRATION_TEXT_FILE_NAME
+    narration_text = " ".join(word.text for block in finalized.captions for word in block)
+    narration_text_path.write_bytes(narration_text.encode("utf-8"))
+    return EditedReels(finalized, checks, transcribed, review_video_path, narration_text_path)
 
 
 def _prepare_scene(
