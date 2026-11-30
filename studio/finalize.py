@@ -58,11 +58,11 @@ def main(arguments: list[str] | None = None) -> int:
     print(f"Capa:  {finalized.cover_path}")
     voice_lufs = f"{finalized.voice_lufs_before:.1f}"
     print(f"Volume: voz gravada {voice_lufs} LUFS → vídeo final {finalized.final_lufs:.1f} LUFS")
-    _print_checks(checks)
+    print_checks(checks)
     return 0 if all(check.passed for check in checks) else 2
 
 
-def _print_checks(checks: list[CaptionCheck]) -> None:
+def print_checks(checks: list[CaptionCheck]) -> None:
     area = CAPTION_SAFE_AREA
     print(f"\nLegenda na área livre (x {area.left}–{area.right}, y {area.top}–{area.bottom}):")
     for check in checks:

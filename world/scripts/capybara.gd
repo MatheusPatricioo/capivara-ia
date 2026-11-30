@@ -33,6 +33,9 @@ enum ControlMode { AUTONOMOUS, MANUAL }
 
 var control_mode: ControlMode = ControlMode.AUTONOMOUS
 var _is_walking_to_destination: bool = false
+## True while a take's script (TakeScriptPlayer) moves her: the brain's errands, her home,
+## listening and strolling stand aside until it ends.
+var is_scripted: bool = false
 var _current_speed_scale: float = 1.0
 ## 1.0 in the game; filming_pace while she is filmed.
 var _pace: float = 1.0

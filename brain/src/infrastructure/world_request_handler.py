@@ -1,4 +1,5 @@
-"""Answers what a visual client asks about the capybara's saved things.
+"""Answers what a visual client asks about the capybara's saved things, and her post
+suggestions for the Reels videos.
 
 It turns each request into exactly one reply: the expected one, or a RequestFailedReply,
 so the client never waits for an answer that will not come.
@@ -6,8 +7,11 @@ so the client never waits for an answer that will not come.
 
 import base64
 import logging
-from typing import assert_never
+from typing import Protocol, assert_never
 
+from src.domain.language_model import LanguageModelError
+from src.domain.post import PostSuggestion
+from src.domain.publishing import PublishedPost, PublishingError
 from src.domain.search_log import SearchLogError, SearchRecord
 from src.infrastructure.jsonl_search_log import JsonlSearchLog
 from src.infrastructure.saved_files_reader import (
@@ -28,10 +32,15 @@ from src.infrastructure.world_requests import (
     GetSearchHistoryRequest,
     ListDiscoveriesRequest,
     ListDrawingsRequest,
+    PostPublishedReply,
+    PostSuggestionReply,
+    PublishFailedReply,
+    PublishPostRequest,
     RequestFailedReply,
     SavedItemSummary,
     SearchEntry,
     SearchHistoryReply,
+    SuggestPostRequest,
     WorldReply,
     WorldRequest,
 )
@@ -39,16 +48,46 @@ from src.infrastructure.world_requests import (
 logger = logging.getLogger(__name__)
 
 
+class PostSuggester(Protocol):
+    def suggest(self, narration: str) -> PostSuggestion: ...
+
+
+class PostPublisher(Protocol):
+    def publish(self, clip_name: str, text: str) -> PublishedPost: ...
+
+
+NOT_CONFIGURED_MESSAGE = (
+    "O Instagram não está configurado: defina INSTAGRAM_USER_ID e INSTAGRAM_ACCESS_TOKEN "
+    "no brain/.env e reinicie o cérebro."
+)
+
+
 class WorldRequestHandler:
     def __init__(self, saved_files: SavedFilesReader, search_log: JsonlSearchLog) -> None:
         self._saved_files = saved_files
         self._search_log = search_log
+        self._post_suggester: PostSuggester | None = None
+        self._post_publisher: PostPublisher | None = None
+        self._network_name = ""
+
+    def suggest_posts_with(self, post_suggester: PostSuggester) -> None:
+        """Her model is made after the world server opens: until it is given here, post
+        suggestions fail as unavailable."""
+        self._post_suggester = post_suggester
+
+    def publish_posts_with(self, post_publisher: PostPublisher, network_name: str) -> None:
+        """Without it, publishing fails with a message on how to configure the network."""
+        self._post_publisher = post_publisher
+        self._network_name = network_name
 
     def handle(self, request: WorldRequest) -> WorldReply:
         try:
             return self._answer(request)
         except SavedFileNotFoundError:
             return RequestFailedReply(request_id=request.request_id, reason="not_found")
+        except LanguageModelError:
+            logger.warning("Could not suggest a post", exc_info=True)
+            return RequestFailedReply(request_id=request.request_id, reason="unavailable")
         except (SavedFileUnreadableError, SearchLogError):
             logger.exception("Could not answer the request %s", request.type)
             return RequestFailedReply(request_id=request.request_id, reason="unreadable")
@@ -77,8 +116,34 @@ class WorldRequestHandler:
                     request_id=request.request_id,
                     searches=[_search_entry(record) for record in self._search_log.newest_first()],
                 )
+            case SuggestPostRequest():
+                return self._post_suggestion(request)
+            case PublishPostRequest():
+                return self._publication(request)
             case _:
                 assert_never(request)
+
+    def _publication(self, request: PublishPostRequest) -> PostPublishedReply | PublishFailedReply:
+        if self._post_publisher is None:
+            return PublishFailedReply(request_id=request.request_id, message=NOT_CONFIGURED_MESSAGE)
+        try:
+            published = self._post_publisher.publish(request.clip, request.text)
+        except PublishingError as error:
+            logger.warning("Could not publish %s: %s", request.clip, error)
+            return PublishFailedReply(request_id=request.request_id, message=str(error))
+        return PostPublishedReply(
+            request_id=request.request_id, network=self._network_name, url=published.url
+        )
+
+    def _post_suggestion(self, request: SuggestPostRequest) -> PostSuggestionReply:
+        if self._post_suggester is None:
+            raise LanguageModelError("Her model is not ready yet")
+        suggestion = self._post_suggester.suggest(request.narration)
+        return PostSuggestionReply(
+            request_id=request.request_id,
+            caption=suggestion.caption,
+            hashtags=list(suggestion.hashtags),
+        )
 
     def _discovery(self, request: GetDiscoveryRequest) -> DiscoveryReply:
         markdown = self._saved_files.note_text(request.folder, request.id)

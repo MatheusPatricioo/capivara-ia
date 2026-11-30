@@ -16,7 +16,9 @@ from src.application.inner_voice import InnerVoice
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.metered_language_model import MeteredLanguageModel
 from src.application.night_owl import NightOwl
+from src.application.post_writer import PostWriter
 from src.application.rain_shelter import RainShelter
+from src.application.reels_post_publisher import ReelsPostPublisher
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
 from src.application.rest_keeper import HomeboundBody, RestKeeper
@@ -45,6 +47,7 @@ from src.domain.feelings.appraisal import EmotionalEvent, EventKind
 from src.domain.feelings.behavior import cycle_pace
 from src.domain.language_model import StructuredLanguageModel
 from src.domain.rest import Rest
+from src.infrastructure.instagram_reels_publisher import InstagramReelsPublisher
 from src.infrastructure.jsonl_search_log import SEARCH_LOG_RELATIVE_PATH, JsonlSearchLog
 from src.infrastructure.logging_setup import configure_logging
 from src.infrastructure.markdown_discovery_repository import MarkdownDiscoveryRepository
@@ -77,6 +80,7 @@ SUGGESTIONS_TEMPLATE_NAME = "known_suggestions"
 EXPAND_MEMORY_QUERY_NAME = "expand_memory_query"
 CHOOSE_RELATED_MEMORY_NAME = "choose_related_memory"
 FEELINGS_TEMPLATE_NAME = "feelings"
+REELS_POST_NAME = "reels_post"
 # Each message corrects the sun in the world, which moves it on its own in between.
 SKY_PUBLISH_INTERVAL_SECONDS = 10.0
 SECONDS_PER_MINUTE = 60.0
@@ -310,11 +314,23 @@ def show_and_announce_rest(body: WebSocketBody) -> Callable[[Rest], None]:
 
 
 def build_saved_things_answerer(settings: Settings) -> WorldRequestHandler:
-    """Lets the world show her notes, drawings and searches without reading the disk."""
-    return WorldRequestHandler(
+    """Lets the world show her notes, drawings and searches without reading the disk, and
+    publish the Reels posts her creator approved (when Instagram is configured)."""
+    handler = WorldRequestHandler(
         SavedFilesReader(settings.discoveries_dir),
         JsonlSearchLog(settings.discoveries_dir / SEARCH_LOG_RELATIVE_PATH),
     )
+    if settings.instagram_configured():
+        instagram = InstagramReelsPublisher(
+            settings.instagram_user_id,
+            settings.instagram_access_token,
+            settings.instagram_api_version,
+        )
+        handler.publish_posts_with(
+            ReelsPostPublisher(settings.clips_dir, instagram, settings.instagram_mark_ai_generated),
+            instagram.network_name,
+        )
+    return handler
 
 
 def main() -> None:
@@ -329,13 +345,14 @@ def main() -> None:
     # Registered before the server opens: the world sends its voice mode as soon as it connects.
     voice_mode = VoiceModeSwitch()
     world_events.when_voice_mode_changed(voice_mode.switch_to)
+    world_requests = build_saved_things_answerer(settings)
     with (
         tracing_to_langfuse(settings),
         WorldServer(
             settings.world_server_host,
             settings.world_server_port,
             on_event=world_events.route,
-            on_request=build_saved_things_answerer(settings).handle,
+            on_request=world_requests.handle,
         ) as world_server,
         httpx.Client(
             base_url=settings.ollama_base_url, timeout=settings.ollama_timeout_seconds
@@ -356,6 +373,9 @@ def main() -> None:
         home_body = HomeboundBody(body, rest_keeper.now)
         language_model = build_language_model(
             settings, http_client, budget, on_awake=announce_awake(world_server)
+        )
+        world_requests.suggest_posts_with(
+            PostWriter(language_model, system_prompt, load_prompt(REELS_POST_NAME))
         )
         world_sky = build_world_sky(settings, weather_client)
         world_now = WorldNow(

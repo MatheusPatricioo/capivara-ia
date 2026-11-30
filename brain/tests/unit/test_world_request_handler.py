@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from src.domain.language_model import LanguageModelError
+from src.domain.post import PostSuggestion
+from src.domain.publishing import PublishedPost, PublishingError
 from src.domain.search_log import FoundPage, SearchRecord
 from src.infrastructure.jsonl_search_log import JsonlSearchLog
 from src.infrastructure.saved_files_reader import SavedFilesReader
@@ -19,8 +22,13 @@ from src.infrastructure.world_requests import (
     GetSearchHistoryRequest,
     ListDiscoveriesRequest,
     ListDrawingsRequest,
+    PostPublishedReply,
+    PostSuggestionReply,
+    PublishFailedReply,
+    PublishPostRequest,
     RequestFailedReply,
     SearchHistoryReply,
+    SuggestPostRequest,
 )
 
 CHANGED_AT = datetime(2026, 11, 23, 14, 30).timestamp()
@@ -141,3 +149,101 @@ def test_an_unreadable_note_fails_as_unreadable(
     )
 
     assert handler.handle(request) == RequestFailedReply(request_id="r7", reason="unreadable")
+
+
+class FakePostSuggester:
+    def __init__(self, failure: LanguageModelError | None = None) -> None:
+        self._failure = failure
+        self.narrations: list[str] = []
+
+    def suggest(self, narration: str) -> PostSuggestion:
+        self.narrations.append(narration)
+        if self._failure is not None:
+            raise self._failure
+        return PostSuggestion("Fui ver os vaga-lumes!", ("#capivara", "#natureza"))
+
+
+def test_suggests_a_post_from_the_narration(handler: WorldRequestHandler) -> None:
+    suggester = FakePostSuggester()
+    handler.suggest_posts_with(suggester)
+
+    reply = handler.handle(SuggestPostRequest(request_id="r8", narration="olha os vaga-lumes"))
+
+    assert reply == PostSuggestionReply(
+        request_id="r8", caption="Fui ver os vaga-lumes!", hashtags=["#capivara", "#natureza"]
+    )
+
+
+def test_the_narration_reaches_her_model(handler: WorldRequestHandler) -> None:
+    suggester = FakePostSuggester()
+    handler.suggest_posts_with(suggester)
+
+    handler.handle(SuggestPostRequest(request_id="r9", narration="olha os vaga-lumes"))
+
+    assert suggester.narrations == ["olha os vaga-lumes"]
+
+
+def test_a_post_before_her_model_is_ready_is_unavailable(handler: WorldRequestHandler) -> None:
+    reply = handler.handle(SuggestPostRequest(request_id="r10", narration="oi"))
+
+    assert reply == RequestFailedReply(request_id="r10", reason="unavailable")
+
+
+def test_a_post_with_her_model_offline_is_unavailable(handler: WorldRequestHandler) -> None:
+    handler.suggest_posts_with(FakePostSuggester(LanguageModelError("offline")))
+
+    reply = handler.handle(SuggestPostRequest(request_id="r11", narration="oi"))
+
+    assert reply == RequestFailedReply(request_id="r11", reason="unavailable")
+
+
+class FakePostPublisher:
+    def __init__(self, failure: PublishingError | None = None) -> None:
+        self._failure = failure
+        self.published: list[tuple[str, str]] = []
+
+    def publish(self, clip_name: str, text: str) -> PublishedPost:
+        if self._failure is not None:
+            raise self._failure
+        self.published.append((clip_name, text))
+        return PublishedPost("https://www.instagram.com/reel/abc/")
+
+
+def publish_request(request_id: str) -> PublishPostRequest:
+    return PublishPostRequest(request_id=request_id, clip="reels-1", text="Olha eu! #capivara")
+
+
+def test_publishes_the_approved_post(handler: WorldRequestHandler) -> None:
+    handler.publish_posts_with(FakePostPublisher(), "Instagram")
+
+    reply = handler.handle(publish_request("r12"))
+
+    assert reply == PostPublishedReply(
+        request_id="r12", network="Instagram", url="https://www.instagram.com/reel/abc/"
+    )
+
+
+def test_the_clip_and_text_reach_the_publisher(handler: WorldRequestHandler) -> None:
+    publisher = FakePostPublisher()
+    handler.publish_posts_with(publisher, "Instagram")
+
+    handler.handle(publish_request("r13"))
+
+    assert publisher.published == [("reels-1", "Olha eu! #capivara")]
+
+
+def test_publishing_without_a_network_says_how_to_configure_it(
+    handler: WorldRequestHandler,
+) -> None:
+    reply = handler.handle(publish_request("r14"))
+
+    assert isinstance(reply, PublishFailedReply)
+    assert "INSTAGRAM_ACCESS_TOKEN" in reply.message
+
+
+def test_a_refused_post_gives_the_reason(handler: WorldRequestHandler) -> None:
+    handler.publish_posts_with(FakePostPublisher(PublishingError("Token expirado.")), "Instagram")
+
+    reply = handler.handle(publish_request("r15"))
+
+    assert reply == PublishFailedReply(request_id="r15", message="Token expirado.")

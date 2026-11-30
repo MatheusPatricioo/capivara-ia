@@ -93,7 +93,8 @@ def test_normalizes_the_mix_with_its_own_measurement(
     finalize_clip(folder, CLIP_SECONDS, tools, runner)
 
     graph = " ".join(runner.command_writing("final.mp4")[0])
-    assert "measured_I=-17.0" in graph and "measured_I=-15.0" in graph
+    # The voice measured -17 LUFS (+3 dB to reach -14), the mix -15 LUFS (+1 dB).
+    assert "volume=3.00dB" in graph and "volume=1.00dB" in graph
 
 
 def test_the_cover_is_the_middle_of_the_clip_by_default(

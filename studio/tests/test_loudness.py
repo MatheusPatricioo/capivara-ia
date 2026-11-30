@@ -1,8 +1,12 @@
 import pytest
 
 from studio.loudness import (
+    VOICE_LEVELER,
     LoudnessError,
     LoudnessMeasurement,
+    leveling_voice_filter,
+    measuring_filter,
+    measuring_leveled_voice_filter,
     normalizing_filter,
     parse_measurement,
 )
@@ -33,10 +37,29 @@ def test_fails_clearly_with_an_incomplete_measurement() -> None:
         parse_measurement('{"input_i" : "-16.80"}')
 
 
-def test_the_second_pass_aims_at_minus_14_lufs_with_the_measured_values() -> None:
+def test_the_second_pass_adds_the_gain_that_reaches_minus_14_lufs() -> None:
+    filter_text = normalizing_filter(LoudnessMeasurement(-38.2, -21.4, 3.9, -48.5, 3.3))
+
+    assert filter_text.startswith("volume=24.20dB,")
+
+
+def test_the_second_pass_ends_with_a_limiter_under_the_peak_target() -> None:
     filter_text = normalizing_filter(LoudnessMeasurement(-16.8, -3.1, 4.2, -27.0, 0.1))
 
-    assert filter_text == (
-        "loudnorm=I=-14.0:TP=-1.5:LRA=11.0:measured_I=-16.8:measured_TP=-3.1"
-        ":measured_LRA=4.2:measured_thresh=-27.0:offset=0.1:linear=true"
-    )
+    assert filter_text.endswith("alimiter=limit=0.7499:attack=5:release=50:level=disabled")
+
+
+def test_the_second_pass_never_leaves_the_gain_to_dynamic_loudnorm() -> None:
+    filter_text = normalizing_filter(LoudnessMeasurement(-38.2, -21.4, 3.9, -48.5, 3.3))
+
+    assert "loudnorm" not in filter_text
+
+
+def test_the_voice_is_leveled_before_it_is_measured() -> None:
+    assert measuring_leveled_voice_filter() == f"{VOICE_LEVELER},{measuring_filter()}"
+
+
+def test_the_voice_is_leveled_the_same_way_before_its_gain() -> None:
+    measured = LoudnessMeasurement(-20.0, -4.0, 3.0, -30.0, 0.0)
+
+    assert leveling_voice_filter(measured) == f"{VOICE_LEVELER},{normalizing_filter(measured)}"

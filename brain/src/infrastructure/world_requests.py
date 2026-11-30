@@ -1,4 +1,5 @@
-"""Requests a visual client sends to read what the capybara saved, and the brain's replies.
+"""Requests a visual client sends to read what the capybara saved or to ask her for a post,
+and the brain's replies.
 
 Unlike events, a request expects an answer: the client picks a request_id, and the reply
 carries the same id back, so the client knows which question it answers even when replies
@@ -15,6 +16,9 @@ from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, Validatio
 
 MAX_REQUEST_ID_LENGTH = 64
 MAX_ITEM_ID_LENGTH = 120
+MAX_NARRATION_LENGTH = 4000
+MAX_POST_TEXT_LENGTH = 2200
+MAX_CLIP_NAME_LENGTH = 120
 
 RequestId = Annotated[
     str,
@@ -27,6 +31,15 @@ ItemId = Annotated[
         max_length=MAX_ITEM_ID_LENGTH,
         # One name and one extension: no slashes, no "..", so it never leaves the folder.
         pattern=r"^[A-Za-z0-9_-]+\.[a-z]+$",
+    ),
+]
+ClipName = Annotated[
+    str,
+    StringConstraints(
+        min_length=1,
+        max_length=MAX_CLIP_NAME_LENGTH,
+        # A folder name in the clips folder, like "reels-2026-11-29-153012": no path.
+        pattern=r"^[A-Za-z0-9_-]+$",
     ),
 ]
 DiscoveryFolder = Literal["discoveries", "suggestions"]
@@ -62,12 +75,33 @@ class GetSearchHistoryRequest(BaseModel):
     request_id: RequestId
 
 
+class SuggestPostRequest(BaseModel):
+    """Asks her to write the caption and hashtags of a Reels video, from what her creator
+    said while recording it (empty when the take has no narration)."""
+
+    type: Literal["suggest_post"] = "suggest_post"
+    request_id: RequestId
+    narration: str = Field(max_length=MAX_NARRATION_LENGTH)
+
+
+class PublishPostRequest(BaseModel):
+    """Publishes the captioned video of a clip, sent only after her creator pressed
+    "Postar" on the review screen, with the text as approved there."""
+
+    type: Literal["publish_post"] = "publish_post"
+    request_id: RequestId
+    clip: ClipName
+    text: str = Field(max_length=MAX_POST_TEXT_LENGTH)
+
+
 WorldRequest = (
     ListDiscoveriesRequest
     | GetDiscoveryRequest
     | ListDrawingsRequest
     | GetDrawingRequest
     | GetSearchHistoryRequest
+    | SuggestPostRequest
+    | PublishPostRequest
 )
 
 
@@ -142,7 +176,33 @@ class SearchHistoryReply(BaseModel):
     searches: list[SearchEntry]
 
 
-FailureReason = Literal["not_found", "unreadable", "invalid_request"]
+class PostSuggestionReply(BaseModel):
+    """Her suggestion, for her creator to edit: nothing is posted from here."""
+
+    type: Literal["post_suggestion"] = "post_suggestion"
+    request_id: RequestId
+    caption: str
+    hashtags: list[str]
+
+
+class PostPublishedReply(BaseModel):
+    type: Literal["post_published"] = "post_published"
+    request_id: RequestId
+    network: str
+    url: str
+    """The link to the post, to show and open."""
+
+
+class PublishFailedReply(BaseModel):
+    """The post was not published; message, in Portuguese, says why."""
+
+    type: Literal["publish_failed"] = "publish_failed"
+    request_id: RequestId
+    message: str
+
+
+FailureReason = Literal["not_found", "unreadable", "invalid_request", "unavailable"]
+"""unavailable: what was asked needs her model, which is offline or still loading."""
 
 
 class RequestFailedReply(BaseModel):
@@ -159,6 +219,9 @@ WorldReply = (
     | DrawingListReply
     | DrawingReply
     | SearchHistoryReply
+    | PostSuggestionReply
+    | PostPublishedReply
+    | PublishFailedReply
     | RequestFailedReply
 )
 

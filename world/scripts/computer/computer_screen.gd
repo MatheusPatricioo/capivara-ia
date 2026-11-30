@@ -38,6 +38,15 @@ func open() -> void:
 	show()
 
 
+## Shows the tab at tab_index (the order of TAB_TITLES).
+func select_tab(tab_index: int) -> void:
+	_tabs.current_tab = tab_index
+
+
+func current_tab() -> Control:
+	return _tabs.get_current_tab_control()
+
+
 func _show_folder_path(folder_path: String) -> void:
 	_folder_label.text = "Pasta: %s" % folder_path
 

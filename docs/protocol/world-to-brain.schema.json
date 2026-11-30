@@ -295,6 +295,74 @@
       "title": "NoticedMessage",
       "type": "object"
     },
+    "PublishPostRequest": {
+      "description": "Publishes the captioned video of a clip, sent only after her creator pressed\n\"Postar\" on the review screen, with the text as approved there.",
+      "properties": {
+        "type": {
+          "const": "publish_post",
+          "default": "publish_post",
+          "title": "Type",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "clip": {
+          "maxLength": 120,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Clip",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2200,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "clip",
+        "text"
+      ],
+      "title": "PublishPostRequest",
+      "type": "object"
+    },
+    "SuggestPostRequest": {
+      "description": "Asks her to write the caption and hashtags of a Reels video, from what her creator\nsaid while recording it (empty when the take has no narration).",
+      "properties": {
+        "type": {
+          "const": "suggest_post",
+          "default": "suggest_post",
+          "title": "Type",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "narration": {
+          "maxLength": 4000,
+          "title": "Narration",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "narration"
+      ],
+      "title": "SuggestPostRequest",
+      "type": "object"
+    },
     "VoiceMode": {
       "description": "How much she speaks out loud, chosen by her creator.",
       "enum": [
@@ -338,6 +406,8 @@
       "list_discoveries": "#/$defs/ListDiscoveriesRequest",
       "list_drawings": "#/$defs/ListDrawingsRequest",
       "noticed": "#/$defs/NoticedMessage",
+      "publish_post": "#/$defs/PublishPostRequest",
+      "suggest_post": "#/$defs/SuggestPostRequest",
       "voice_mode": "#/$defs/VoiceModeMessage"
     },
     "propertyName": "type"
@@ -378,6 +448,12 @@
     },
     {
       "$ref": "#/$defs/GetSearchHistoryRequest"
+    },
+    {
+      "$ref": "#/$defs/SuggestPostRequest"
+    },
+    {
+      "$ref": "#/$defs/PublishPostRequest"
     }
   ]
 }

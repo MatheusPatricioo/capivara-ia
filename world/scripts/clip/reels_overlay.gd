@@ -6,7 +6,8 @@ extends Control
 ## "PRÉVIA" while nothing is being recorded), and the Instagram Reels safe zones,
 ## the bands at the top and bottom (and the thin side margins) where the app draws its
 ## own buttons, caption and profile over the video. What matters in the shot belongs in
-## the clear area between them.
+## the clear area between them. At the top right, a microphone icon shows whether her
+## creator's voice is being captured (red, live) or paused (dark, crossed out).
 
 ## Fractions of the frame covered by the app, from Meta's Reels safe zone guidance
 ## (about 250 px at the top, 670 px at the bottom and 65 px at each side of 1080x1920).
@@ -27,9 +28,15 @@ const DOT_RADIUS_FRACTION: float = 0.009
 const FONT_SIZE_FRACTION: float = 0.022
 const MARGIN_FRACTION: float = 0.03
 const SECONDS_PER_MINUTE: int = 60
+const MIC_LIVE_COLOR: Color = Color(0.86, 0.15, 0.15, 0.92)
+const MIC_PAUSED_COLOR: Color = Color(0.1, 0.1, 0.12, 0.7)
+const MIC_GLYPH_COLOR: Color = Color(1.0, 1.0, 1.0, 0.95)
+const MIC_PAUSED_GLYPH_COLOR: Color = Color(1.0, 1.0, 1.0, 0.6)
+const MIC_BADGE_RADIUS_FRACTION: float = 0.022
 
 var _elapsed_seconds: float = 0.0
 var _is_recording: bool = false
+var _is_microphone_live: bool = false
 
 
 func _ready() -> void:
@@ -40,6 +47,12 @@ func _ready() -> void:
 func set_recording(is_recording: bool) -> void:
 	_is_recording = is_recording
 	restart_clock()
+
+
+## Live shows the red microphone; paused, the dark crossed-out one.
+func set_microphone_live(is_live: bool) -> void:
+	_is_microphone_live = is_live
+	queue_redraw()
 
 
 ## The REC clock starts again from zero.
@@ -64,6 +77,42 @@ static func format_clock(seconds: float) -> String:
 func _draw() -> void:
 	_draw_safe_zones()
 	_draw_rec_and_clock()
+	_draw_microphone()
+
+
+## A round badge with a microphone drawn from simple shapes: the capsule, the cradle
+## under it, the stem and the base. Paused, a slash crosses it.
+func _draw_microphone() -> void:
+	var margin: float = size.y * MARGIN_FRACTION
+	var radius: float = size.y * MIC_BADGE_RADIUS_FRACTION
+	var center: Vector2 = Vector2(size.x - margin - radius, margin + radius)
+	draw_circle(center, radius, MIC_LIVE_COLOR if _is_microphone_live else MIC_PAUSED_COLOR)
+	var glyph_color: Color = MIC_GLYPH_COLOR if _is_microphone_live else MIC_PAUSED_GLYPH_COLOR
+	var line_width: float = maxf(radius * 0.12, 1.0)
+	var capsule_half_width: float = radius * 0.22
+	var capsule_top: float = center.y - radius * 0.55
+	var capsule_bottom: float = center.y + radius * 0.05
+	draw_circle(Vector2(center.x, capsule_top + capsule_half_width), capsule_half_width, glyph_color)
+	draw_circle(Vector2(center.x, capsule_bottom - capsule_half_width), capsule_half_width, glyph_color)
+	draw_rect(Rect2(
+		center.x - capsule_half_width, capsule_top + capsule_half_width,
+		capsule_half_width * 2.0, capsule_bottom - capsule_top - capsule_half_width * 2.0
+	), glyph_color)
+	var cradle_center: Vector2 = Vector2(center.x, capsule_bottom - capsule_half_width)
+	draw_arc(cradle_center, radius * 0.38, 0.0, PI, 16, glyph_color, line_width)
+	var stem_top: float = cradle_center.y + radius * 0.38
+	var stem_bottom: float = center.y + radius * 0.6
+	draw_line(Vector2(center.x, stem_top), Vector2(center.x, stem_bottom), glyph_color, line_width)
+	draw_line(
+		Vector2(center.x - radius * 0.22, stem_bottom), Vector2(center.x + radius * 0.22, stem_bottom),
+		glyph_color, line_width
+	)
+	if not _is_microphone_live:
+		var slash_reach: float = radius * 0.6
+		draw_line(
+			center + Vector2(-slash_reach, -slash_reach), center + Vector2(slash_reach, slash_reach),
+			glyph_color, line_width * 1.3
+		)
 
 
 func _draw_safe_zones() -> void:
