@@ -4,8 +4,10 @@ extends Node
 ## Keeps the parent capybara inside her house while she cannot be out:
 ## - the brain is offline or still loading her model (Brain.awake_changed);
 ## - the brain says it is night and she sleeps, or it rains and she shelters (Brain.rest_changed).
+##   Some nights she stays up (REST_NIGHT_OWL) and goes out like by day.
 ## She waits hidden at the door. When she may go out, she steps out and starts strolling;
-## when she must go back, she walks home and goes inside. If her creator talks to her
+## when she must go back, she walks home and goes inside. When she chose to watch the rain
+## from the gazebo (REST_IN_GAZEBO), she walks there instead and stays, visible. If her creator talks to her
 ## while she is inside, she comes to the door to answer (her speech balloon needs her
 ## visible) and goes back in when the conversation ends. It only follows the brain's
 ## signals: no AI logic lives here.
@@ -16,6 +18,7 @@ signal inside_changed(is_inside: bool)
 
 const GROUP: StringName = &"capybara_home"
 const HOME_POINT_ID: StringName = &"dog_house"
+const GAZEBO_POINT_ID: StringName = &"gazebo"
 
 ## How far she walks out of the door before strolling on her own, in meters.
 @export var step_out_distance: float = 2.0
@@ -43,9 +46,15 @@ func is_inside() -> bool:
 	return _is_inside
 
 
-## Out only when the brain can think and it is a dry day.
+## Out only when the brain can think and she is up on a dry day or night.
 func may_go_out() -> bool:
-	return Brain.is_awake() and Brain.rest() == Brain.REST_AWAKE
+	var rest: StringName = Brain.rest()
+	return Brain.is_awake() and (rest == Brain.REST_AWAKE or rest == Brain.REST_NIGHT_OWL)
+
+
+## Watching the rain from the gazebo: outside the house, but not free to stroll.
+func belongs_in_gazebo() -> bool:
+	return Brain.is_awake() and Brain.rest() == Brain.REST_IN_GAZEBO
 
 
 ## The brain may already be awake on a sunny day when the world opens.
@@ -58,11 +67,15 @@ func _start_inside() -> void:
 	_wander.hold()
 	_capybara.global_position = home.global_position
 	_set_inside(true)
+	if belongs_in_gazebo():
+		_go_to_gazebo()
 
 
 func _refresh() -> void:
 	if may_go_out():
 		_step_out()
+	elif belongs_in_gazebo():
+		_go_to_gazebo()
 	else:
 		_go_home()
 
@@ -80,6 +93,16 @@ func _step_out() -> void:
 	var outward: Vector3 = home.global_position - home.look_target()
 	outward.y = 0.0
 	_capybara.walk_to(home.global_position + outward.normalized() * step_out_distance)
+
+
+## She leaves the house through the door (if inside) and walks to the gazebo, where she
+## stays until the rain or the night changes her plans.
+func _go_to_gazebo() -> void:
+	_is_going_home = false
+	_wander.hold()
+	if _is_inside:
+		_set_inside(false)
+	_capybara.go_to_point(GAZEBO_POINT_ID)
 
 
 func _go_home() -> void:
@@ -103,9 +126,13 @@ func _on_listening_started() -> void:
 		inside_changed.emit(false)
 
 
-## Back inside if she still must stay home; listening also stopped a walk home midway.
+## Back inside if she still must stay home; listening also stopped a walk home (or to
+## the gazebo) midway.
 func _on_listening_finished() -> void:
 	if may_go_out():
+		return
+	if belongs_in_gazebo():
+		_capybara.go_to_point(GAZEBO_POINT_ID)
 		return
 	if _is_inside:
 		_set_inside(true)

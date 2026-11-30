@@ -2,7 +2,7 @@ extends Label3D
 
 ## A small sign floating over the house while the capybara is inside: "z z z" while she
 ## sleeps (at night, or while the brain is off or still waking up) and "…" while she
-## shelters from the rain, pensive. It bobs and breathes softly. It only shows the state
+## waits for the rain to pass, pensive. It bobs and breathes softly. It only shows the state
 ## of CapybaraHome and the brain: no AI logic lives here.
 
 const SLEEPING_TEXT: String = "z z z"
@@ -48,7 +48,7 @@ func _on_inside_changed(is_inside: bool) -> void:
 
 
 func _update_text() -> void:
-	var is_pensive: bool = Brain.is_awake() and Brain.rest() == Brain.REST_SHELTERING
+	var is_pensive: bool = Brain.is_awake() and Brain.is_sheltering()
 	text = PENSIVE_TEXT if is_pensive else SLEEPING_TEXT
 	font_size = PENSIVE_FONT_SIZE if is_pensive else SLEEPING_FONT_SIZE
 	_lift = PENSIVE_LIFT if is_pensive else 0.0

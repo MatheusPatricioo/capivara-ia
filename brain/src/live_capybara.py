@@ -15,6 +15,8 @@ from src.application.heart import Heart
 from src.application.inner_voice import InnerVoice
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.metered_language_model import MeteredLanguageModel
+from src.application.night_owl import NightOwl
+from src.application.rain_shelter import RainShelter
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
 from src.application.rest_keeper import HomeboundBody, RestKeeper
@@ -80,8 +82,11 @@ SKY_PUBLISH_INTERVAL_SECONDS = 10.0
 SECONDS_PER_MINUTE = 60.0
 REST_ANNOUNCEMENTS = {
     Rest.AWAKE: "A capivara saiu da casinha para viver o dia.",
+    Rest.NIGHT_OWL: "A capivara está sem sono: ficou acordada de noite (os ciclos continuam).",
     Rest.SLEEPING: "Anoiteceu: a capivara foi dormir na casinha (os ciclos pausam até amanhecer).",
     Rest.SHELTERING: "Está chovendo: a capivara ficou na casinha, pensativa.",
+    Rest.AT_WINDOW: "Está chovendo: a capivara está na janela da casinha, vendo a chuva.",
+    Rest.IN_GAZEBO: "Está chovendo: a capivara foi para o coreto ver a chuva.",
 }
 
 logger = logging.getLogger(__name__)
@@ -262,6 +267,38 @@ def think_aloud_and_write(diary_keeper: DiaryKeeper) -> Callable[[str], None]:
     return print_and_keep
 
 
+def build_night_owl(settings: Settings) -> NightOwl:
+    return NightOwl(
+        settings.night_owl_chance,
+        woken_seconds=settings.night_owl_woken_minutes * SECONDS_PER_MINUTE,
+    )
+
+
+def waking_her_up(
+    wake_up: Callable[[], None], on_creator_said: Callable[[str], None]
+) -> Callable[[str], None]:
+    """A typed message from her creator wakes her up before she listens to it."""
+
+    def wake_up_and_listen(text: str) -> None:
+        wake_up()
+        on_creator_said(text)
+
+    return wake_up_and_listen
+
+
+def waking_her_up_by_voice(
+    wake_up: Callable[[], None], on_creator_talking: Callable[[bool], None]
+) -> Callable[[bool], None]:
+    """Her creator starting to talk out loud wakes her up before she listens."""
+
+    def wake_up_and_listen(talking: bool) -> None:
+        if talking:
+            wake_up()
+        on_creator_talking(talking)
+
+    return wake_up_and_listen
+
+
 def show_and_announce_rest(body: WebSocketBody) -> Callable[[Rest], None]:
     """Each change of her rest goes to the world and is told in the terminal."""
 
@@ -310,7 +347,11 @@ def main() -> None:
         if heart is not None:
             heart.watch(body.show_feelings)
             body.show_feelings(heart.check_in())
-        rest_keeper = RestKeeper(on_change=show_and_announce_rest(body))
+        rest_keeper = RestKeeper(
+            on_change=show_and_announce_rest(body),
+            night_owl=build_night_owl(settings),
+            rain_shelter=RainShelter(),
+        )
         # Her tools, letters and self-care move this body: it stays home while she rests.
         home_body = HomeboundBody(body, rest_keeper.now)
         language_model = build_language_model(
@@ -384,12 +425,20 @@ def main() -> None:
             ),
             SerialWorker("creator-chat") as chat_worker,
         ):
-            world_events.when_creator_said(listen_to_creator(creator_chat, chat_worker))
+            world_events.when_creator_said(
+                waking_her_up(rest_keeper.wake_up, listen_to_creator(creator_chat, chat_worker))
+            )
             world_events.when_conversation_ended(creator_chat.end_conversation)
             if ears is not None:
                 world_events.when_creator_talking(
-                    listen_to_creator_voice(
-                        creator_chat, chat_worker, ears, WebSocketConversationDisplay(world_server)
+                    waking_her_up_by_voice(
+                        rest_keeper.wake_up,
+                        listen_to_creator_voice(
+                            creator_chat,
+                            chat_worker,
+                            ears,
+                            WebSocketConversationDisplay(world_server),
+                        ),
                     )
                 )
             try:

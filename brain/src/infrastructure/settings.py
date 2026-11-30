@@ -111,6 +111,11 @@ class Settings(BaseSettings):
     weather_refresh_minutes: float = Field(default=15.0, gt=0)
     # A fixed sky (like "rain") instead of the real one, to test without waiting for rain.
     weather_override: Sky | None = None
+    # Nights she stays up instead of sleeping, from 0 (never) to 1 (every night, to record
+    # at night). Chosen once when night falls. Her creator talking to her also wakes her
+    # up, for this many minutes after his last message.
+    night_owl_chance: float = Field(default=0.25, ge=0.0, le=1.0)
+    night_owl_woken_minutes: float = Field(default=30.0, gt=0)
     # Talking with her in the world comes first: her own thoughts pause at their next step
     # and she stops to listen, until this many minutes pass without a new exchange.
     conversation_quiet_minutes: float = Field(default=2.0, gt=0)
