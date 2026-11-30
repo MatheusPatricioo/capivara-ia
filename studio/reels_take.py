@@ -51,6 +51,16 @@ class ReelsTake:
             voice_path,
         )
 
+    @classmethod
+    def parts_for(cls, mixed_path: Path, has_game_audio: bool = True) -> "ReelsTake":
+        """Where a new take's parts go (for a take being written, so nothing is checked)."""
+        return cls(
+            mixed_path,
+            _part(mixed_path, VIDEO_SUFFIX),
+            _part(mixed_path, GAME_AUDIO_SUFFIX) if has_game_audio else None,
+            _part(mixed_path, VOICE_SUFFIX),
+        )
+
 
 def _part(mixed_path: Path, suffix: str) -> Path:
     return mixed_path.with_name(mixed_path.stem + suffix)

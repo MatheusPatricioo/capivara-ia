@@ -11,7 +11,7 @@ from studio.caption_timing import timed_words
 from studio.captioning import captions_path, words_path
 from studio.captions import Word, load_words, parse_srt
 from studio.clip_folder import ClipFolder
-from studio.loudness import normalizing_filter, parse_measurement
+from studio.loudness import leveling_voice_filter, normalizing_filter, parse_measurement
 
 FINAL_FILE_NAME = "final.mp4"
 COVER_FILE_NAME = "capa.jpg"
@@ -66,13 +66,13 @@ def finalize_clip(
     (folder.path / export_commands.ASS_FILE_NAME).write_text(build_ass(captions), encoding="utf-8")
     voice = parse_measurement(
         runner.run(
-            export_commands.measure_loudness(tools.ffmpeg_path, folder.narration_path)
+            export_commands.measure_leveled_voice(tools.ffmpeg_path, folder.narration_path)
         ).stderr
     )
     has_audio = bool(
         runner.run(export_commands.has_audio_stream(tools.ffprobe_path, scene)).stdout.strip()
     )
-    voice_filter = normalizing_filter(voice)
+    voice_filter = leveling_voice_filter(voice)
     mix = parse_measurement(
         runner.run(
             export_commands.measure_mix(

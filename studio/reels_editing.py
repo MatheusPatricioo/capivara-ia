@@ -17,6 +17,7 @@ read.
 
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,13 +66,18 @@ def edit_reels_take(
     finalized = finalize_clip(
         folder, clip_seconds, tools, runner, cover_at_seconds, scene_path=scene_path
     )
-    checks = check_captions(folder.path, finalized.video_path, finalized.captions, tools, runner)
     review_video_path = folder.path / REVIEW_VIDEO_FILE_NAME
-    runner.run(
-        export_commands.render_review_video(
-            tools.ffmpeg_path, finalized.video_path, review_video_path
-        )
+    review_command = export_commands.render_review_video(
+        tools.ffmpeg_path, finalized.video_path, review_video_path
     )
+    # The Theora preview is the slowest step and uses a single core: it is made in the
+    # background while the caption check grabs its frames.
+    with ThreadPoolExecutor(max_workers=1) as background:
+        review_video = background.submit(runner.run, review_command)
+        checks = check_captions(
+            folder.path, finalized.video_path, finalized.captions, tools, runner
+        )
+        review_video.result()
     narration_text_path = folder.path / NARRATION_TEXT_FILE_NAME
     narration_text = " ".join(word.text for block in finalized.captions for word in block)
     narration_text_path.write_bytes(narration_text.encode("utf-8"))

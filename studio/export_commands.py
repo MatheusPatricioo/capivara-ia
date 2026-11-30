@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from studio.loudness import measuring_filter
+from studio.loudness import measuring_filter, measuring_leveled_voice_filter
 from studio.safe_area import FRAME_HEIGHT, FRAME_WIDTH
 
 FPS = 30
@@ -68,11 +68,35 @@ def render_review_video(ffmpeg_path: str, video_path: Path, output_path: Path) -
     ]
 
 
+def trim_video(
+    ffmpeg_path: str, video_path: Path, output_path: Path, start_seconds: float, kept_seconds: float
+) -> list[str]:
+    """Keeps kept_seconds from start_seconds on. Encoded again (not copied), so the cut
+    lands on the exact frame instead of the nearest keyframe."""
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-ss", f"{start_seconds:.3f}", "-i", str(video_path), "-t", f"{kept_seconds:.3f}",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-ar", str(AUDIO_SAMPLE_RATE),
+        "-movflags", "+faststart", str(output_path),
+    ]  # fmt: skip
+
+
 def measure_loudness(ffmpeg_path: str, audio_path: Path) -> list[str]:
     return [
         ffmpeg_path, "-hide_banner", "-nostats",
         "-i", str(audio_path),
         "-af", measuring_filter(),
+        "-f", "null", "-",
+    ]  # fmt: skip
+
+
+def measure_leveled_voice(ffmpeg_path: str, narration_path: Path) -> list[str]:
+    """The voice's loudness after leveling, the way the final video will have it."""
+    return [
+        ffmpeg_path, "-hide_banner", "-nostats",
+        "-i", str(narration_path),
+        "-af", measuring_leveled_voice_filter(),
         "-f", "null", "-",
     ]  # fmt: skip
 
@@ -171,5 +195,49 @@ def render_captions_alone(
         "-f", "lavfi", "-i", background,
         "-vf", f"ass={ASS_FILE_NAME}:fontsdir={filter_path(fonts_dir)}",
         "-ss", f"{at_seconds:.3f}", "-frames:v", "1",
+        str(output_path),
+    ]  # fmt: skip
+
+
+def detect_silences(
+    ffmpeg_path: str, audio_path: Path, threshold_db: float, min_seconds: float
+) -> list[str]:
+    """Prints silence_start / silence_end for every stretch quieter than threshold_db."""
+    return [
+        ffmpeg_path, "-hide_banner", "-nostats",
+        "-i", str(audio_path),
+        "-af", f"silencedetect=noise={threshold_db}dB:d={min_seconds}",
+        "-f", "null", "-",
+    ]  # fmt: skip
+
+
+def selection_expression(segments: list[tuple[float, float]]) -> str:
+    """For ffmpeg's select and aselect: true inside any of the segments (in seconds)."""
+    return "+".join(f"between(t,{start:.4f},{end:.4f})" for start, end in segments)
+
+
+def tighten_video(
+    ffmpeg_path: str, video_path: Path, output_path: Path, expression: str, speed: float
+) -> list[str]:
+    """Keeps only the selected frames, joined, then plays them speed times faster at 30 FPS."""
+    video_filter = f"select='{expression}',setpts=N/FRAME_RATE/TB,setpts=PTS/{speed},fps=30"
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(video_path),
+        "-vf", video_filter,
+        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+        str(output_path),
+    ]  # fmt: skip
+
+
+def tighten_audio(
+    ffmpeg_path: str, audio_path: Path, output_path: Path, expression: str, speed: float
+) -> list[str]:
+    """The same selection for a sound, faster without changing its pitch (atempo)."""
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(audio_path),
+        "-af", f"aselect='{expression}',asetpts=N/SR/TB,atempo={speed}",
+        "-c:a", "pcm_s16le",
         str(output_path),
     ]  # fmt: skip
