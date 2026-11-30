@@ -16,6 +16,11 @@ extends Node
 ## padded with silence at its end, never at its start, and the voice can be moved by
 ## MIC_OFFSET_MS to undo the microphone's input delay. The parts are kept next to the MP4.
 ##
+## The click of the button (or the key) that starts or stops a take is left out: the take
+## begins CLICK_GUARD_SECONDS after the press, and its last CLICK_GUARD_SECONDS are cut on
+## stop (the last frames are held back from ffmpeg, and the same stretch is cut from the
+## end of both sounds), so the parts kept for the studio are clean too.
+##
 ## The folder comes from CLIPS_DIR (D:/clipes by default, like record_clip.ps1 and the studio)
 ## and ffmpeg from FFMPEG_PATH (the PATH by default).
 
@@ -35,6 +40,9 @@ const GAME_UNDER_VOICE_DB: float = -8.0
 ## A sound whose length differs from the video by more than this is reported in the log.
 const MAX_LENGTH_MISMATCH_SECONDS: float = 0.1
 const MILLISECONDS_PER_SECOND: float = 1000.0
+## Long enough for the sound of a mouse click or a key press to pass.
+const CLICK_GUARD_SECONDS: float = 0.1
+const CLICK_GUARD_FRAMES: int = 3
 ## Raw frames waiting for the pipe. Each one is about 6 MB (1080x1920 RGB): past this the
 ## game waits for ffmpeg instead of filling the memory.
 const MAX_QUEUED_FRAMES: int = 8
@@ -43,6 +51,12 @@ const MICROSECONDS_PER_SECOND: float = 1_000_000.0
 
 var _viewport: SubViewport = null
 var _is_recording: bool = false
+## Between the press and the real start, CLICK_GUARD_SECONDS later.
+var _is_waiting_to_start: bool = false
+## The newest frames, held back from ffmpeg until CLICK_GUARD_FRAMES newer ones exist:
+## on stop, the ones still held (the press of the stop) are dropped.
+var _held_frames: Array[PackedByteArray] = []
+var _frames_written: int = 0
 var _started_at_usec: int = 0
 var _frames_sent: int = 0
 var _ffmpeg_pid: int = -1
@@ -60,8 +74,9 @@ var _frame_ready: Semaphore = Semaphore.new()
 var _is_stopping: bool = false
 
 
+## True from the press that starts a take until the press that stops it.
 func is_recording() -> bool:
-	return _is_recording
+	return _is_recording or _is_waiting_to_start
 
 
 ## True while ffmpeg joins the video and the sound of the last recording.
@@ -69,11 +84,19 @@ func is_saving() -> bool:
 	return _finisher != null and _finisher.is_alive()
 
 
-## Starts recording the picture of viewport. ffmpeg starts with the first frame, when the
-## image's pixel format is known.
+## Starts recording the picture of viewport, CLICK_GUARD_SECONDS from now. ffmpeg starts
+## with the first frame, when the image's pixel format is known.
 func start(viewport: SubViewport) -> void:
-	if _is_recording or is_saving():
+	if is_recording() or is_saving():
 		return
+	_is_waiting_to_start = true
+	get_tree().create_timer(CLICK_GUARD_SECONDS).timeout.connect(_begin.bind(viewport))
+
+
+func _begin(viewport: SubViewport) -> void:
+	if not _is_waiting_to_start:
+		return
+	_is_waiting_to_start = false
 	var clips_dir: String = _clips_dir()
 	if DirAccess.make_dir_recursive_absolute(clips_dir) != OK:
 		failed.emit("Não consegui criar a pasta %s" % clips_dir)
@@ -81,6 +104,8 @@ func start(viewport: SubViewport) -> void:
 	_part_paths = _paths_for_new_clip(clips_dir)
 	_viewport = viewport
 	_frames_sent = 0
+	_frames_written = 0
+	_held_frames.clear()
 	_ffmpeg_pid = -1
 	_pipe = null
 	_start_audio()
@@ -92,13 +117,20 @@ func start(viewport: SubViewport) -> void:
 
 ## Stops recording; saved or failed is emitted when the MP4 is ready.
 func stop() -> void:
+	if _is_waiting_to_start:
+		_is_waiting_to_start = false
+		# Deferred: the caller shows "Salvando…" right after stop(), and this must come after it.
+		failed.emit.call_deferred("Gravação curta demais")
+		return
 	if not _is_recording:
 		return
 	_is_recording = false
 	var voice: AudioStreamWAV = microphone.finish_take() if microphone != null else null
-	var game_audio_path: String = _save_audio()
-	var video_seconds: float = float(_frames_sent) / FPS
-	var voice_path: String = _save_wav(voice, _part_paths["voice"], video_seconds)
+	var cut_seconds: float = float(_held_frames.size()) / FPS
+	_held_frames.clear()
+	var game_audio_path: String = _save_audio(cut_seconds)
+	var video_seconds: float = float(_frames_written) / FPS
+	var voice_path: String = _save_wav(without_end(voice, cut_seconds), _part_paths["voice"], video_seconds)
 	_close_video()
 	if _ffmpeg_pid == -1:
 		failed.emit("Nenhum quadro foi gravado")
@@ -127,8 +159,15 @@ func _process(_delta: float) -> void:
 		return
 	var pixels: PackedByteArray = image.get_data()
 	for _copy: int in frames_due:
-		_queue_frame(pixels)
+		_hold_frame(pixels)
 	_frames_sent += frames_due
+
+
+func _hold_frame(pixels: PackedByteArray) -> void:
+	_held_frames.append(pixels)
+	while _held_frames.size() > CLICK_GUARD_FRAMES:
+		_queue_frame(_held_frames.pop_front())
+		_frames_written += 1
 
 
 ## Closing the game while recording still saves the clip, before the game goes away.
@@ -305,14 +344,28 @@ func _start_audio() -> void:
 	_audio_recorder.set_recording_active(true)
 
 
-## The path of the game sound's WAV, or "" when no sound was recorded.
-func _save_audio() -> String:
+## The path of the game sound's WAV without its last cut_seconds, or "" when no sound was
+## recorded.
+func _save_audio(cut_seconds: float) -> String:
 	if _audio_recorder == null:
 		return ""
 	_audio_recorder.set_recording_active(false)
-	var recording: AudioStreamWAV = _audio_recorder.get_recording()
+	var recording: AudioStreamWAV = without_end(_audio_recorder.get_recording(), cut_seconds)
 	_discard_audio()
-	return _save_wav(recording, _part_paths["game_audio"], float(_frames_sent) / FPS)
+	return _save_wav(recording, _part_paths["game_audio"], float(_frames_written) / FPS)
+
+
+## A copy of a recorded sound without its last seconds (null stays null).
+static func without_end(recording: AudioStreamWAV, seconds: float) -> AudioStreamWAV:
+	if recording == null or seconds <= 0.0:
+		return recording
+	var bytes_per_sample: int = 2 if recording.format == AudioStreamWAV.FORMAT_16_BITS else 1
+	var bytes_per_frame: int = bytes_per_sample * (2 if recording.stereo else 1)
+	var frames_to_cut: int = int(round(seconds * recording.mix_rate))
+	var kept_bytes: int = maxi(0, recording.data.size() - frames_to_cut * bytes_per_frame)
+	var trimmed: AudioStreamWAV = recording.duplicate() as AudioStreamWAV
+	trimmed.data = recording.data.slice(0, kept_bytes)
+	return trimmed
 
 
 ## Saves one sound of the take and reports how its length compares with the video's.
