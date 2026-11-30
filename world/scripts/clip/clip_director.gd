@@ -15,7 +15,8 @@ extends Node
 ## they land on the same frames in the Movie Maker. Until the brain is
 ## ready (ClipRecorder.story_started) it holds the wide shot: that part is cut off later.
 ## When she arrives at an interaction point (the computer, the mailbox...), it cuts over her
-## shoulder to show her and the object, alternating with close shots, until she walks away.
+## shoulder to show her and the object, and stays there until she walks away (a line or a
+## feeling still glides close, then back).
 ## When she turns her back on the camera for a moment, the camera swings to her front
 ## quicker than usual (ClipCamera.catch_up), instead of crawling around her.
 ## Without clip mode it does nothing, and the game keeps its normal camera, until Reels
@@ -32,9 +33,9 @@ const SHOTS_BETWEEN_LANDSCAPES: int = 4
 const LANDSCAPE_SECONDS: float = 5.0
 ## Seconds a glide between two calm shots takes. It counts as part of the new shot.
 const GLIDE_SECONDS: float = 3.0
-## Seconds a glide takes when it reacts to her (a line, a feeling, an activity): quick
-## enough to catch the moment, slow enough not to jolt.
-const REACTION_GLIDE_SECONDS: float = 1.2
+## Seconds a glide takes when it reacts to her (a line, a feeling, an activity): calm
+## enough that the video never looks like it jumps back and forth.
+const REACTION_GLIDE_SECONDS: float = 2.5
 ## How often each calm shot is drawn, relative to the others: a shot with twice the
 ## weight comes up twice as often.
 const CALM_SHOT_WEIGHTS: Dictionary[String, float] = {
@@ -50,19 +51,18 @@ const WALKING_SPEED: float = 0.3
 ## Seconds she can stand still before the shot behind her gives way to another.
 const FOLLOW_STOP_SECONDS: float = 1.0
 ## A shot lasts at least this long before an event can cut away from it, so cuts never
-## come one on top of another.
-const MIN_SECONDS_BEFORE_CUT: float = 1.5
+## come one on top of another (glide included).
+const MIN_SECONDS_BEFORE_CUT: float = 4.0
 ## How long the close shot holds after her feeling changes.
 const FEELING_HOLD_SECONDS: float = 4.0
 ## Close shot hold while she speaks: her reading time, like the speech balloon.
 const SECONDS_PER_CHARACTER: float = 0.06
 const MIN_SPEECH_HOLD_SECONDS: float = 3.0
 const MAX_SPEECH_HOLD_SECONDS: float = 12.0
-## Seconds the over-the-shoulder shot lasts before a close shot of her face.
+## Seconds the over-the-shoulder shot holds before it is checked again (it stays while she
+## uses the object).
 const MIN_ACTIVITY_SECONDS: float = 5.0
 const MAX_ACTIVITY_SECONDS: float = 7.0
-## Seconds of her face between two over-the-shoulder shots.
-const ACTIVITY_CLOSE_SECONDS: float = 3.0
 ## Meters from the point at which she counts as gone.
 const LEAVE_DISTANCE: float = 1.0
 ## Seconds the camera can lag behind her turn before the cut to her front.
@@ -206,8 +206,8 @@ func _process(delta: float) -> void:
 		_change_to_next_shot()
 
 
-## Using something: over the shoulder, then her face, and again (quick glides). Otherwise
-## a calm shot drawn by weight, with a landscape every few shots (slow glides).
+## Using something: over the shoulder, held while she stays there. Otherwise a calm shot
+## drawn by weight, with a landscape every few shots (slow glides).
 func _change_to_next_shot() -> void:
 	if _activity_point == null and _shots_since_landscape >= SHOTS_BETWEEN_LANDSCAPES:
 		_shots_since_landscape = 0
@@ -216,7 +216,7 @@ func _change_to_next_shot() -> void:
 		_shots_since_landscape += 1
 		_glide_to(_draw_calm_shot(), randf_range(MIN_SHOT_SECONDS, MAX_SHOT_SECONDS))
 	elif _current_shot_name == "activity":
-		_react_with("close", ACTIVITY_CLOSE_SECONDS)
+		_shot_ends_at = _seconds + randf_range(MIN_ACTIVITY_SECONDS, MAX_ACTIVITY_SECONDS)
 	else:
 		_react_with("activity", randf_range(MIN_ACTIVITY_SECONDS, MAX_ACTIVITY_SECONDS))
 
@@ -258,7 +258,7 @@ func _end_follow_when_she_stops(delta: float) -> void:
 	_stopped_while_followed_seconds += delta
 	if _stopped_while_followed_seconds >= FOLLOW_STOP_SECONDS:
 		_stopped_while_followed_seconds = 0.0
-		_shot_ends_at = minf(_shot_ends_at, _seconds)
+		_shot_ends_at = minf(_shot_ends_at, maxf(_seconds, _shot_started_at + MIN_SECONDS_BEFORE_CUT))
 
 
 ## She turned and the camera is still swinging around her, showing her side or back. Not
