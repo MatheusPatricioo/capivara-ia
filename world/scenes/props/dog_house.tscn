@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/interaction_point.gd" id="3_interaction_point"]
 [ext_resource type="Script" path="res://scripts/props/house_window.gd" id="4_house_window"]
 [ext_resource type="PackedScene" path="res://assets/capybara/capybara.glb" id="5_capybara_model"]
+[ext_resource type="Script" path="res://scripts/props/night_light.gd" id="6_night_light"]
 
 [sub_resource type="StandardMaterial3D" id="Material_window_frame"]
 albedo_color = Color(0.5, 0.33, 0.21, 1)
@@ -13,6 +14,9 @@ roughness = 1.0
 [sub_resource type="StandardMaterial3D" id="Material_window_dark"]
 albedo_color = Color(0.1, 0.09, 0.13, 1)
 roughness = 1.0
+emission_enabled = true
+emission = Color(1, 0.72, 0.4, 1)
+emission_energy_multiplier = 0.0
 
 [sub_resource type="BoxMesh" id="Mesh_window_pane"]
 material = SubResource("Material_window_dark")
@@ -39,6 +43,10 @@ collision_from_model = true
 position = Vector3(0, 0, 0.9)
 script = ExtResource("3_interaction_point")
 point_id = &"dog_house"
+
+[node name="RainShield" type="GPUParticlesCollisionBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.09, 0.31, -0.31)
+size = Vector3(0.86, 0.62, 1.04)
 
 [node name="Window" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.22, -0.55)
@@ -69,3 +77,13 @@ mesh = SubResource("Mesh_window_sill")
 
 [node name="PeekingCapybara" parent="Window" instance=ExtResource("5_capybara_model")]
 transform = Transform3D(0.444, 0, 0, 0, 0.444, 0, 0, 0, 0.444, -0.16, -0.065, 0)
+
+[node name="WarmLight" type="OmniLight3D" parent="Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0, 0)
+light_color = Color(1, 0.75, 0.45, 1)
+omni_range = 1.6
+omni_attenuation = 1.4
+script = ExtResource("6_night_light")
+night_energy = 0.5
+glow_material = SubResource("Material_window_dark")
+night_glow_energy = 1.6

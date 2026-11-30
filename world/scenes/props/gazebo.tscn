@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/interaction_point.gd" id="1_interaction_point"]
+[ext_resource type="Script" path="res://scripts/props/night_light.gd" id="2_night_light"]
 
 [sub_resource type="StandardMaterial3D" id="Material_stone"]
 albedo_color = Color(0.78, 0.74, 0.67, 1)
@@ -53,6 +54,34 @@ height = 0.16
 radial_segments = 8
 rings = 4
 
+[sub_resource type="StandardMaterial3D" id="Material_iron"]
+albedo_color = Color(0.16, 0.16, 0.18, 1)
+metallic = 0.4
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Material_lantern_glass"]
+albedo_color = Color(1, 0.9, 0.65, 1)
+emission_enabled = true
+emission = Color(1, 0.78, 0.45, 1)
+emission_energy_multiplier = 0.0
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="Mesh_lantern_glass"]
+material = SubResource("Material_lantern_glass")
+size = Vector3(0.11, 0.14, 0.11)
+
+[sub_resource type="CylinderMesh" id="Mesh_lantern_cap"]
+material = SubResource("Material_iron")
+top_radius = 0.015
+bottom_radius = 0.1
+height = 0.06
+radial_segments = 4
+rings = 1
+
+[sub_resource type="BoxMesh" id="Mesh_lantern_floor"]
+material = SubResource("Material_iron")
+size = Vector3(0.13, 0.02, 0.13)
+
 [node name="Gazebo" type="Node3D"]
 
 [node name="Floor" type="MeshInstance3D" parent="."]
@@ -96,6 +125,31 @@ mesh = SubResource("Mesh_roof")
 [node name="Finial" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.44, 0)
 mesh = SubResource("Mesh_finial")
+
+[node name="Lantern" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.06, -0.65)
+
+[node name="Floor" type="MeshInstance3D" parent="Lantern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+mesh = SubResource("Mesh_lantern_floor")
+
+[node name="Glass" type="MeshInstance3D" parent="Lantern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
+mesh = SubResource("Mesh_lantern_glass")
+
+[node name="Cap" type="MeshInstance3D" parent="Lantern"]
+transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0, 0.19, 0)
+mesh = SubResource("Mesh_lantern_cap")
+
+[node name="Light" type="OmniLight3D" parent="Lantern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+light_color = Color(1, 0.8, 0.5, 1)
+omni_range = 3.5
+omni_attenuation = 1.2
+script = ExtResource("2_night_light")
+night_energy = 1.4
+glow_material = SubResource("Material_lantern_glass")
+night_glow_energy = 3.0
 
 [node name="RainShield" type="GPUParticlesCollisionBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
