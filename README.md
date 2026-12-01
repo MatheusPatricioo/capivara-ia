@@ -13,7 +13,7 @@
 ## Destaques técnicos
 
 - **Tool calling** nativo, com os argumentos validados por um schema Pydantic só, o mesmo que vai para o modelo ([decisão](docs/decisoes.md#tool-calling-nativo-com-um-schema-pydantic-só)).
-- **RAG com pgvector:** busca híbrida (vetor + full-text) com RRF e rerank com LLM; decisões certas de 57% para 97% ([memória e RAG](docs/memoria-e-rag.md)).
+- **RAG com pgvector:** busca híbrida (vetor + full-text) com RRF e rerank com LLM; decisões certas de 47% para 97% ([memória e RAG](docs/memoria-e-rag.md)).
 - **Evals com LLM-as-judge:** recall@k e MRR no RAG, regras do agente e fidelidade com citação conferida no código ([evals](docs/evals.md)).
 - **Guardrails no código:** limite de passos por ciclo e de tokens por hora, ferramentas presas à pasta de descobertas, busca repetida e fonte inventada recusadas ([decisão](docs/decisoes.md#guardrails-no-código-não-só-no-prompt)).
 - **Observabilidade com OpenTelemetry:** cada ciclo, chamada ao modelo (prompt, resposta, tokens, tempo) e ferramenta vira um trace, visto num Langfuse local, com a versão dos prompts em cada trace ([observabilidade](docs/observabilidade.md)).
@@ -128,3 +128,7 @@ O guia completo, com Linux/macOS, o `libpq` no Windows, a voz e os testes, está
 - Kits de natureza e móveis por [Kenney](https://kenney.nl) (CC0)
 - Rabiscos de referência dos desenhos: amostra do dataset [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset) do Google, sob licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Os traços foram convertidos para pares `[x, y]` e só 30 rabiscos por categoria foram guardados (`brain/doodles/quickdraw_sample.json`, gerado por `python -m src.download_quickdraw_sample`).
 - Modelo da capivara gerado com TRELLIS (Microsoft, MIT)
+
+## Licença
+
+Código sob a licença [MIT](LICENSE). Os assets de terceiros seguem as licenças citadas em Créditos.
