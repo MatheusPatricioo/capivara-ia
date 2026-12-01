@@ -8,15 +8,20 @@ extends CanvasLayer
 ## The ruler under the video (TrimRuler) chooses how much of the start and the end to cut;
 ## the preview loops over what stays.
 ##
+## The form has two tabs: "Post" (what goes with the video on Instagram) and "Edição" (the
+## video's captions and its sound: the music and the volume of each sound). "Aplicar
+## edição" sends both to the studio at once.
+##
 ## The suggestion is only a starting point: with the brain offline, the fields open empty
 ## and her creator writes them.
 
 ## Her creator approved this post, with the caption and hashtags as they were left.
 signal post_approved(take: EditedTake, caption: String, hashtags: String, start_cut_seconds: float, end_cut_seconds: float)
 signal discarded(take: EditedTake)
-## Her creator fixed the video's captions (legenda.srt is saved): the studio should burn
-## them in again, then show_recaptioned() or show_recaption_failed() comes back.
-signal captions_edited(take: EditedTake)
+## Her creator applied the "Edição" tab: the video's captions (legenda.srt is saved) and,
+## when touched, the sound (null when not). The studio should edit the take again, then
+## show_recaptioned() or show_recaption_failed() comes back.
+signal captions_edited(take: EditedTake, sound: ReelsSoundChoice)
 ## Her creator wants the take shorter (pauses cut, a little faster): show_tightened() or
 ## show_tighten_failed() comes back with the shortened take.
 signal tighten_requested(take: EditedTake)
@@ -35,19 +40,23 @@ const CUT_TEMPLATE: String = "Corta %s s do começo e %s s do fim · fica %s s"
 const FORM_WIDTH: float = 520.0
 ## The form fits the default 648-pixel-tall window, with the post buttons in view.
 const CAPTION_HEIGHT: float = 90.0
-const VIDEO_CAPTIONS_HEIGHT: float = 150.0
+## Shorter than before the "Som" section shared the tab: the blocks scroll.
+const VIDEO_CAPTIONS_HEIGHT: float = 120.0
+const POST_TAB_TITLE: String = "Post"
+const EDIT_TAB_TITLE: String = "Edição"
+const SOUND_TITLE: String = "Som"
 const FORM_SEPARATION: int = 8
 const TIME_WIDTH: float = 52.0
 const VIDEO_CAPTIONS_HINT: String = "Legenda do vídeo · clique num bloco para ver o trecho"
 const NO_VIDEO_CAPTIONS_TEXT: String = "Não achei a legenda.srt deste take."
 ## Elapsed time and the estimate: the studio takes about twice the video's length.
-const APPLYING_TEMPLATE: String = "Aplicando a legenda no vídeo… %s (vídeo de %d s: uns %s). A prévia nova aparece sozinha."
+const APPLYING_TEMPLATE: String = "Aplicando a edição no vídeo… %s (vídeo de %d s: uns %s). A prévia nova aparece sozinha."
 const APPLY_SECONDS_PER_VIDEO_SECOND: float = 2.0
 ## The preview plays a copy in the game's own folder, so the studio can write a new
 ## revisao.ogv meanwhile (Windows locks a file that is being played). Two names take
 ## turns: the new copy never overwrites the one on screen.
 const PREVIEW_COPY_TEMPLATE: String = "user://reels_preview_%d.ogv"
-const APPLIED_TEXT: String = "Legenda corrigida! Confira na prévia."
+const APPLIED_TEXT: String = "Edição aplicada! Confira na prévia."
 const TIGHTENING_TEMPLATE: String = "Encurtando o take (pausas e velocidade)… %s (vídeo de %d s: uns %s). O take curto aparece sozinho."
 const TIGHTENED_TEXT: String = "Take encurtado! Confira na prévia (o original continua na pasta)."
 const TIGHTEN_FAILED_TEMPLATE: String = "Não consegui encurtar o take: %s"
@@ -93,6 +102,8 @@ var _caption_blocks: Array[CaptionFile.Block] = []
 var _caption_edits: Array[LineEdit] = []
 var _apply_button: Button
 var _tighten_button: Button
+var _tabs: TabContainer
+var _sound: ReelsSoundControls
 ## What the status says while the studio works: applying captions or shortening.
 var _busy_template: String = ""
 var _is_applying: bool = false
@@ -122,6 +133,7 @@ func open(take: EditedTake) -> void:
 	_caption_field.text = ""
 	_hashtags_field.text = ""
 	_is_applying = false
+	_tabs.current_tab = 0
 	_play(take.review_video_path)
 	_load_video_captions(take)
 	_tighten_button.disabled = _is_tight(take)
@@ -274,6 +286,7 @@ func _load_video_captions(take: EditedTake) -> void:
 		_caption_rows.add_child(_label(NO_VIDEO_CAPTIONS_TEXT, FONT_SIZE, HINT_COLOR))
 	for block: CaptionFile.Block in _caption_blocks:
 		_caption_rows.add_child(_caption_row(block))
+	_sound.load_take(take.folder_path() + ".mp4")
 	_apply_button.disabled = true
 	_captions_scroll.scroll_vertical = 0
 
@@ -306,7 +319,7 @@ func _on_apply_pressed() -> void:
 	if not _save_video_captions():
 		return
 	_start_busy(APPLYING_TEMPLATE)
-	captions_edited.emit(_take)
+	captions_edited.emit(_take, _sound.choice() if _sound.has_changes() else null)
 
 
 ## Fixes not applied yet go along: the shortened take carries the take's legenda.srt.
@@ -339,6 +352,7 @@ func _start_busy(template: String) -> void:
 	_post_button.disabled = true
 	for edit: LineEdit in _caption_edits:
 		edit.editable = false
+	_sound.set_enabled(false)
 	_show_applying_progress()
 
 
@@ -361,6 +375,7 @@ func _finish_applying(message: String) -> void:
 	_post_button.disabled = not _caption_field.editable
 	for edit: LineEdit in _caption_edits:
 		edit.editable = true
+	_sound.set_enabled(true)
 	_status.text = message
 
 
@@ -439,29 +454,16 @@ func _build_form() -> VBoxContainer:
 	_title = _label("", TITLE_FONT_SIZE, TEXT_COLOR)
 	form.add_child(_title)
 
-	form.add_child(_label("Legenda do post", FONT_SIZE, HINT_COLOR))
-	_caption_field = TextEdit.new()
-	_caption_field.custom_minimum_size.y = CAPTION_HEIGHT
-	_caption_field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_caption_field.add_theme_font_size_override("font_size", FONT_SIZE)
-	form.add_child(_caption_field)
-
-	form.add_child(_label("Hashtags", FONT_SIZE, HINT_COLOR))
-	_hashtags_field = LineEdit.new()
-	_hashtags_field.placeholder_text = "#capivara #natureza"
-	_hashtags_field.add_theme_font_size_override("font_size", FONT_SIZE)
-	form.add_child(_hashtags_field)
-
-	var captions_hint: Label = _label(VIDEO_CAPTIONS_HINT, FONT_SIZE, HINT_COLOR)
-	form.add_child(captions_hint)
-	_captions_scroll = ScrollContainer.new()
-	var captions_scroll: ScrollContainer = _captions_scroll
-	captions_scroll.custom_minimum_size.y = VIDEO_CAPTIONS_HEIGHT
-	captions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	form.add_child(captions_scroll)
-	_caption_rows = VBoxContainer.new()
-	_caption_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	captions_scroll.add_child(_caption_rows)
+	_tabs = TabContainer.new()
+	_tabs.add_theme_font_size_override("font_size", FONT_SIZE)
+	_tabs.add_theme_stylebox_override("panel", _box(PANEL_COLOR.lightened(0.06), 10))
+	# As tall as the taller tab: the status and the buttons do not jump when switching.
+	_tabs.use_hidden_tabs_for_min_size = true
+	form.add_child(_tabs)
+	_tabs.add_child(_build_post_tab())
+	_tabs.set_tab_title(0, POST_TAB_TITLE)
+	_tabs.add_child(_build_edit_tab())
+	_tabs.set_tab_title(1, EDIT_TAB_TITLE)
 
 	_status = _label("", FONT_SIZE, HINT_COLOR)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -475,7 +477,8 @@ func _build_form() -> VBoxContainer:
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", 12)
-	_apply_button = _button("Aplicar legenda", DISCARD_COLOR, DISCARD_HOVER_COLOR)
+	_apply_button = _button("Aplicar edição", DISCARD_COLOR, DISCARD_HOVER_COLOR)
+	_apply_button.tooltip_text = "Queima a legenda corrigida e o som escolhido no vídeo"
 	_apply_button.pressed.connect(_on_apply_pressed)
 	buttons.add_child(_apply_button)
 	_tighten_button = _button("Encurtar take", DISCARD_COLOR, DISCARD_HOVER_COLOR)
@@ -493,6 +496,45 @@ func _build_form() -> VBoxContainer:
 	buttons.add_child(_post_button)
 	form.add_child(buttons)
 	return form
+
+
+## What goes with the video on Instagram.
+func _build_post_tab() -> VBoxContainer:
+	var tab: VBoxContainer = VBoxContainer.new()
+	tab.add_theme_constant_override("separation", FORM_SEPARATION)
+	tab.add_child(_label("Legenda do post", FONT_SIZE, HINT_COLOR))
+	_caption_field = TextEdit.new()
+	_caption_field.custom_minimum_size.y = CAPTION_HEIGHT
+	# Takes the room the taller "Edição" tab leaves in this one.
+	_caption_field.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_caption_field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_caption_field.add_theme_font_size_override("font_size", FONT_SIZE)
+	tab.add_child(_caption_field)
+	tab.add_child(_label("Hashtags", FONT_SIZE, HINT_COLOR))
+	_hashtags_field = LineEdit.new()
+	_hashtags_field.placeholder_text = "#capivara #natureza"
+	_hashtags_field.add_theme_font_size_override("font_size", FONT_SIZE)
+	tab.add_child(_hashtags_field)
+	return tab
+
+
+## The video itself: the captions burned in and the sound.
+func _build_edit_tab() -> VBoxContainer:
+	var tab: VBoxContainer = VBoxContainer.new()
+	tab.add_theme_constant_override("separation", FORM_SEPARATION)
+	tab.add_child(_label(VIDEO_CAPTIONS_HINT, FONT_SIZE, HINT_COLOR))
+	_captions_scroll = ScrollContainer.new()
+	_captions_scroll.custom_minimum_size.y = VIDEO_CAPTIONS_HEIGHT
+	_captions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab.add_child(_captions_scroll)
+	_caption_rows = VBoxContainer.new()
+	_caption_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_captions_scroll.add_child(_caption_rows)
+	tab.add_child(_label(SOUND_TITLE, FONT_SIZE, HINT_COLOR))
+	_sound = ReelsSoundControls.new()
+	_sound.changed.connect(func() -> void: _apply_button.disabled = _is_applying)
+	tab.add_child(_sound)
+	return tab
 
 
 ## 9:16, as tall as the window allows.

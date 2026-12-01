@@ -23,6 +23,10 @@ extends CanvasLayer
 ## The "Roteiro" button (or T) records a take guided by roteiro.txt (ReelsScriptTake): she
 ## follows its steps while it records, and only then.
 ##
+## The "Importar vídeo" button (while nothing is recorded) brings in a video recorded
+## elsewhere (ReelsImportPanel), with a narration recorded apart and music if wanted: the
+## studio makes a take of it and captions it, and it goes to the same review.
+##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
 ## not exist in the Movie Maker clips, which already film with the clip camera.
 
@@ -34,6 +38,9 @@ const MICROPHONE_ACTION: StringName = &"toggle_reels_microphone"
 const SCRIPT_ACTION: StringName = &"toggle_reels_script"
 const DISCARD_ACTION: StringName = &"discard_reels_take"
 const RESTART_TEXT: String = "↺  Recomeçar  (X)"
+const IMPORT_TEXT: String = "⇪  Importar vídeo"
+const IMPORTING_TEXT: String = "Importando o vídeo…"
+const IMPORT_BUSY_TEXT: String = "Espere o take atual ficar pronto para importar outro"
 const RESTARTING_TEXT: String = "Recomeçando…"
 const CAPTIONING_DISCARD_SUFFIX: String = "   ·   Descartar  (X)"
 const DISCARDING_TEXT: String = "Descartando o take…"
@@ -117,6 +124,9 @@ var _is_recaptioning: bool = false
 ## Set while the studio shortens the take on the review screen.
 var _is_tightening: bool = false
 var _restart_button: Button
+## Shares the restart button's place: it shows while nothing is being recorded.
+var _import_button: Button
+var _import_panel: ReelsImportPanel
 ## Set when Recomeçar threw the take away: a new one starts once it is gone.
 var _is_restart_wanted: bool = false
 
@@ -130,7 +140,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if KeyboardFocus.is_typing(get_viewport()) or _review.is_open():
+	if KeyboardFocus.is_typing(get_viewport()) or _review.is_open() or _import_panel.is_open():
 		return
 	if event.is_action_pressed(TOGGLE_ACTION):
 		toggle()
@@ -193,6 +203,7 @@ func _discard_recording() -> void:
 	_restart_button.hide()
 	_set_record_button(RESTARTING_TEXT, BUTTON_COLOR, BUTTON_COLOR)
 	_record_button.disabled = true
+	_update_import_button()
 
 
 func _on_discarded() -> void:
@@ -229,6 +240,7 @@ func _turn_on() -> void:
 	_microphone_button.show()
 	_script_take.set_available(true)
 	_microphone.open()
+	_update_import_button()
 
 
 func _turn_off() -> void:
@@ -247,6 +259,7 @@ func _turn_off() -> void:
 	_button.text = OFF_TEXT
 	if not _recorder.is_saving():
 		_record_button.hide()
+	_update_import_button()
 
 
 func _build() -> void:
@@ -283,6 +296,7 @@ func _build_recording() -> void:
 	_editor.trimmed.connect(_on_trimmed)
 	_editor.trim_failed.connect(_on_trim_failed)
 	_editor.edit_cancelled.connect(_on_edit_cancelled)
+	_editor.imported.connect(_on_imported)
 	add_child(_editor)
 
 	_review = ReelsReview.new()
@@ -336,7 +350,47 @@ func _build_recording() -> void:
 	_restart_button.pressed.connect(_on_discard_pressed)
 	_restart_button.hide()
 	add_child(_restart_button)
+	_build_import()
 	_build_edit_status()
+
+
+func _build_import() -> void:
+	_import_panel = ReelsImportPanel.new()
+	_import_panel.import_requested.connect(_on_import_requested)
+	add_child(_import_panel)
+	_import_button = _side_button(RESTART_BUTTON_TOP)
+	_import_button.text = IMPORT_TEXT
+	_import_button.tooltip_text = "Um vídeo que você já gravou, com a narração e a música, se quiser"
+	_import_button.add_theme_stylebox_override("normal", _button_style(BUTTON_COLOR))
+	_import_button.add_theme_stylebox_override("hover", _button_style(BUTTON_HOVER_COLOR))
+	_import_button.add_theme_stylebox_override("pressed", _button_style(BUTTON_HOVER_COLOR))
+	_import_button.pressed.connect(_import_panel.open)
+	_import_button.hide()
+	add_child(_import_button)
+
+
+## Shown with Reels on, while no take is being recorded or saved.
+func _update_import_button() -> void:
+	# The record button is set up (and shown idle) before this one exists.
+	if _import_button == null:
+		return
+	_import_button.visible = _is_on and not _recorder.is_recording() and not _recorder.is_saving()
+
+
+func _on_import_requested(video_path: String, voice_path: String, sound: ReelsSoundChoice) -> void:
+	if _editor.is_editing():
+		_show_edit_status(IMPORT_BUSY_TEXT, EDIT_MESSAGE_SECONDS)
+		return
+	print("Reels import: %s (narration: %s)" % [video_path, voice_path if not voice_path.is_empty() else "the video's own sound"])
+	_editor.import_take(video_path, voice_path, sound)
+	_show_edit_status(IMPORTING_TEXT, 0.0)
+
+
+## The imported video is a take now: its captioning can be thrown away, like a recorded one.
+func _on_imported(take_path: String) -> void:
+	print("Reels take imported: %s" % take_path)
+	_show_edit_status(EDITING_TEXT + CAPTIONING_DISCARD_SUFFIX, 0.0)
+	_edit_status.disabled = false
 
 
 func _build_microphone_button() -> void:
@@ -484,12 +538,13 @@ func _save_published_link(take: EditedTake, url: String) -> void:
 
 
 ## The studio runs on the take again: it finds the fixed legenda.srt and skips Whisper.
-func _on_captions_edited(take: EditedTake) -> void:
+## sound (null when untouched) swaps the music and the volumes first.
+func _on_captions_edited(take: EditedTake, sound: ReelsSoundChoice) -> void:
 	if _editor.is_editing():
 		_review.show_recaption_failed("ainda estou editando outro take, tente de novo em instantes")
 		return
 	_is_recaptioning = true
-	_editor.edit(take.folder_path() + ".mp4")
+	_editor.edit(take.folder_path() + ".mp4", sound)
 
 
 ## The studio shortens the raw take (reels-<moment>.mp4) and edits the shortened one.
@@ -523,23 +578,27 @@ func _show_idle_button() -> void:
 	_set_record_button(RECORD_TEXT, BUTTON_COLOR, BUTTON_HOVER_COLOR)
 	_record_button.disabled = false
 	_record_button.visible = _is_on
+	_update_import_button()
 
 
 func _show_recording_button() -> void:
 	_message_timer.stop()
 	_restart_button.show()
 	_set_record_button(STOP_TEXT, RECORDING_COLOR, RECORDING_HOVER_COLOR)
+	_update_import_button()
 
 
 func _show_saving() -> void:
 	_restart_button.hide()
 	_set_record_button(SAVING_TEXT, BUTTON_COLOR, BUTTON_COLOR)
 	_record_button.disabled = true
+	_update_import_button()
 
 
 func _on_saved(output_path: String) -> void:
 	print("Reels take saved to %s" % output_path)
 	_show_message(SAVED_TEMPLATE % output_path.get_file())
+	_update_import_button()
 	if ReelsEditor.has_voice(output_path):
 		_editor.edit(output_path)
 		_show_edit_status(EDITING_TEXT + CAPTIONING_DISCARD_SUFFIX, 0.0)

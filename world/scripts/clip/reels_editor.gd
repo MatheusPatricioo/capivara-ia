@@ -22,6 +22,9 @@ signal trimmed(take: EditedTake)
 signal trim_failed(reason: String)
 ## The captioning was cancelled and the take (take_path) went to the Recycle Bin.
 signal edit_cancelled(take_path: String)
+## An imported video became a take (take_path): its captioning starts now, and can be
+## cancelled from here on.
+signal imported(take_path: String)
 
 const PYTHON_ENVIRONMENT_VARIABLE: String = "STUDIO_PYTHON"
 const VENV_PYTHON_RELATIVE_PATH: String = ".venv/Scripts/python.exe"
@@ -31,6 +34,7 @@ const FINAL_VIDEO_PREFIX: String = "FINAL_VIDEO="
 const REVIEW_VIDEO_PREFIX: String = "REVIEW_VIDEO="
 const NARRATION_TEXT_PREFIX: String = "NARRATION_TEXT="
 const TIGHT_TAKE_PREFIX: String = "TIGHT_TAKE="
+const IMPORTED_TAKE_PREFIX: String = "IMPORTED_TAKE="
 const ERROR_PREFIX: String = "Erro:"
 ## studio.edit_reels: 0 is done, 2 is done with a failed caption check.
 const EXIT_DONE: int = 0
@@ -64,8 +68,9 @@ static func has_voice(take_path: String) -> bool:
 	return FileAccess.file_exists(take_path.get_basename() + VOICE_SUFFIX)
 
 
-## Starts editing the take in the background; edited or edit_failed comes later.
-func edit(take_path: String) -> void:
+## Starts editing the take in the background; edited or edit_failed comes later. sound,
+## when given, changes the take's music and volumes first (from the review screen).
+func edit(take_path: String, sound: ReelsSoundChoice = null) -> void:
 	if is_editing():
 		edit_failed.emit("Ainda estou legendando o take anterior")
 		return
@@ -73,7 +78,27 @@ func edit(take_path: String) -> void:
 	_is_captioning = true
 	_is_cancel_wanted = false
 	_worker = Thread.new()
-	_worker.start(_run_studio.bind(take_path))
+	var sound_arguments: PackedStringArray = sound.to_arguments() if sound != null else PackedStringArray()
+	_worker.start(_run_studio.bind(take_path, sound_arguments))
+
+
+## Makes a take of a video recorded elsewhere (python -m studio.import_reels) and captions
+## it: imported comes once the take exists, then edited or edit_failed. voice_path is a
+## narration recorded apart, or "" to caption the video's own sound.
+func import_take(video_path: String, voice_path: String, sound: ReelsSoundChoice) -> void:
+	if is_editing():
+		edit_failed.emit("Ainda estou editando outro take")
+		return
+	_join_worker()
+	# Not cancellable while the take is written: a half-written take would stay behind.
+	_is_captioning = false
+	_is_cancel_wanted = false
+	var arguments: PackedStringArray = ["-m", "studio.import_reels", video_path]
+	if not voice_path.is_empty():
+		arguments.append_array(["--audio", voice_path])
+	arguments.append_array(sound.to_arguments())
+	_worker = Thread.new()
+	_worker.start(_run_import.bind(arguments))
 
 
 ## Shortens the take (python -m studio.tighten_reels: long pauses cut, a little faster)
@@ -131,8 +156,24 @@ func _run_tighten(take_path: String) -> void:
 
 
 ## Runs in the worker thread.
-func _run_studio(take_path: String) -> void:
-	var result: Dictionary = _run_python(["-m", "studio.edit_reels", take_path])
+func _run_import(arguments: PackedStringArray) -> void:
+	var result: Dictionary = _run_python(arguments)
+	var printed: String = result["printed"]
+	var take_path: String = _printed_path(printed, IMPORTED_TAKE_PREFIX)
+	if result["exit_code"] != EXIT_DONE or take_path.is_empty():
+		push_warning("studio.import_reels exited with %d:\n%s" % [result["exit_code"], printed])
+		_report_failure.call_deferred(_error_of(printed, result["exit_code"]))
+		return
+	_is_captioning = true
+	_report_imported.call_deferred(take_path)
+	_run_studio(take_path)
+
+
+## Runs in the worker thread.
+func _run_studio(take_path: String, extra_arguments: PackedStringArray = PackedStringArray()) -> void:
+	var arguments: PackedStringArray = ["-m", "studio.edit_reels", take_path]
+	arguments.append_array(extra_arguments)
+	var result: Dictionary = _run_python(arguments)
 	if result["cancelled"]:
 		ReelsTakeFiles.move_to_trash(take_path)
 		_report_cancelled.call_deferred(take_path)
@@ -230,6 +271,11 @@ static func _error_of(printed: String, exit_code: int) -> String:
 func _report_edited(take: EditedTake) -> void:
 	_join_worker()
 	edited.emit(take)
+
+
+## Not _join_worker: the worker goes on, captioning the imported take.
+func _report_imported(take_path: String) -> void:
+	imported.emit(take_path)
 
 
 func _report_cancelled(take_path: String) -> void:
