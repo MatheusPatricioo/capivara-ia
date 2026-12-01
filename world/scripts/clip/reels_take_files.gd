@@ -2,10 +2,12 @@ class_name ReelsTakeFiles
 extends RefCounted
 
 ## Every file of a Reels take on disk, given its MP4 (reels-<moment>.mp4): the parts the
-## recorder keeps next to it (silent video, game sound, voice) and the folder the studio
-## makes when it captions it (reels-<moment>/).
+## recorder keeps next to it (silent video, game sound, voice), the music an imported take
+## may have, and the folder the studio makes when it captions it (reels-<moment>/).
 
-const PART_SUFFIXES: PackedStringArray = [".mp4", ".video.mp4", ".game.wav", ".voice.wav"]
+const PART_SUFFIXES: PackedStringArray = [
+	".mp4", ".video.mp4", ".game.wav", ".voice.wav", ".music.wav"
+]
 ## A process that was just killed may still hold its files for a moment.
 const TRASH_ATTEMPTS: int = 5
 const TRASH_RETRY_MSEC: int = 200

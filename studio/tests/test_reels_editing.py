@@ -7,6 +7,7 @@ from PIL import Image
 from studio.captions import CaptionBlock, Word, format_srt
 from studio.clip_folder import ClipFolder
 from studio.finalizing import ExportTools, ToolOutput
+from studio.mix_levels import MixLevels, save_mix_levels
 from studio.reels_editing import EditedReels, edit_reels_take
 from studio.reels_take import ReelsTake
 
@@ -129,6 +130,23 @@ def test_the_final_video_never_uses_the_mixed_take(studio: Studio) -> None:
     studio.edit()
 
     assert str(studio.take.mixed_path) not in studio.runner.command_writing("final.mp4")
+
+
+def test_the_music_of_the_take_goes_into_the_final_video(studio: Studio) -> None:
+    music_path = studio.take.mixed_path.with_name("reels-1.music.wav")
+    music_path.write_bytes(b"part")
+
+    studio.edit(ReelsTake.from_mixed(studio.take.mixed_path))
+
+    assert str(music_path) in studio.runner.command_writing("final.mp4")
+
+
+def test_the_final_video_uses_the_levels_saved_for_the_take(studio: Studio) -> None:
+    save_mix_levels(MixLevels(voice_percent=130), studio.folder.path)
+
+    studio.edit()
+
+    assert "volume=1.30" in " ".join(studio.runner.command_writing("final.mp4"))
 
 
 def test_transcribes_the_narration_when_there_are_no_captions(studio: Studio) -> None:

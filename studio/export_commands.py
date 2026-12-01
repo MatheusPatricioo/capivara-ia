@@ -1,8 +1,10 @@
 """The ffmpeg command lines of the export, built as lists so they can be tested as data."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from studio.loudness import measuring_filter, measuring_leveled_voice_filter
+from studio.mix_levels import MixLevels
 from studio.safe_area import FRAME_HEIGHT, FRAME_WIDTH
 
 FPS = 30
@@ -10,6 +12,8 @@ AUDIO_SAMPLE_RATE = 48000
 # The game under the voice: a bit lower all the time, and much lower while she is narrated.
 GAME_VOLUME_DB = -6
 DUCKING = "sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350"
+# The music does not stop dead at the last frame.
+MUSIC_FADE_SECONDS = 2.0
 # About -1.5 dBFS: the final mix never clips. level=disabled, because by default alimiter
 # raises the output back to full scale, which would undo the loudness target.
 LIMITER = "alimiter=limit=0.84:level=disabled"
@@ -18,6 +22,16 @@ FIT_TO_FRAME = (
     f"pad={FRAME_WIDTH}:{FRAME_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
 )
 ASS_FILE_NAME = "legenda.ass"
+# An imported video that is not 9:16 goes in whole, centered over a blurred, zoomed copy of
+# itself, instead of black bars or cut sides. A vertical phone video simply fills the frame.
+BLURRED_FILL = (
+    "split=2[back][front];"
+    f"[back]scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=increase,"
+    f"crop={FRAME_WIDTH}:{FRAME_HEIGHT},boxblur=20:2[blurred];"
+    f"[front]scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=decrease:"
+    "force_divisible_by=2[fitted];"
+    "[blurred][fitted]overlay=(W-w)/2:(H-h)/2,setsar=1"
+)
 
 
 REVIEW_VIDEO_WIDTH = 540
@@ -40,6 +54,43 @@ def mux_scene(
         "-map", "0:v", "-map", "1:a",
         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
         "-shortest", "-movflags", "+faststart",
+        str(output_path),
+    ]  # fmt: skip
+
+
+def probe_duration(ffprobe_path: str, media_path: Path) -> list[str]:
+    """Prints only the duration, in seconds."""
+    return [
+        ffprobe_path, "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(media_path),
+    ]  # fmt: skip
+
+
+def import_picture(ffmpeg_path: str, video_path: Path, output_path: Path) -> list[str]:
+    """Any video as the silent picture of a Reels take: 1080x1920 at 30 FPS, in H.264."""
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(video_path),
+        "-filter_complex", f"[0:v]{BLURRED_FILL},fps={FPS},format=yuv420p[video]",
+        "-map", "[video]", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS),
+        str(output_path),
+    ]  # fmt: skip
+
+
+def import_audio(
+    ffmpeg_path: str, source_path: Path, output_path: Path, seconds: float
+) -> list[str]:
+    """The sound of any audio or video file as a WAV exactly `seconds` long: padded with
+    silence when shorter and cut when longer, so it ends together with the picture."""
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(source_path),
+        "-map", "0:a:0", "-vn",
+        "-af", "apad", "-t", f"{seconds:.3f}",
+        "-ar", str(AUDIO_SAMPLE_RATE), "-c:a", "pcm_s16le",
         str(output_path),
     ]  # fmt: skip
 
@@ -111,19 +162,31 @@ def has_audio_stream(ffprobe_path: str, video_path: Path) -> list[str]:
     ]  # fmt: skip
 
 
+@dataclass(frozen=True)
+class BackgroundMusic:
+    """A song under the whole clip, fading out over its last seconds."""
+
+    path: Path
+    clip_seconds: float
+
+
 def measure_mix(
     ffmpeg_path: str,
     clip_path: Path,
     narration_path: Path,
     voice_filter: str,
     clip_has_audio: bool,
+    music: BackgroundMusic | None = None,
+    levels: MixLevels | None = None,
 ) -> list[str]:
-    """Measures the final mix (the voice with the ducked game), sound only: the game adds
-    to the voice, so the loudness target is applied to the mix, not to the voice alone."""
-    graph = _audio_graph(voice_filter, clip_has_audio, mix_tail=measuring_filter())
+    """Measures the final mix (the voice with the ducked game and music), sound only: they
+    add to the voice, so the loudness target is applied to the mix, not to the voice alone."""
+    graph = _audio_graph(
+        voice_filter, clip_has_audio, measuring_filter(), music, levels or MixLevels()
+    )
     return [
         ffmpeg_path, "-hide_banner", "-nostats",
-        "-i", str(clip_path), "-i", str(narration_path),
+        *_audio_inputs(clip_path, narration_path, music),
         "-filter_complex", ";".join(graph),
         "-map", "[audio]", "-f", "null", "-",
     ]  # fmt: skip
@@ -138,16 +201,18 @@ def render_final(
     clip_has_audio: bool,
     fonts_dir: Path,
     output_path: Path,
+    music: BackgroundMusic | None = None,
+    levels: MixLevels | None = None,
 ) -> list[str]:
     """Runs in the clip's folder, so the captions are read as legenda.ass. voice_filter
     evens out the voice before the mix; mix_filter brings the mix to the target."""
     captions = f"ass={ASS_FILE_NAME}:fontsdir={filter_path(fonts_dir)}"
     video = f"[0:v]{FIT_TO_FRAME},fps={FPS},{captions}[video]"
     mix_tail = f"{mix_filter},aresample={AUDIO_SAMPLE_RATE},{LIMITER}"
-    audio = _audio_graph(voice_filter, clip_has_audio, mix_tail)
+    audio = _audio_graph(voice_filter, clip_has_audio, mix_tail, music, levels or MixLevels())
     return [
         ffmpeg_path, "-y", "-v", "error",
-        "-i", str(clip_path), "-i", str(narration_path),
+        *_audio_inputs(clip_path, narration_path, music),
         "-filter_complex", ";".join([video, *audio]),
         "-map", "[video]", "-map", "[audio]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -158,19 +223,63 @@ def render_final(
     ]  # fmt: skip
 
 
-def _audio_graph(voice_filter: str, clip_has_audio: bool, mix_tail: str) -> list[str]:
-    """The voice, and the game ducked under it when the clip has sound; mix_tail runs on
-    the result. loudnorm works at 192 kHz inside, so the voice goes back to 48 kHz after it."""
-    voice = f"[1:a]{voice_filter},aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo"
-    if not clip_has_audio:
+def _audio_inputs(
+    clip_path: Path, narration_path: Path, music: BackgroundMusic | None
+) -> list[str]:
+    """Input 0 is the clip (picture and game sound), 1 the voice and 2, if any, the music."""
+    inputs = ["-i", str(clip_path), "-i", str(narration_path)]
+    if music is not None:
+        inputs += ["-i", str(music.path)]
+    return inputs
+
+
+def _audio_graph(
+    voice_filter: str,
+    clip_has_audio: bool,
+    mix_tail: str,
+    music: BackgroundMusic | None,
+    levels: MixLevels,
+) -> list[str]:
+    """The voice, with the game and the music each ducked under it; mix_tail runs on the
+    result. Each sound is set to its level before the mix. The mix lasts as long as the voice
+    (duration=first), which lasts as long as the take. loudnorm works at 192 kHz inside, so
+    the voice goes back to 48 kHz after it."""
+    voice = (
+        f"[1:a]{voice_filter},aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+        f"volume={levels.voice_gain:.2f}"
+    )
+    backgrounds = _background_chains(clip_has_audio, music, levels)
+    if not backgrounds:
         return [f"{voice},{mix_tail}[audio]"]
-    return [
-        f"{voice},asplit=2[voice][voicekey]",
-        f"[0:a]aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo,"
-        f"volume={GAME_VOLUME_DB}dB[game]",
-        f"[game][voicekey]{DUCKING}[ducked]",
-        f"[voice][ducked]amix=inputs=2:duration=first:normalize=0,{mix_tail}[audio]",
-    ]
+    keys = "".join(f"[{name}key]" for name in backgrounds)
+    graph = [f"{voice},asplit={len(backgrounds) + 1}[voice]{keys}"]
+    for name, chain in backgrounds.items():
+        graph.append(f"{chain}[{name}]")
+        graph.append(f"[{name}][{name}key]{DUCKING}[{name}ducked]")
+    ducked = "".join(f"[{name}ducked]" for name in backgrounds)
+    graph.append(
+        f"[voice]{ducked}amix=inputs={len(backgrounds) + 1}:duration=first:normalize=0,"
+        f"{mix_tail}[audio]"
+    )
+    return graph
+
+
+def _background_chains(
+    clip_has_audio: bool, music: BackgroundMusic | None, levels: MixLevels
+) -> dict[str, str]:
+    """The sounds under the voice, by label: the game (or the video's own sound) and the
+    music, each at its level."""
+    stereo = f"aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo"
+    chains: dict[str, str] = {}
+    if clip_has_audio:
+        chains["game"] = f"[0:a]{stereo},volume={GAME_VOLUME_DB}dB,volume={levels.scene_gain:.2f}"
+    if music is not None:
+        fade_start = max(music.clip_seconds - MUSIC_FADE_SECONDS, 0.0)
+        chains["music"] = (
+            f"[2:a]{stereo},afade=t=out:st={fade_start:.3f}:d={MUSIC_FADE_SECONDS},"
+            f"volume={levels.music_gain:.2f}"
+        )
+    return chains
 
 
 def extract_frame(

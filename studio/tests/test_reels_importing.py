@@ -1,0 +1,259 @@
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from studio.clip_folder import ClipFolder
+from studio.finalizing import ToolOutput
+from studio.mix_levels import MixLevels, load_mix_levels
+from studio.reels_importing import (
+    ImportSources,
+    MediaTools,
+    ReelsImportError,
+    SoundChange,
+    change_sound,
+    import_take,
+)
+from studio.reels_take import ReelsTake
+
+VIDEO_SECONDS = "8.0\n"
+MOMENT = datetime(2026, 12, 1, 10, 15, 0)
+
+
+class FakeRunner:
+    """Answers like ffprobe (the video lasts 8 s and has sound unless told otherwise) and
+    like ffmpeg, writing a small file wherever a command writes one."""
+
+    def __init__(self, video_has_sound: bool = True, duration: str = VIDEO_SECONDS) -> None:
+        self.calls: list[list[str]] = []
+        self._video_has_sound = video_has_sound
+        self._duration = duration
+
+    def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
+        self.calls.append(arguments)
+        if "format=duration" in arguments:
+            return ToolOutput(self._duration, "")
+        if arguments[0] == "ffprobe":
+            return ToolOutput("1\n" if self._video_has_sound else "", "")
+        Path(arguments[-1]).write_bytes(b"part")
+        return ToolOutput("", "")
+
+    def command_writing(self, path: Path | None) -> list[str]:
+        return next(call for call in self.calls if call[-1] == str(path))
+
+
+class BrokenRunner(FakeRunner):
+    """ffmpeg breaks while writing the voice, after the picture is already written."""
+
+    def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
+        if arguments[-1].endswith(".voice.wav"):
+            raise RuntimeError("ffmpeg failed")
+        return super().run(arguments, cwd)
+
+
+@dataclass
+class Importer:
+    """Her creator's files and the clips folder the take goes to."""
+
+    video_path: Path
+    voice_path: Path
+    music_path: Path
+    clips_dir: Path
+
+    def run(
+        self,
+        runner: FakeRunner,
+        with_voice: bool = True,
+        with_music: bool = False,
+        levels: MixLevels | None = None,
+    ) -> ReelsTake:
+        sources = ImportSources(
+            self.video_path,
+            self.voice_path if with_voice else None,
+            self.music_path if with_music else None,
+        )
+        tools = MediaTools("ffmpeg", "ffprobe")
+        return import_take(sources, self.clips_dir, MOMENT, tools, runner, levels)
+
+
+@pytest.fixture
+def importer(tmp_path: Path) -> Importer:
+    recordings = tmp_path / "gravacoes"
+    recordings.mkdir()
+    video_path = recordings / "passeio.mov"
+    voice_path = recordings / "voz.m4a"
+    music_path = recordings / "trilha.mp3"
+    for path in [video_path, voice_path, music_path]:
+        path.write_bytes(b"recording")
+    return Importer(video_path, voice_path, music_path, tmp_path / "clipes")
+
+
+def test_the_take_is_named_like_one_recorded_in_the_world(importer: Importer) -> None:
+    take = importer.run(FakeRunner())
+
+    assert take.mixed_path == importer.clips_dir / "reels-2026-12-01-101500.mp4"
+
+
+def test_the_picture_of_the_video_becomes_the_silent_picture(importer: Importer) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner)
+
+    assert str(importer.video_path) in runner.command_writing(take.video_path)
+
+
+def test_the_separate_audio_becomes_the_voice(importer: Importer) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner)
+
+    assert str(importer.voice_path) in runner.command_writing(take.voice_path)
+
+
+def test_the_sound_of_the_video_plays_under_the_separate_voice(importer: Importer) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner)
+
+    assert str(importer.video_path) in runner.command_writing(take.game_audio_path)
+
+
+def test_a_silent_video_with_a_separate_voice_has_no_sound_under_it(importer: Importer) -> None:
+    take = importer.run(FakeRunner(video_has_sound=False))
+
+    assert take.game_audio_path is None
+
+
+def test_without_a_separate_audio_the_sound_of_the_video_is_the_voice(importer: Importer) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner, with_voice=False)
+
+    assert str(importer.video_path) in runner.command_writing(take.voice_path)
+
+
+def test_without_a_separate_audio_nothing_plays_under_the_voice(importer: Importer) -> None:
+    take = importer.run(FakeRunner(), with_voice=False)
+
+    assert take.game_audio_path is None
+
+
+def test_a_silent_video_needs_a_separate_audio(importer: Importer) -> None:
+    with pytest.raises(ReelsImportError, match="não tem som"):
+        importer.run(FakeRunner(video_has_sound=False), with_voice=False)
+
+
+def test_the_voice_lasts_exactly_as_long_as_the_video(importer: Importer) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner)
+
+    assert "-t 8.000" in " ".join(runner.command_writing(take.voice_path))
+
+
+def test_the_imported_take_can_be_edited_like_any_take(importer: Importer) -> None:
+    take = importer.run(FakeRunner())
+
+    assert ReelsTake.from_mixed(take.mixed_path) == take
+
+
+def test_without_a_song_the_take_has_no_music(importer: Importer) -> None:
+    assert importer.run(FakeRunner()).music_path is None
+
+
+def test_the_chosen_song_becomes_the_music_of_the_take(importer: Importer) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner, with_music=True)
+
+    assert str(importer.music_path) in runner.command_writing(take.music_path)
+
+
+def test_the_chosen_levels_are_saved_for_the_edit(importer: Importer) -> None:
+    take = importer.run(FakeRunner(), levels=MixLevels(80, 30, 25))
+
+    folder = ClipFolder(take.mixed_path, importer.clips_dir)
+    assert load_mix_levels(folder.path) == MixLevels(80, 30, 25)
+
+
+def test_a_missing_file_is_reported(importer: Importer) -> None:
+    importer.voice_path.unlink()
+
+    with pytest.raises(ReelsImportError, match="voz.m4a"):
+        importer.run(FakeRunner())
+
+
+def test_never_overwrites_a_take_with_the_same_name(importer: Importer) -> None:
+    importer.run(FakeRunner())
+
+    with pytest.raises(ReelsImportError, match="Já existe"):
+        importer.run(FakeRunner())
+
+
+def test_a_file_without_a_duration_is_reported(importer: Importer) -> None:
+    with pytest.raises(ReelsImportError, match="passeio.mov"):
+        importer.run(FakeRunner(duration="N/A\n"))
+
+
+def test_a_failed_import_leaves_no_half_written_take(importer: Importer) -> None:
+    with pytest.raises(RuntimeError):
+        importer.run(BrokenRunner())
+
+    assert list(importer.clips_dir.iterdir()) == []
+
+
+@pytest.fixture
+def made_take(importer: Importer) -> ReelsTake:
+    """A take already imported, with a song and the normal levels."""
+    return importer.run(FakeRunner(), with_music=True, levels=MixLevels())
+
+
+def change(
+    importer: Importer, take: ReelsTake, sound: SoundChange, runner: FakeRunner | None = None
+) -> ReelsTake:
+    folder = ClipFolder(take.mixed_path, importer.clips_dir)
+    tools = MediaTools("ffmpeg", "ffprobe")
+    return change_sound(take, folder.path, sound, tools, runner or FakeRunner())
+
+
+def test_a_new_song_replaces_the_music_of_the_take(
+    importer: Importer, made_take: ReelsTake
+) -> None:
+    other_song = importer.video_path.with_name("outra.mp3")
+    other_song.write_bytes(b"song")
+    runner = FakeRunner()
+
+    change(importer, made_take, SoundChange(music_path=other_song), runner)
+
+    assert str(other_song) in runner.command_writing(made_take.music_path)
+
+
+def test_removing_the_music_deletes_its_part(importer: Importer, made_take: ReelsTake) -> None:
+    change(importer, made_take, SoundChange(removes_music=True))
+
+    assert ReelsTake.from_mixed(made_take.mixed_path).music_path is None
+
+
+def test_a_take_without_music_gets_its_first_song(importer: Importer) -> None:
+    take = importer.run(FakeRunner())
+
+    changed = change(importer, take, SoundChange(music_path=importer.music_path))
+
+    assert changed.music_path == take.mixed_path.with_name("reels-2026-12-01-101500.music.wav")
+
+
+def test_a_changed_level_keeps_the_others_saved(importer: Importer, made_take: ReelsTake) -> None:
+    change(importer, made_take, SoundChange(music_percent=0))
+
+    folder = ClipFolder(made_take.mixed_path, importer.clips_dir)
+    assert load_mix_levels(folder.path) == MixLevels(100, 100, 0)
+
+
+def test_no_change_leaves_the_take_as_it_is(importer: Importer, made_take: ReelsTake) -> None:
+    assert change(importer, made_take, SoundChange()) == made_take
+
+
+def test_a_missing_new_song_is_reported(importer: Importer, made_take: ReelsTake) -> None:
+    with pytest.raises(ReelsImportError, match="sumiu.mp3"):
+        change(importer, made_take, SoundChange(music_path=importer.clips_dir / "sumiu.mp3"))

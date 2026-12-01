@@ -1,7 +1,13 @@
+from pathlib import Path
+
 import pytest
 
 from studio.captions import CaptionBlock, Word
+from studio.clip_folder import ClipFolder
 from studio.export_commands import selection_expression
+from studio.finalizing import ToolOutput
+from studio.mix_levels import MixLevels, load_mix_levels, save_mix_levels
+from studio.reels_take import ReelsTake
 from studio.reels_tightening import (
     FRAME_SECONDS,
     Segment,
@@ -10,7 +16,44 @@ from studio.reels_tightening import (
     parse_silences,
     remap_blocks,
     remap_words,
+    tighten_take,
 )
+
+MUSIC_BYTES = b"RIFF the song"
+
+
+class FileWritingRunner:
+    """Answers like ffmpeg: no silence found, and a small file wherever a command writes one."""
+
+    def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
+        if arguments[-1] != "-":
+            Path(arguments[-1]).write_bytes(b"part")
+        return ToolOutput("", "")
+
+
+@pytest.fixture
+def take_with_music(tmp_path: Path) -> ReelsTake:
+    """A take with a song and its own mix levels."""
+    for suffix in [".mp4", ".video.mp4", ".voice.wav"]:
+        (tmp_path / f"reels-1{suffix}").write_bytes(b"part")
+    (tmp_path / "reels-1.music.wav").write_bytes(MUSIC_BYTES)
+    save_mix_levels(MixLevels(music_percent=45), tmp_path / "reels-1")
+    return ReelsTake.from_mixed(tmp_path / "reels-1.mp4")
+
+
+def test_the_shorter_take_keeps_the_song_as_it_is(
+    take_with_music: ReelsTake, tmp_path: Path
+) -> None:
+    tight_path, _ = tighten_take(take_with_music, tmp_path, 10.0, "ffmpeg", FileWritingRunner())
+
+    assert tight_path.with_name("reels-1-curto.music.wav").read_bytes() == MUSIC_BYTES
+
+
+def test_the_shorter_take_keeps_the_mix_levels(take_with_music: ReelsTake, tmp_path: Path) -> None:
+    tight_path, _ = tighten_take(take_with_music, tmp_path, 10.0, "ffmpeg", FileWritingRunner())
+
+    assert load_mix_levels(ClipFolder(tight_path, tmp_path).path).music_percent == 45
+
 
 SILENCEDETECT_OUTPUT = """[silencedetect @ 0001] silence_start: 0
 [silencedetect @ 0001] silence_end: 3.4 | silence_duration: 3.4

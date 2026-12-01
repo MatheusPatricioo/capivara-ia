@@ -6,6 +6,9 @@ The take needs the parts the world's Reels mode keeps (with the microphone on, P
 clip's folder (D:\\clipes\\reels-2026-11-29-153012\\) gets legenda.srt, editable: run this
 again after editing it and the edit keeps the corrections. final.mp4 has the voice at about
 -14 LUFS and TikTok-style captions burned in; conferencia\\ has frames to look at.
+
+--musica, --sem-musica and --volume-voz/--volume-video/--volume-musica change the take's
+sound first (the review screen's "Som"); the volumes are kept in mixagem.json.
 """
 
 import argparse
@@ -18,7 +21,9 @@ from studio.ffmpeg_tools import StudioToolError, SubprocessRunner, probe_duratio
 from studio.finalize import FONTS_DIR, print_checks
 from studio.finalizing import ExportTools, FinalizingError
 from studio.loudness import LoudnessError
+from studio.mix_levels import MixLevelsError
 from studio.reels_editing import edit_reels_take
+from studio.reels_importing import MediaTools, ReelsImportError, SoundChange, change_sound
 from studio.reels_take import ReelsTake, ReelsTakeError
 from studio.settings import StudioSettings
 from studio.word_transcriber import FasterWhisperWordTranscriber, TranscriptionError
@@ -46,7 +51,32 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         metavar="SEGUNDOS",
         help="O segundo do clipe usado na capa (padrão: o meio).",
     )
+    music = parser.add_mutually_exclusive_group()
+    music.add_argument("--musica", type=Path, default=None, help="Põe ou troca a música do take.")
+    music.add_argument("--sem-musica", action="store_true", help="Tira a música do take.")
+    for flag, what in [
+        ("--volume-voz", "da voz"),
+        ("--volume-video", "do som do vídeo (ou do jogo)"),
+        ("--volume-musica", "da música"),
+    ]:
+        parser.add_argument(
+            flag,
+            type=int,
+            default=None,
+            metavar="PORCENTO",
+            help=f"O volume {what}, de 0 a 200 (padrão: o que está no mixagem.json).",
+        )
     return parser.parse_args(arguments)
+
+
+def sound_change_of(options: argparse.Namespace) -> SoundChange:
+    return SoundChange(
+        options.musica,
+        options.sem_musica,
+        options.volume_voz,
+        options.volume_video,
+        options.volume_musica,
+    )
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -65,6 +95,9 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         take = ReelsTake.from_mixed(options.take)
         folder = ClipFolder(take.mixed_path, settings.clips_dir)
+        media_tools = MediaTools(settings.ffmpeg_path, settings.ffprobe_path)
+        runner = SubprocessRunner()
+        take = change_sound(take, folder.path, sound_change_of(options), media_tools, runner)
         clip_seconds = probe_duration_seconds(settings.ffprobe_path, take.video_path)
         print("Editando (cena, legenda, volume e conferência)...")
         edited = edit_reels_take(
@@ -73,7 +106,7 @@ def main(arguments: list[str] | None = None) -> int:
             clip_seconds,
             load_transcriber,
             ExportTools(settings.ffmpeg_path, settings.ffprobe_path, FONTS_DIR),
-            SubprocessRunner(),
+            runner,
             redo_captions=options.refazer_legenda,
             cover_at_seconds=options.capa_em,
         )
@@ -84,6 +117,8 @@ def main(arguments: list[str] | None = None) -> int:
         FinalizingError,
         StudioToolError,
         LoudnessError,
+        MixLevelsError,
+        ReelsImportError,
     ) as error:
         print(f"Erro: {error}")
         return 1
