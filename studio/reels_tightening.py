@@ -17,6 +17,7 @@ from studio.captioning import captions_path, words_path
 from studio.captions import CaptionBlock, Word, format_srt, load_words, parse_srt, save_words
 from studio.clip_folder import ClipFolder
 from studio.finalizing import ToolRunner
+from studio.mix_levels import mix_levels_path
 from studio.reels_take import ReelsTake
 
 TIGHT_SUFFIX = "-curto"
@@ -149,7 +150,11 @@ def tighten_take(
     segments = kept_segments(duration, parse_silences(detection.stderr, duration))
     time_map = TimeMap(segments, speed)
     output_path = tight_path(take.mixed_path)
-    tight = ReelsTake.parts_for(output_path, has_game_audio=take.game_audio_path is not None)
+    tight = ReelsTake.parts_for(
+        output_path,
+        has_game_audio=take.game_audio_path is not None,
+        has_music=take.music_path is not None,
+    )
     expression = export_commands.selection_expression(
         [(segment.start, segment.end) for segment in segments]
     )
@@ -169,13 +174,25 @@ def tighten_take(
                 ffmpeg_path, take.game_audio_path, tight.game_audio_path, expression, speed
             )
         )
+    # The music is not a recording of the take: it plays from its start, at its own pace,
+    # under the shorter take too.
+    if take.music_path is not None and tight.music_path is not None:
+        shutil.copyfile(take.music_path, tight.music_path)
     runner.run(
         export_commands.mux_scene(ffmpeg_path, tight.video_path, tight.voice_path, output_path)
     )
-    _carry_captions(
-        ClipFolder(take.mixed_path, clips_dir), ClipFolder(output_path, clips_dir), time_map
-    )
+    original_folder = ClipFolder(take.mixed_path, clips_dir)
+    tightened_folder = ClipFolder(output_path, clips_dir)
+    _carry_mix_levels(original_folder, tightened_folder)
+    _carry_captions(original_folder, tightened_folder, time_map)
     return output_path, time_map
+
+
+def _carry_mix_levels(original: ClipFolder, tightened: ClipFolder) -> None:
+    levels_path = mix_levels_path(original.path)
+    if levels_path.is_file():
+        tightened.create()
+        shutil.copyfile(levels_path, mix_levels_path(tightened.path))
 
 
 def _carry_captions(original: ClipFolder, tightened: ClipFolder, time_map: TimeMap) -> None:

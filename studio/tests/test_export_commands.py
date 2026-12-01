@@ -3,16 +3,21 @@ from pathlib import Path
 import pytest
 
 from studio.export_commands import (
+    BackgroundMusic,
     filter_path,
+    import_audio,
+    import_picture,
     measure_mix,
     mux_scene,
     render_final,
     render_review_video,
 )
+from studio.mix_levels import MixLevels
 
 CLIP = Path("D:/clipes/reels-1.mp4")
 NARRATION = Path("D:/clipes/reels-1/narracao.wav")
 FONTS = Path("D:/corvo-ia/studio/fonts")
+MUSIC = Path("D:/clipes/reels-1.music.wav")
 
 
 def render(clip_has_audio: bool) -> list[str]:
@@ -43,7 +48,7 @@ def test_fits_the_picture_to_1080_by_1920_at_30_fps(with_game_sound: list[str]) 
 
 
 def test_ducks_the_game_under_the_voice(with_game_sound: list[str]) -> None:
-    assert "[game][voicekey]sidechaincompress" in graph_of(with_game_sound)
+    assert "[game][gamekey]sidechaincompress" in graph_of(with_game_sound)
 
 
 def test_brings_the_mix_to_the_target_before_the_limiter(with_game_sound: list[str]) -> None:
@@ -56,6 +61,54 @@ def test_the_limiter_never_raises_the_level_back(with_game_sound: list[str]) -> 
 
 def test_a_clip_without_sound_uses_only_the_voice() -> None:
     assert "[0:a]" not in graph_of(render(clip_has_audio=False))
+
+
+def test_without_music_there_is_no_third_input(with_game_sound: list[str]) -> None:
+    assert "[2:a]" not in graph_of(with_game_sound)
+
+
+@pytest.fixture
+def with_music() -> list[str]:
+    """A 10-second clip with game sound and a song, the voice at 150% and the song at 40%."""
+    return render_final(
+        "ffmpeg", CLIP, NARRATION, "VOICE", "MIX", True, FONTS, Path("final.mp4"),
+        music=BackgroundMusic(MUSIC, clip_seconds=10.0),
+        levels=MixLevels(voice_percent=150, music_percent=40),
+    )  # fmt: skip
+
+
+def test_the_music_is_the_third_input(with_music: list[str]) -> None:
+    inputs = [with_music[index + 1] for index, part in enumerate(with_music) if part == "-i"]
+
+    assert inputs == [str(CLIP), str(NARRATION), str(MUSIC)]
+
+
+def test_ducks_the_music_under_the_voice(with_music: list[str]) -> None:
+    assert "[music][musickey]sidechaincompress" in graph_of(with_music)
+
+
+def test_mixes_the_voice_the_game_and_the_music(with_music: list[str]) -> None:
+    assert "[voice][gameducked][musicducked]amix=inputs=3" in graph_of(with_music)
+
+
+def test_the_music_fades_out_over_the_last_two_seconds(with_music: list[str]) -> None:
+    assert "afade=t=out:st=8.000:d=2.0" in graph_of(with_music)
+
+
+def test_sets_the_music_to_its_level(with_music: list[str]) -> None:
+    assert "d=2.0,volume=0.40[music]" in graph_of(with_music)
+
+
+def test_sets_the_voice_to_its_level(with_music: list[str]) -> None:
+    assert "aformat=channel_layouts=stereo,volume=1.50,asplit=3" in graph_of(with_music)
+
+
+def test_measures_the_mix_with_the_music_too() -> None:
+    command = measure_mix(
+        "ffmpeg", CLIP, NARRATION, "VOICE", True, BackgroundMusic(MUSIC, clip_seconds=10.0)
+    )
+
+    assert "[musicducked]" in graph_of(command)
 
 
 def test_encodes_h264_veryfast_with_aac(with_game_sound: list[str]) -> None:
@@ -82,6 +135,24 @@ def test_the_review_video_is_theora_for_godot() -> None:
     arguments = render_review_video("ffmpeg", Path("final.mp4"), Path("revisao.ogv"))
 
     assert "-c:v libtheora" in " ".join(arguments)
+
+
+def test_an_imported_picture_is_fitted_over_a_blurred_copy_of_itself() -> None:
+    arguments = import_picture("ffmpeg", Path("passeio.mov"), Path("reels-1.video.mp4"))
+
+    assert "boxblur" in graph_of(arguments) and "overlay=(W-w)/2:(H-h)/2" in graph_of(arguments)
+
+
+def test_an_imported_picture_is_silent() -> None:
+    arguments = import_picture("ffmpeg", Path("passeio.mov"), Path("reels-1.video.mp4"))
+
+    assert "-an" in arguments
+
+
+def test_an_imported_sound_is_padded_and_cut_to_the_given_length() -> None:
+    arguments = import_audio("ffmpeg", Path("voz.m4a"), Path("reels-1.voice.wav"), 8.0)
+
+    assert "-af apad -t 8.000" in " ".join(arguments)
 
 
 def test_the_review_video_keeps_the_sound_in_vorbis() -> None:

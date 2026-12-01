@@ -11,7 +11,9 @@ from studio.caption_timing import timed_words
 from studio.captioning import captions_path, words_path
 from studio.captions import Word, load_words, parse_srt
 from studio.clip_folder import ClipFolder
+from studio.export_commands import BackgroundMusic
 from studio.loudness import leveling_voice_filter, normalizing_filter, parse_measurement
+from studio.mix_levels import MixLevels
 
 FINAL_FILE_NAME = "final.mp4"
 COVER_FILE_NAME = "capa.jpg"
@@ -56,12 +58,16 @@ def finalize_clip(
     runner: ToolRunner,
     cover_at_seconds: float | None = None,
     scene_path: Path | None = None,
+    music_path: Path | None = None,
+    levels: MixLevels | None = None,
 ) -> FinalizedClip:
     """cover_at_seconds picks the cover's frame; the middle of the clip by default.
     scene_path is the picture (and game sound) the narration goes over; the clip itself by
     default. A Reels take passes its scene without the voice, which is already mixed into
-    the clip."""
+    the clip. music_path is a song under the whole clip; levels balance the voice, the
+    scene's sound and the music (the normal levels by default)."""
     scene = folder.clip_path if scene_path is None else scene_path
+    music = None if music_path is None else BackgroundMusic(music_path, clip_seconds)
     captions = _timed_captions(folder)
     (folder.path / export_commands.ASS_FILE_NAME).write_text(build_ass(captions), encoding="utf-8")
     voice = parse_measurement(
@@ -76,7 +82,13 @@ def finalize_clip(
     mix = parse_measurement(
         runner.run(
             export_commands.measure_mix(
-                tools.ffmpeg_path, scene, folder.narration_path, voice_filter, has_audio
+                tools.ffmpeg_path,
+                scene,
+                folder.narration_path,
+                voice_filter,
+                has_audio,
+                music,
+                levels,
             )
         ).stderr
     )
@@ -91,6 +103,8 @@ def finalize_clip(
             has_audio,
             tools.fonts_dir,
             video_path,
+            music,
+            levels,
         ),
         cwd=folder.path,
     )

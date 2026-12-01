@@ -4,8 +4,9 @@
 2. the narration: the take's voice, already in sync, becomes the clip's narracao.wav;
 3. the captions: Whisper writes palavras.json and legenda.srt, unless legenda.srt already
    exists (it may hold her creator's corrections);
-4. the export and its check: final.mp4 with the voice at about -14 LUFS and TikTok-style
-   captions burned in, then a few frames to confirm the captions are readable and inside
+4. the export and its check: final.mp4 with the voice at about -14 LUFS (balanced with the
+   scene's sound and the take's music by mixagem.json) and TikTok-style captions burned in,
+   then a few frames to confirm the captions are readable and inside
    the area the apps leave free.
 
 For the review screen in the world, it also writes revisao.ogv (the final video in the
@@ -26,6 +27,7 @@ from studio.caption_check import CaptionCheck, check_captions
 from studio.captioning import WordTranscriber, captions_path, write_captions
 from studio.clip_folder import ClipFolder
 from studio.finalizing import ExportTools, FinalizedClip, ToolRunner, finalize_clip
+from studio.mix_levels import load_mix_levels
 from studio.reels_take import ReelsTake
 
 SCENE_FILE_NAME = "cena.mp4"
@@ -64,7 +66,14 @@ def edit_reels_take(
     shutil.copyfile(take.voice_path, folder.narration_path)
     transcribed = _write_captions_if_needed(folder, load_transcriber, redo_captions)
     finalized = finalize_clip(
-        folder, clip_seconds, tools, runner, cover_at_seconds, scene_path=scene_path
+        folder,
+        clip_seconds,
+        tools,
+        runner,
+        cover_at_seconds,
+        scene_path=scene_path,
+        music_path=take.music_path,
+        levels=load_mix_levels(folder.path),
     )
     review_video_path = folder.path / REVIEW_VIDEO_FILE_NAME
     review_command = export_commands.render_review_video(

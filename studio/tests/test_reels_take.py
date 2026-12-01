@@ -32,6 +32,16 @@ def test_a_take_without_game_sound_still_works(mixed_path: Path) -> None:
     assert ReelsTake.from_mixed(mixed_path).game_audio_path is None
 
 
+def test_a_take_without_music_has_none(mixed_path: Path) -> None:
+    assert ReelsTake.from_mixed(mixed_path).music_path is None
+
+
+def test_finds_the_music_chosen_for_the_take(mixed_path: Path) -> None:
+    mixed_path.with_name("reels-1.music.wav").write_bytes(b"part")
+
+    assert ReelsTake.from_mixed(mixed_path).music_path == mixed_path.with_name("reels-1.music.wav")
+
+
 def test_a_take_without_voice_cannot_be_edited(mixed_path: Path) -> None:
     mixed_path.with_name("reels-1.voice.wav").unlink()
 
