@@ -16,7 +16,7 @@ from studio.mix_levels import MixLevels
 
 CLIP = Path("D:/clipes/reels-1.mp4")
 NARRATION = Path("D:/clipes/reels-1/narracao.wav")
-FONTS = Path("D:/corvo-ia/studio/fonts")
+FONTS = Path("D:/capivara-ia/studio/fonts")
 MUSIC = Path("D:/clipes/reels-1.music.wav")
 
 
@@ -36,11 +36,11 @@ def with_game_sound() -> list[str]:
 
 
 def test_escapes_the_drive_colon_in_a_filter_path() -> None:
-    assert filter_path(FONTS) == "'D\\:/corvo-ia/studio/fonts'"
+    assert filter_path(FONTS) == "'D\\:/capivara-ia/studio/fonts'"
 
 
 def test_burns_the_captions_with_the_studio_font(with_game_sound: list[str]) -> None:
-    assert "ass=legenda.ass:fontsdir='D\\:/corvo-ia/studio/fonts'" in graph_of(with_game_sound)
+    assert "ass=legenda.ass:fontsdir='D\\:/capivara-ia/studio/fonts'" in graph_of(with_game_sound)
 
 
 def test_fits_the_picture_to_1080_by_1920_at_30_fps(with_game_sound: list[str]) -> None:

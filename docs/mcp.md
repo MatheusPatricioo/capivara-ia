@@ -26,7 +26,7 @@ O servidor fala por **stdio**: o cliente abre o processo e conversa com ele pela
 Na raiz do projeto:
 
 ```powershell
-claude mcp add capivara -- D:\corvo-ia\.venv\Scripts\python.exe -X utf8 D:\corvo-ia\brain\run_mcp.py
+claude mcp add capivara -- D:\capivara-ia\.venv\Scripts\python.exe -X utf8 D:\capivara-ia\brain\run_mcp.py
 ```
 
 Depois, numa conversa: *"use a capivara para listar as descobertas sobre o céu"*.
@@ -37,8 +37,8 @@ Depois, numa conversa: *"use a capivara para listar as descobertas sobre o céu"
 {
   "mcpServers": {
     "capivara": {
-      "command": "D:\\corvo-ia\\.venv\\Scripts\\python.exe",
-      "args": ["-X", "utf8", "D:\\corvo-ia\\brain\\run_mcp.py"]
+      "command": "D:\\capivara-ia\\.venv\\Scripts\\python.exe",
+      "args": ["-X", "utf8", "D:\\capivara-ia\\brain\\run_mcp.py"]
     }
   }
 }
@@ -49,7 +49,7 @@ Depois, numa conversa: *"use a capivara para listar as descobertas sobre o céu"
 O [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (gratuito) abre uma página para chamar cada ferramenta:
 
 ```powershell
-npx @modelcontextprotocol/inspector D:\corvo-ia\.venv\Scripts\python.exe D:\corvo-ia\brain\run_mcp.py
+npx @modelcontextprotocol/inspector D:\capivara-ia\.venv\Scripts\python.exe D:\capivara-ia\brain\run_mcp.py
 ```
 
 ## Sem o banco ou sem o Ollama
