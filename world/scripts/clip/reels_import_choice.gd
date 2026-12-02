@@ -27,14 +27,23 @@ var voice_path: String = ""
 var sound: ReelsSoundChoice = ReelsSoundChoice.new()
 ## Where in the song the music starts (only for an import: --musica-de).
 var music_start_seconds: float = 0.0
+## Where in the song it stops, fading out (--musica-ate); negative: it plays on.
+var music_end_seconds: float = -1.0
+## How far into the take it comes in (--musica-em).
+var music_delay_seconds: float = 0.0
 
 
 ## Everything, for the import and the preview.
 func to_arguments() -> PackedStringArray:
 	var arguments: PackedStringArray = plan_arguments()
 	arguments.append_array(sound.to_arguments())
-	if not sound.music_path.is_empty() and music_start_seconds > 0.0:
-		arguments.append_array(["--musica-de", "%.3f" % music_start_seconds])
+	if not sound.music_path.is_empty():
+		if music_start_seconds > 0.0:
+			arguments.append_array(["--musica-de", "%.3f" % music_start_seconds])
+		if music_end_seconds >= 0.0:
+			arguments.append_array(["--musica-ate", "%.3f" % music_end_seconds])
+		if music_delay_seconds > 0.0:
+			arguments.append_array(["--musica-em", "%.3f" % music_delay_seconds])
 	return arguments
 
 

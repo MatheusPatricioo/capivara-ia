@@ -434,3 +434,50 @@ def test_a_music_start_after_the_song_ends_is_reported(importer: Importer) -> No
 
     with pytest.raises(ReelsImportError, match="começaria em 200 s"):
         plan_import(music_sources(importer, 200.0), MediaTools("ffmpeg", "ffprobe"), runner)
+
+
+def cut_music_sources(
+    importer: Importer, end_seconds: float | None, delay_seconds: float
+) -> ImportSources:
+    return ImportSources(
+        (VideoPiece(importer.video_path),),
+        importer.voice_path,
+        importer.music_path,
+        30.0,
+        end_seconds,
+        delay_seconds,
+    )
+
+
+def test_a_music_cut_before_its_end_plays_only_its_piece(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+    sources = cut_music_sources(importer, 34.0, 0.0)
+
+    take = import_take(sources, importer.clips_dir, MOMENT, MediaTools("ffmpeg", "ffprobe"), runner)
+
+    assert "-ss 30.000 -t 4.000" in " ".join(runner.command_writing(take.music_path))
+
+
+def test_a_music_that_comes_in_later_is_delayed(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+    sources = cut_music_sources(importer, None, 1.5)
+
+    take = import_take(sources, importer.clips_dir, MOMENT, MediaTools("ffmpeg", "ffprobe"), runner)
+
+    assert "adelay=1500" in " ".join(runner.command_writing(take.music_path))
+
+
+def test_a_music_ending_before_it_starts_is_reported(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+
+    with pytest.raises(ReelsImportError, match="antes de começar"):
+        plan_import(cut_music_sources(importer, 20.0, 0.0), MediaTools("ffmpeg", "ffprobe"), runner)
+
+
+def test_a_music_coming_in_after_the_take_ends_is_reported(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+
+    with pytest.raises(ReelsImportError, match="a música entraria em"):
+        plan_import(
+            cut_music_sources(importer, None, 999.0), MediaTools("ffmpeg", "ffprobe"), runner
+        )

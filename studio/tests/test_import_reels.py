@@ -60,3 +60,13 @@ def test_the_terminal_chooses_where_the_music_starts() -> None:
     options = parse_arguments(["passeio.mp4", "--musica", "trilha.mp3", "--musica-de", "30"])
 
     assert sources_of(options).music_start_seconds == 30.0
+
+
+def test_the_terminal_chooses_where_the_music_stops_and_comes_in() -> None:
+    options = parse_arguments(
+        ["passeio.mp4", "--musica", "trilha.mp3", "--musica-ate", "52", "--musica-em", "3"]
+    )
+
+    sources = sources_of(options)
+
+    assert (sources.music_end_seconds, sources.music_delay_seconds) == (52.0, 3.0)

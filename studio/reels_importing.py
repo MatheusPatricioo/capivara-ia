@@ -79,6 +79,10 @@ class ImportSources:
     """A song to play under the take."""
     music_start_seconds: float = 0.0
     """Where in the song the take's music starts (its chorus, say)."""
+    music_end_seconds: float | None = None
+    """Where in the song it stops (fading out). None: it plays on to the take's end."""
+    music_delay_seconds: float = 0.0
+    """How far into the take the music comes in."""
 
 
 @dataclass(frozen=True)
@@ -162,12 +166,28 @@ def plan_import(sources: ImportSources, tools: MediaTools, runner: ToolRunner) -
     music_seconds = (
         None if sources.music_path is None else duration_seconds(sources.music_path, tools, runner)
     )
-    if music_seconds is not None and sources.music_start_seconds >= music_seconds:
+    plan = ImportPlan(cuts, narration_seconds, music_seconds)
+    if music_seconds is not None:
+        _check_music_piece(sources, music_seconds, plan.seconds)
+    return plan
+
+
+def _check_music_piece(sources: ImportSources, music_seconds: float, take_seconds: float) -> None:
+    start = sources.music_start_seconds
+    if start >= music_seconds:
         raise ReelsImportError(
-            f"A música tem {_seconds(music_seconds)}, "
-            f"mas começaria em {_seconds(sources.music_start_seconds)}."
+            f"A música tem {_seconds(music_seconds)}, mas começaria em {_seconds(start)}."
         )
-    return ImportPlan(cuts, narration_seconds, music_seconds)
+    end = sources.music_end_seconds
+    if end is not None and end <= start:
+        raise ReelsImportError(
+            f"A música terminaria em {_seconds(end)}, antes de começar ({_seconds(start)})."
+        )
+    if sources.music_delay_seconds >= take_seconds:
+        raise ReelsImportError(
+            f"O vídeo tem {_seconds(take_seconds)}, "
+            f"mas a música entraria em {_seconds(sources.music_delay_seconds)}."
+        )
 
 
 @dataclass(frozen=True)
@@ -270,19 +290,32 @@ def _write_parts(
             export_commands.import_videos_sound(ffmpeg_path, cuts, take.game_audio_path, seconds)
         )
     if sources.music_path is not None and take.music_path is not None:
-        runner.run(
-            export_commands.import_audio(
-                ffmpeg_path,
-                sources.music_path,
-                take.music_path,
-                seconds,
-                sources.music_start_seconds,
-            )
-        )
+        runner.run(_music_command(sources, plan, ffmpeg_path, take.music_path))
     # The take's own MP4, picture and voice, like the one the world saves: the take's name
     # and a quick way to watch it. The edit only reads the parts.
     runner.run(
         export_commands.mux_scene(ffmpeg_path, take.video_path, take.voice_path, take.mixed_path)
+    )
+
+
+def _music_command(
+    sources: ImportSources, plan: ImportPlan, ffmpeg_path: str, output_path: Path
+) -> list[str]:
+    """The whole rest of the song from its start, or, when it is cut or comes in later, just
+    its piece."""
+    assert sources.music_path is not None
+    is_whole = sources.music_end_seconds is None and sources.music_delay_seconds == 0.0
+    if is_whole:
+        return export_commands.import_audio(
+            ffmpeg_path, sources.music_path, output_path, plan.seconds, sources.music_start_seconds
+        )
+    song_end = plan.music_seconds if plan.music_seconds is not None else plan.seconds
+    end = sources.music_end_seconds if sources.music_end_seconds is not None else song_end
+    piece = export_commands.MusicPiece(
+        sources.music_start_seconds, min(end, song_end), sources.music_delay_seconds
+    )
+    return export_commands.import_music_piece(
+        ffmpeg_path, sources.music_path, output_path, plan.seconds, piece
     )
 
 

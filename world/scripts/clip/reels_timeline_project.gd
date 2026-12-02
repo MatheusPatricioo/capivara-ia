@@ -3,7 +3,7 @@ extends RefCounted
 
 ## What the Reels editor is making, all on one clock (the take's, from 0): the videos one
 ## after the other, each a piece of its file; the narration, from 0; and the music, from
-## a chosen point of the song. The take lasts as long as the videos or the narration,
+## the piece of the song chosen, coming in when chosen. The take lasts as long as the videos or the narration,
 ## whichever is longer: when the narration is longer, video is missing at the end (the
 ## last frame would hold still). It becomes a ReelsImportChoice for the studio.
 
@@ -33,7 +33,11 @@ var narration_waveform: Texture2D = null
 var music_path: String = ""
 ## The whole song's length.
 var music_seconds: float = 0.0
+## The piece of the song that plays: [music_start_seconds, music_end_seconds].
 var music_start_seconds: float = 0.0
+var music_end_seconds: float = 0.0
+## Where in the take the music comes in.
+var music_delay_seconds: float = 0.0
 var music_waveform: Texture2D = null
 ## The volumes (its music_path is set from music_path when the choice is made).
 var sound: ReelsSoundChoice = ReelsSoundChoice.new()
@@ -73,9 +77,18 @@ func clip_index_at(seconds_in_take: float) -> int:
 	return -1
 
 
-## How long the music plays: the take, or less when the song ends first.
+## How long the music plays: its piece, or less when the take ends first.
 func music_shown_seconds() -> float:
-	return clampf(music_seconds - music_start_seconds, 0.0, seconds())
+	return clampf(music_end_seconds - music_start_seconds, 0.0, maxf(seconds() - music_delay_seconds, 0.0))
+
+
+## A new song: all of it, from the take's start.
+func set_music(path: String, song_seconds: float) -> void:
+	music_path = path
+	music_seconds = song_seconds
+	music_start_seconds = 0.0
+	music_end_seconds = song_seconds
+	music_delay_seconds = 0.0
 
 
 ## Adds a whole video at the end.
@@ -125,9 +138,25 @@ func trim_clip_end(index: int, end_in_file: float) -> void:
 	clip.end_seconds = clampf(end_in_file, clip.start_seconds + MIN_CLIP_SECONDS, clip.source_seconds)
 
 
-## Slides the song under the take: which part of it plays.
-func set_music_start(start_in_song: float) -> void:
-	music_start_seconds = clampf(start_in_song, 0.0, maxf(music_seconds - MIN_CLIP_SECONDS, 0.0))
+## Slides the song under its block: another part of it plays, as long as before.
+func slide_music(start_in_song: float) -> void:
+	var piece_seconds: float = music_end_seconds - music_start_seconds
+	music_start_seconds = clampf(start_in_song, 0.0, maxf(music_seconds - piece_seconds, 0.0))
+	music_end_seconds = music_start_seconds + piece_seconds
+
+
+## Moves the music block's left edge, as with a video: its start in the song moves, and
+## where it comes in moves with it, so its right edge stays put. It cannot come in before
+## the take's start nor before the song's start.
+func trim_music_start(start_in_song: float, origin_start: float, origin_delay: float) -> void:
+	var lowest: float = maxf(0.0, origin_start - origin_delay)
+	music_start_seconds = clampf(start_in_song, lowest, music_end_seconds - MIN_CLIP_SECONDS)
+	music_delay_seconds = origin_delay + music_start_seconds - origin_start
+
+
+## Moves the music block's right edge: where in the song it stops.
+func trim_music_end(end_in_song: float) -> void:
+	music_end_seconds = clampf(end_in_song, music_start_seconds + MIN_CLIP_SECONDS, music_seconds)
 
 
 ## What the studio imports: each clip as a piece, in seconds with a dot ("12.500").
@@ -143,4 +172,7 @@ func to_choice() -> ReelsImportChoice:
 	choice.sound = sound
 	choice.sound.music_path = music_path
 	choice.music_start_seconds = music_start_seconds
+	# The whole rest of the song needs no end (the studio plays it to the take's end).
+	choice.music_end_seconds = music_end_seconds if music_end_seconds < music_seconds - 0.01 else -1.0
+	choice.music_delay_seconds = music_delay_seconds
 	return choice

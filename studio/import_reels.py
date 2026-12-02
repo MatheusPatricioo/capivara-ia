@@ -2,7 +2,8 @@
 
     python -m studio.import_reels D:\\videos\\passeio.mp4 [D:\\videos\\pastas.mp4 ...]
         [--trecho 2 12-18] [--audio D:\\videos\\voz.wav] [--musica D:\\musicas\\trilha.mp3]
-        [--musica-de 30] [--volume-voz 100] [--volume-video 100] [--volume-musica 20]
+        [--musica-de 30] [--musica-ate 52] [--musica-em 3]
+        [--volume-voz 100] [--volume-video 100] [--volume-musica 20]
 
 Several videos play one after the other, in the order given. --trecho VIDEO DE-ATE keeps
 only a piece of one of them (counted from 1), in seconds: "12-18", "12-" (to the end) or
@@ -11,8 +12,9 @@ only a piece of one of them (counted from 1), in seconds: "12-18", "12-" (to the
 With --audio, that audio is the narration (a voice recorded apart, over the video, both
 starting together) and the video's own sound plays under it. Without it, the video's own
 sound is the narration. --musica plays a song under it all, from its start or from
---musica-de seconds into it. The volumes
-are percents of each sound's normal level, saved in the clip's folder as mixagem.json
+--musica-de seconds into it; --musica-ate stops it there (fading out) and --musica-em
+brings it in that many seconds into the take. The volumes are percents
+of each sound's normal level, saved in the clip's folder as mixagem.json
 (edit it and run edit_reels again to remix). The take is written in the clips folder;
 then edit it as any take:
 
@@ -108,6 +110,20 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         metavar="SEGUNDOS",
         help="De que ponto da música ela começa a tocar (padrão: do começo).",
     )
+    parser.add_argument(
+        "--musica-ate",
+        type=float,
+        default=None,
+        metavar="SEGUNDOS",
+        help="Em que ponto da música ela para, sumindo aos poucos (padrão: toca até o fim).",
+    )
+    parser.add_argument(
+        "--musica-em",
+        type=float,
+        default=0.0,
+        metavar="SEGUNDOS",
+        help="Em que segundo do vídeo a música entra (padrão: logo no começo).",
+    )
     default = MixLevels()
     for flag, percent, what in [
         ("--volume-voz", default.voice_percent, "da voz"),
@@ -132,6 +148,8 @@ def sources_of(options: argparse.Namespace) -> ImportSources:
         options.audio,
         options.musica,
         options.musica_de,
+        options.musica_ate,
+        options.musica_em,
     )
 
 

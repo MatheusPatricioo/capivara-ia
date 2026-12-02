@@ -186,6 +186,48 @@ def import_audio(
     ]  # fmt: skip
 
 
+@dataclass(frozen=True)
+class MusicPiece:
+    """The part of a song that plays, and where in the take it comes in."""
+
+    start_seconds: float
+    end_seconds: float
+    delay_seconds: float = 0.0
+
+
+# A song cut before its end fades out over this long, so it does not stop dead.
+MUSIC_CUT_FADE_SECONDS = 1.0
+
+
+def import_music_piece(
+    ffmpeg_path: str,
+    source_path: Path,
+    output_path: Path,
+    seconds: float,
+    piece: MusicPiece,
+) -> list[str]:
+    """A piece of a song as a WAV exactly `seconds` long (the take's length): the piece
+    [start, end] of the song, entering `delay_seconds` into the take, silent before and
+    after. A piece cut before the song's end fades out."""
+    piece_seconds = piece.end_seconds - piece.start_seconds
+    fade_seconds = min(MUSIC_CUT_FADE_SECONDS, piece_seconds / 2)
+    fade_start = piece_seconds - fade_seconds
+    delay_milliseconds = round(piece.delay_seconds * 1000)
+    sound_filter = (
+        f"afade=t=out:st={fade_start:.3f}:d={fade_seconds:.3f},"
+        f"adelay={delay_milliseconds}:all=1,apad"
+    )
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-ss", f"{piece.start_seconds:.3f}", "-t", f"{piece_seconds:.3f}",
+        "-i", str(source_path),
+        "-map", "0:a:0", "-vn",
+        "-af", sound_filter, "-t", f"{seconds:.3f}",
+        "-ar", str(AUDIO_SAMPLE_RATE), "-c:a", "pcm_s16le",
+        str(output_path),
+    ]  # fmt: skip
+
+
 def render_review_video(ffmpeg_path: str, video_path: Path, output_path: Path) -> list[str]:
     """A light Ogg Theora copy of the final video, the only format Godot plays, for the
     review screen in the world. The post itself is always the MP4."""

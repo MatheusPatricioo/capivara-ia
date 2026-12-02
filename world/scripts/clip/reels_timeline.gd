@@ -4,7 +4,8 @@ extends Control
 ## The Reels editor's timeline, as in a phone or desktop video editor: a ruler and three
 ## tracks on one clock. Videos are blocks showing their frames, one after the other;
 ## dragging a block's edge cuts it. The narration and the music show their waveforms;
-## dragging the music slides the song under the take (which part of it plays). Where
+## the music block's edges cut the song as a video's do, and dragging its middle slides
+## the song under it (which part of it plays, the chorus say). Where
 ## the narration goes on with no video, the track is striped and says how much is
 ## missing. A click or a drag on the ruler (or on empty space) moves the cursor.
 
@@ -41,7 +42,7 @@ const HINT_COLOR: Color = Color(0.98, 0.95, 0.88, 0.6)
 const LABEL_SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.7)
 const STRIPE_SPACING: float = 10.0
 
-enum Drag { NONE, PLAYHEAD, CLIP_START, CLIP_END, MUSIC }
+enum Drag { NONE, PLAYHEAD, CLIP_START, CLIP_END, MUSIC, MUSIC_START, MUSIC_END }
 
 var project: ReelsTimelineProject = ReelsTimelineProject.new()
 var playhead_seconds: float = 0.0:
@@ -54,6 +55,8 @@ var _drag: Drag = Drag.NONE
 var _drag_clip: int = -1
 var _drag_origin_x: float = 0.0
 var _drag_origin_value: float = 0.0
+## Where the music came in when its left edge was grabbed.
+var _drag_origin_delay: float = 0.0
 ## The scale when the drag began: the take's length changes while a block is cut, and the
 ## mouse must keep meaning the same seconds.
 var _drag_pixels_per_second: float = 1.0
@@ -105,7 +108,8 @@ func _clip_rect(index: int) -> Rect2:
 
 
 func _music_rect() -> Rect2:
-	return Rect2(_x_of(0.0), _music_top(), project.music_shown_seconds() * _pixels_per_second(), SOUND_TRACK_HEIGHT)
+	var left: float = _x_of(project.music_delay_seconds)
+	return Rect2(left, _music_top(), project.music_shown_seconds() * _pixels_per_second(), SOUND_TRACK_HEIGHT)
 
 
 # Drawing --------------------------------------------------------------------------------
@@ -196,13 +200,15 @@ func _draw_music(font: Font) -> void:
 		return
 	var rect: Rect2 = _music_rect()
 	draw_rect(rect, MUSIC_COLOR)
+	draw_rect(rect, VIDEO_BORDER_COLOR, false, 1.5)
 	var waveform: Texture2D = project.music_waveform
 	if waveform != null and project.music_seconds > 0.0:
 		var texture_width: float = waveform.get_width()
 		var source_left: float = project.music_start_seconds / project.music_seconds * texture_width
 		var source_width: float = project.music_shown_seconds() / project.music_seconds * texture_width
 		draw_texture_rect_region(waveform, rect, Rect2(source_left, 0.0, source_width, waveform.get_height()))
-	var start_text: String = "♪ da música, a partir de %s · arraste para escolher o trecho" % _clock_text(project.music_start_seconds)
+	var start_text: String = "♪ %s a %s da música · bordas cortam, meio escolhe o trecho" % [
+		_clock_text(project.music_start_seconds), _clock_text(project.music_start_seconds + project.music_shown_seconds())]
 	_draw_label_on(font, start_text, rect.position + Vector2(6.0, 16.0), rect.size.x - 10.0)
 
 
@@ -246,9 +252,10 @@ func _start_drag(position: Vector2) -> void:
 		_drag_origin_value = clip.start_seconds if _drag == Drag.CLIP_START else clip.end_seconds
 		_select(_drag_clip)
 		return
-	if not project.music_path.is_empty() and _music_rect().has_point(position):
-		_drag = Drag.MUSIC
-		_drag_origin_value = project.music_start_seconds
+	if not project.music_path.is_empty() and _music_rect().grow(EDGE_GRAB).has_point(position):
+		_drag = _music_part_at(position.x)
+		_drag_origin_value = project.music_end_seconds if _drag == Drag.MUSIC_END else project.music_start_seconds
+		_drag_origin_delay = project.music_delay_seconds
 		return
 	var clip_index: int = _clip_body_at(position)
 	if clip_index >= 0:
@@ -269,13 +276,19 @@ func _move_drag(x: float) -> void:
 			project.trim_clip_end(_drag_clip, _drag_origin_value + moved_seconds)
 			_move_playhead_to(project.clip_start(_drag_clip) + project.clips[_drag_clip].seconds() - 0.05)
 		Drag.MUSIC:
-			# Dragging the song to the left brings a later part of it under the take.
-			project.set_music_start(_drag_origin_value - moved_seconds)
+			# Dragging the song to the left brings a later part of it under the block.
+			project.slide_music(_drag_origin_value - moved_seconds)
 			queue_redraw()
+		Drag.MUSIC_START:
+			project.trim_music_start(_drag_origin_value + moved_seconds, _drag_origin_value, _drag_origin_delay)
+			_move_playhead_to(project.music_delay_seconds)
+		Drag.MUSIC_END:
+			project.trim_music_end(_drag_origin_value + moved_seconds)
+			_move_playhead_to(project.music_delay_seconds + project.music_shown_seconds() - 0.05)
 
 
 func _end_drag() -> void:
-	var was_editing: bool = _drag in [Drag.CLIP_START, Drag.CLIP_END, Drag.MUSIC]
+	var was_editing: bool = _drag in [Drag.CLIP_START, Drag.CLIP_END, Drag.MUSIC, Drag.MUSIC_START, Drag.MUSIC_END]
 	_drag = Drag.NONE
 	_drag_clip = -1
 	if was_editing:
@@ -308,6 +321,16 @@ func _clip_edge_at(position: Vector2) -> Array:
 		if position.x >= rect.end.x - EDGE_GRAB and position.x < rect.end.x + end_reach:
 			return [index, Drag.CLIP_END]
 	return []
+
+
+## Near the music block's left or right edge cuts it there; elsewhere slides the song.
+func _music_part_at(x: float) -> Drag:
+	var rect: Rect2 = _music_rect()
+	if absf(x - rect.position.x) <= EDGE_GRAB:
+		return Drag.MUSIC_START
+	if absf(x - rect.end.x) <= EDGE_GRAB:
+		return Drag.MUSIC_END
+	return Drag.MUSIC
 
 
 func _clip_body_at(position: Vector2) -> int:

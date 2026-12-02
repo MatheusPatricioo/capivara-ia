@@ -2,13 +2,18 @@ class_name PausableVideo
 extends VideoStreamPlayer
 
 ## A video that pauses and plays again with a click on it, showing "pausado" while
-## stopped. Used by the review screen and the import preview.
+## stopped. Used by the review screen and the import preview. The timeline editor plays
+## more than this video at once: there, toggles_on_click is off and it only says clicked.
+
+signal clicked
 
 const PAUSED_TEXT: String = "▶  pausado"
 const PAUSED_FONT_SIZE: int = 15
 const PAUSED_TEXT_COLOR: Color = Color(0.98, 0.95, 0.88)
 const PAUSED_BACKDROP_COLOR: Color = Color(0.0, 0.0, 0.0, 0.55)
 
+## Off: a click only emits clicked, and whoever listens pauses.
+var toggles_on_click: bool = true
 var _paused_label: Label
 
 
@@ -46,7 +51,7 @@ func _gui_input(event: InputEvent) -> void:
 	var mouse_button: InputEventMouseButton = event as InputEventMouseButton
 	if mouse_button == null or not mouse_button.pressed or mouse_button.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if stream == null:
-		return
-	set_paused_state(not paused)
 	accept_event()
+	clicked.emit()
+	if toggles_on_click and stream != null:
+		set_paused_state(not paused)

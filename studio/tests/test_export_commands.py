@@ -4,9 +4,11 @@ import pytest
 
 from studio.export_commands import (
     BackgroundMusic,
+    MusicPiece,
     VideoCut,
     filter_path,
     import_audio,
+    import_music_piece,
     import_picture,
     import_videos_sound,
     measure_mix,
@@ -257,3 +259,26 @@ def test_the_audio_proxy_draws_the_waveform_of_the_sound(audio_proxy_command: st
 
 def test_the_sound_is_decoded_once_for_the_copy_and_the_waveform(audio_proxy_command: str) -> None:
     assert audio_proxy_command.count("-i ") == 1
+
+
+@pytest.fixture
+def music_piece_command() -> str:
+    piece = MusicPiece(start_seconds=30.0, end_seconds=40.0, delay_seconds=2.5)
+    command = import_music_piece("ffmpeg", Path("trilha.mp3"), Path("musica.wav"), 20.0, piece)
+    return " ".join(command)
+
+
+def test_only_the_chosen_piece_of_the_song_is_read(music_piece_command: str) -> None:
+    assert "-ss 30.000 -t 10.000 -i trilha.mp3" in music_piece_command
+
+
+def test_the_piece_comes_in_after_its_delay(music_piece_command: str) -> None:
+    assert "adelay=2500:all=1" in music_piece_command
+
+
+def test_the_piece_fades_out_in_its_last_second(music_piece_command: str) -> None:
+    assert "afade=t=out:st=9.000:d=1.000" in music_piece_command
+
+
+def test_the_piece_lasts_as_long_as_the_take(music_piece_command: str) -> None:
+    assert music_piece_command.endswith("-t 20.000 -ar 48000 -c:a pcm_s16le musica.wav")
