@@ -154,7 +154,7 @@ def plan_import(sources: ImportSources, tools: MediaTools, runner: ToolRunner) -
     _check_files_exist(sources)
     cuts = tuple(_cut_of(piece, tools, runner) for piece in sources.videos)
     narration_seconds = (
-        None if sources.voice_path is None else _duration_seconds(sources.voice_path, tools, runner)
+        None if sources.voice_path is None else duration_seconds(sources.voice_path, tools, runner)
     )
     return ImportPlan(cuts, narration_seconds)
 
@@ -194,7 +194,7 @@ def _replace_music(
 ) -> ReelsTake:
     if not music_path.is_file():
         raise ReelsImportError(f"Arquivo não encontrado: {music_path}")
-    seconds = _duration_seconds(take.video_path, tools, runner)
+    seconds = duration_seconds(take.video_path, tools, runner)
     take_music_path = take.mixed_path.with_name(take.mixed_path.stem + MUSIC_SUFFIX)
     runner.run(
         export_commands.import_audio(tools.ffmpeg_path, music_path, take_music_path, seconds)
@@ -217,7 +217,7 @@ def _save_changed_levels(folder_path: Path, change: SoundChange) -> None:
 
 def _cut_of(piece: VideoPiece, tools: MediaTools, runner: ToolRunner) -> VideoCut:
     """The piece measured against its video: where it starts and how long it lasts."""
-    duration = _duration_seconds(piece.video_path, tools, runner)
+    duration = duration_seconds(piece.video_path, tools, runner)
     start = 0.0 if piece.start_seconds is None else piece.start_seconds
     end = duration if piece.end_seconds is None else piece.end_seconds
     if end > duration + DURATION_TOLERANCE_SECONDS:
@@ -283,7 +283,7 @@ def _has_sound(video_path: Path, tools: MediaTools, runner: ToolRunner) -> bool:
     return bool(output.stdout.strip())
 
 
-def _duration_seconds(video_path: Path, tools: MediaTools, runner: ToolRunner) -> float:
+def duration_seconds(video_path: Path, tools: MediaTools, runner: ToolRunner) -> float:
     output = runner.run(export_commands.probe_duration(tools.ffprobe_path, video_path))
     try:
         return float(output.stdout.strip())

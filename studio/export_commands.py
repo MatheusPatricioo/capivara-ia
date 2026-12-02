@@ -461,3 +461,43 @@ def render_import_preview(
         "-c:a", "libvorbis", "-q:a", "4",
         str(output_path),
     ]  # fmt: skip
+
+
+# The trimmer's copy of a video: small and at a low frame rate, so it is made in seconds
+# (Theora encodes on one core) and seeks at once; any shape kept. 15 frames a second are
+# plenty to choose where to cut.
+PROXY_MAX_SIDE = 360
+PROXY_FPS = 15
+FILMSTRIP_FRAME_SIDE = 96
+
+
+def render_clip_proxy(
+    ffmpeg_path: str,
+    video_path: Path,
+    seconds: float,
+    frame_count: int,
+    proxy_path: Path,
+    filmstrip_path: Path,
+) -> list[str]:
+    """In one run, so the video is decoded once: a light Ogg Theora copy of it, with its
+    sound when it has one (the "?" lets a silent video through), because Godot plays only
+    Theora; and frame_count frames spread evenly over it, each cropped to a square, side by
+    side in one PNG: the strip under the trimmer's handles."""
+    side = FILMSTRIP_FRAME_SIDE
+    graph = (
+        f"[0:v]fps={PROXY_FPS},scale={PROXY_MAX_SIDE}:{PROXY_MAX_SIDE}:"
+        "force_original_aspect_ratio=decrease:force_divisible_by=2,split=2[proxy][frames];"
+        f"[frames]fps={frame_count}/{seconds:.3f},"
+        f"scale={side}:{side}:force_original_aspect_ratio=increase,crop={side}:{side},"
+        f"tile={frame_count}x1[filmstrip]"
+    )
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(video_path),
+        "-filter_complex", graph,
+        "-map", "[proxy]", "-map", "0:a:0?",
+        "-c:v", "libtheora", "-q:v", "5", "-c:a", "libvorbis", "-q:a", "3",
+        str(proxy_path),
+        "-map", "[filmstrip]", "-frames:v", "1", "-update", "1",
+        str(filmstrip_path),
+    ]  # fmt: skip
