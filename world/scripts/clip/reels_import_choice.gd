@@ -25,12 +25,16 @@ var pieces: Array[Piece] = []
 ## A narration recorded apart, or "" for the video's own sound.
 var voice_path: String = ""
 var sound: ReelsSoundChoice = ReelsSoundChoice.new()
+## Where in the song the music starts (only for an import: --musica-de).
+var music_start_seconds: float = 0.0
 
 
 ## Everything, for the import and the preview.
 func to_arguments() -> PackedStringArray:
 	var arguments: PackedStringArray = plan_arguments()
 	arguments.append_array(sound.to_arguments())
+	if not sound.music_path.is_empty() and music_start_seconds > 0.0:
+		arguments.append_array(["--musica-de", "%.3f" % music_start_seconds])
 	return arguments
 
 

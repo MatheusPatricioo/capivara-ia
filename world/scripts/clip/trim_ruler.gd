@@ -164,9 +164,13 @@ func _draw_ticks() -> void:
 		draw_string(font, Vector2(label_x, _height() - 2.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, TICK_FONT_SIZE, TICK_COLOR)
 
 
-## 1, 2, 5, 10... seconds between numbers: the first that leaves them room.
 func _label_step() -> int:
-	var pixels_per_second: float = size.x / maxf(duration, 1.0)
+	return label_step_for(size.x / maxf(duration, 1.0))
+
+
+## 1, 2, 5, 10... seconds between numbers: the first that leaves them room at this scale.
+## The timeline numbers its ruler the same way.
+static func label_step_for(pixels_per_second: float) -> int:
 	for step: int in LABEL_STEPS_SECONDS:
 		if step * pixels_per_second >= MIN_LABEL_SPACING:
 			return step
