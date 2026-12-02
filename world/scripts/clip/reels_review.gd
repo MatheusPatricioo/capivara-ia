@@ -31,8 +31,8 @@ const LAYER: int = 6
 ## Her model writes the post on the brain's machine: a local model can take a while.
 const SUGGESTION_TIMEOUT_SECONDS: float = 120.0
 const VIDEO_MAX_HEIGHT: float = 720.0
-## Room for the panel's padding, the ruler and its label below the video.
-const SCREEN_MARGIN: float = 250.0
+## Room for the panel's padding, the ruler, its label and the download button below the video.
+const SCREEN_MARGIN: float = 300.0
 ## A cut this small is no cut: the ruler's handles are never that precise.
 const NO_CUT_SECONDS: float = 0.01
 const NO_CUT_TEMPLATE: String = "Sem corte · %s s"
@@ -65,6 +65,11 @@ const DISABLED_TEXT_ALPHA: float = 0.35
 const TIGHT_SUFFIX: String = "-curto"
 const APPLY_FAILED_TEMPLATE: String = "Não consegui aplicar a legenda: %s"
 const SAVE_FAILED_TEXT: String = "Não consegui salvar a legenda.srt."
+const DOWNLOAD_TEXT: String = "Baixar vídeo"
+## The ruler only cuts when posting: the copy is the whole edited video.
+const DOWNLOAD_TOOLTIP: String = "Salva uma cópia do vídeo editado (sem o corte da régua)"
+const DOWNLOADED_TEMPLATE: String = "Vídeo salvo em %s"
+const DOWNLOAD_FAILED_TEMPLATE: String = "Não consegui salvar o vídeo: %s"
 const TITLE_FONT_SIZE: int = 22
 const FONT_SIZE: int = 15
 const BACKDROP_COLOR: Color = Color(0.0, 0.0, 0.0, 0.72)
@@ -102,6 +107,8 @@ var _caption_blocks: Array[CaptionFile.Block] = []
 var _caption_edits: Array[LineEdit] = []
 var _apply_button: Button
 var _tighten_button: Button
+var _download_button: Button
+var _download: ReelsVideoDownload = ReelsVideoDownload.new()
 var _tabs: TabContainer
 var _sound: ReelsSoundControls
 ## What the status says while the studio works: applying captions or shortening.
@@ -137,6 +144,7 @@ func open(take: EditedTake) -> void:
 	_play(take.review_video_path)
 	_load_video_captions(take)
 	_tighten_button.disabled = _is_tight(take)
+	_download_button.disabled = false
 	show()
 	_ask_for_suggestion(take, _open_count)
 
@@ -350,6 +358,8 @@ func _start_busy(template: String) -> void:
 	_tighten_button.disabled = true
 	_discard_button.disabled = true
 	_post_button.disabled = true
+	# The studio is rewriting the final MP4: a copy now could be half written.
+	_download_button.disabled = true
 	for edit: LineEdit in _caption_edits:
 		edit.editable = false
 	_sound.set_enabled(false)
@@ -371,6 +381,7 @@ static func _duration_text(seconds: float) -> String:
 func _finish_applying(message: String) -> void:
 	_is_applying = false
 	_discard_button.disabled = false
+	_download_button.disabled = false
 	_tighten_button.disabled = _is_tight(_take)
 	_post_button.disabled = not _caption_field.editable
 	for edit: LineEdit in _caption_edits:
@@ -440,6 +451,17 @@ func _build() -> void:
 	_cut_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cut_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	preview.add_child(_cut_label)
+
+	_download_button = _button(DOWNLOAD_TEXT, DISCARD_COLOR, DISCARD_HOVER_COLOR)
+	_download_button.tooltip_text = DOWNLOAD_TOOLTIP
+	_download_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_download_button.pressed.connect(func() -> void:
+		_download.choose_destination(self, _take.final_path))
+	preview.add_child(_download_button)
+	_download.saved.connect(func(destination_path: String) -> void:
+		_status.text = DOWNLOADED_TEMPLATE % destination_path)
+	_download.failed.connect(func(reason: String) -> void:
+		_status.text = DOWNLOAD_FAILED_TEMPLATE % reason)
 	_fit_video()
 	get_viewport().size_changed.connect(_fit_video)
 
