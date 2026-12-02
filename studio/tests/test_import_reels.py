@@ -1,0 +1,56 @@
+from pathlib import Path
+
+import pytest
+
+from studio.import_reels import parse_arguments, parse_piece_range, video_pieces
+from studio.reels_importing import VideoPiece
+
+WALK = Path("passeio.mp4")
+FOLDERS = Path("pastas.mp4")
+
+
+def test_a_range_keeps_its_start_and_end() -> None:
+    assert parse_piece_range("12-18") == (12.0, 18.0)
+
+
+def test_a_range_without_an_end_goes_to_the_end_of_the_video() -> None:
+    assert parse_piece_range("12-") == (12.0, None)
+
+
+def test_a_range_without_a_start_begins_at_the_start_of_the_video() -> None:
+    assert parse_piece_range("-18") == (None, 18.0)
+
+
+def test_a_comma_works_as_the_decimal_point() -> None:
+    assert parse_piece_range("2,5-4") == (2.5, 4.0)
+
+
+def test_a_range_without_a_dash_is_reported() -> None:
+    with pytest.raises(ValueError, match="DE-ATE"):
+        parse_piece_range("12")
+
+
+def test_a_range_with_words_is_reported() -> None:
+    with pytest.raises(ValueError, match="doze"):
+        parse_piece_range("doze-18")
+
+
+def test_videos_without_a_range_go_in_whole() -> None:
+    assert video_pieces([WALK, FOLDERS], []) == (VideoPiece(WALK), VideoPiece(FOLDERS))
+
+
+def test_a_range_cuts_only_the_video_with_its_number() -> None:
+    pieces = video_pieces([WALK, FOLDERS], [["2", "12-18"]])
+
+    assert pieces == (VideoPiece(WALK), VideoPiece(FOLDERS, 12.0, 18.0))
+
+
+def test_a_range_for_a_video_that_does_not_exist_is_reported() -> None:
+    with pytest.raises(ValueError, match="não existe o vídeo 3"):
+        video_pieces([WALK, FOLDERS], [["3", "12-18"]])
+
+
+def test_the_terminal_takes_several_videos_and_ranges() -> None:
+    options = parse_arguments(["passeio.mp4", "pastas.mp4", "--trecho", "2", "-18"])
+
+    assert (options.videos, options.trecho) == ([WALK, FOLDERS], [["2", "-18"]])

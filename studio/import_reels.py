@@ -1,8 +1,12 @@
 """Imports a video recorded outside the world as a Reels take, to caption and post it.
 
-    python -m studio.import_reels D:\\videos\\passeio.mp4 [--audio D:\\videos\\voz.wav]
-        [--musica D:\\musicas\\trilha.mp3] [--volume-voz 100] [--volume-video 100]
-        [--volume-musica 20]
+    python -m studio.import_reels D:\\videos\\passeio.mp4 [D:\\videos\\pastas.mp4 ...]
+        [--trecho 2 12-18] [--audio D:\\videos\\voz.wav] [--musica D:\\musicas\\trilha.mp3]
+        [--volume-voz 100] [--volume-video 100] [--volume-musica 20]
+
+Several videos play one after the other, in the order given. --trecho VIDEO DE-ATE keeps
+only a piece of one of them (counted from 1), in seconds: "12-18", "12-" (to the end) or
+"-18" (from the start). Without it, the whole video goes in.
 
 With --audio, that audio is the narration (a voice recorded apart, over the video, both
 starting together) and the video's own sound plays under it. Without it, the video's own
@@ -21,16 +25,72 @@ from pathlib import Path
 
 from studio.ffmpeg_tools import StudioToolError, SubprocessRunner
 from studio.mix_levels import MAX_PERCENT, MixLevels, MixLevelsError
-from studio.reels_importing import ImportSources, MediaTools, ReelsImportError, import_take
+from studio.reels_importing import (
+    ImportSources,
+    MediaTools,
+    ReelsImportError,
+    VideoPiece,
+    import_take,
+)
 from studio.settings import StudioSettings
 
 # The last line, for programs that run this one (the world's Reels mode).
 IMPORTED_TAKE_PREFIX = "IMPORTED_TAKE="
 
+PieceRange = tuple[float | None, float | None]
+
+
+def parse_piece_range(text: str) -> PieceRange:
+    """'12-18' -> (12, 18); '12-' -> (12, None); '-18' -> (None, 18). A comma works as the
+    decimal point too: '2,5-4'."""
+    start_text, separator, end_text = text.partition("-")
+    if not separator:
+        raise ValueError(f"Trecho sem '-': {text} (use DE-ATE, como 12-18).")
+    return _optional_seconds(start_text), _optional_seconds(end_text)
+
+
+def _optional_seconds(text: str) -> float | None:
+    stripped = text.strip().replace(",", ".")
+    if not stripped:
+        return None
+    try:
+        return float(stripped)
+    except ValueError as error:
+        raise ValueError(
+            f"Não entendi o tempo {text!r} (use segundos, como 12 ou 12,5)."
+        ) from error
+
+
+def video_pieces(video_paths: list[Path], ranges: list[list[str]]) -> tuple[VideoPiece, ...]:
+    """The videos as pieces, each cut by its --trecho (VIDEO is counted from 1)."""
+    cut_by_number: dict[int, PieceRange] = {}
+    for number_text, range_text in ranges:
+        number = int(number_text) if number_text.isdigit() else 0
+        if not 1 <= number <= len(video_paths):
+            raise ValueError(f"--trecho {number_text}: não existe o vídeo {number_text}.")
+        cut_by_number[number] = parse_piece_range(range_text)
+    return tuple(
+        VideoPiece(path, *cut_by_number.get(number, (None, None)))
+        for number, path in enumerate(video_paths, start=1)
+    )
+
 
 def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Importa um vídeo como take do Reels.")
-    parser.add_argument("video", type=Path, help="O vídeo gravado (mp4, mov...).")
+    parser.add_argument(
+        "videos",
+        type=Path,
+        nargs="+",
+        help="Os vídeos gravados (mp4, mov...), na ordem em que tocam, emendados.",
+    )
+    parser.add_argument(
+        "--trecho",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("VIDEO", "DE-ATE"),
+        help="Usa só um trecho de um vídeo, em segundos: --trecho 2 12-18 (12-, -18).",
+    )
     parser.add_argument(
         "--audio",
         type=Path,
@@ -62,15 +122,16 @@ def main(arguments: list[str] | None = None) -> int:
     print("Importando (imagem em 1080x1920 e o som separado em partes)...")
     try:
         levels = MixLevels(options.volume_voz, options.volume_video, options.volume_musica)
+        pieces = video_pieces(options.videos, options.trecho)
         take = import_take(
-            ImportSources(options.video, options.audio, options.musica),
+            ImportSources(pieces, options.audio, options.musica),
             settings.clips_dir,
             datetime.now(),
             MediaTools(settings.ffmpeg_path, settings.ffprobe_path),
             SubprocessRunner(),
             levels,
         )
-    except (ReelsImportError, MixLevelsError, StudioToolError) as error:
+    except (ReelsImportError, MixLevelsError, StudioToolError, ValueError) as error:
         print(f"Erro: {error}")
         return 1
     print(f"Take: {take.mixed_path}")

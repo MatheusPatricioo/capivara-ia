@@ -22,16 +22,52 @@ FIT_TO_FRAME = (
     f"pad={FRAME_WIDTH}:{FRAME_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
 )
 ASS_FILE_NAME = "legenda.ass"
+
+
 # An imported video that is not 9:16 goes in whole, centered over a blurred, zoomed copy of
 # itself, instead of black bars or cut sides. A vertical phone video simply fills the frame.
-BLURRED_FILL = (
-    "split=2[back][front];"
-    f"[back]scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=increase,"
-    f"crop={FRAME_WIDTH}:{FRAME_HEIGHT},boxblur=20:2[blurred];"
-    f"[front]scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=decrease:"
-    "force_divisible_by=2[fitted];"
-    "[blurred][fitted]overlay=(W-w)/2:(H-h)/2,setsar=1"
-)
+def blurred_fill(input_label: str, output_label: str) -> str:
+    """The filter graph that fits one video to the frame. Each label is unique per piece,
+    so several pieces can be fitted in the same graph."""
+    back, front = f"back_{output_label}", f"front_{output_label}"
+    blurred, fitted = f"blurred_{output_label}", f"fitted_{output_label}"
+    return (
+        f"[{input_label}]split=2[{back}][{front}];"
+        f"[{back}]scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=increase,"
+        f"crop={FRAME_WIDTH}:{FRAME_HEIGHT},boxblur=20:2[{blurred}];"
+        f"[{front}]scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=decrease:"
+        f"force_divisible_by=2[{fitted}];"
+        f"[{blurred}][{fitted}]overlay=(W-w)/2:(H-h)/2,setsar=1"
+        f",fps={FPS},format=yuv420p,setpts=PTS-STARTPTS[{output_label}]"
+    )
+
+
+@dataclass(frozen=True)
+class VideoCut:
+    """The part of a video that goes into an imported take: `seconds` long, from
+    `start_seconds` on."""
+
+    video_path: Path
+    start_seconds: float
+    seconds: float
+    has_sound: bool
+
+
+def _cut_inputs(cuts: list[VideoCut]) -> list[str]:
+    """Each video read only over its cut: -ss and -t before -i seek straight to it."""
+    inputs: list[str] = []
+    for cut in cuts:
+        inputs += [
+            "-ss", f"{cut.start_seconds:.3f}", "-t", f"{cut.seconds:.3f}",
+            "-i", str(cut.video_path),
+        ]  # fmt: skip
+    return inputs
+
+
+def _joined(labels: list[str], is_video: bool, output_label: str) -> str:
+    video_count, audio_count = (1, 0) if is_video else (0, 1)
+    inputs = "".join(f"[{label}]" for label in labels)
+    return f"{inputs}concat=n={len(labels)}:v={video_count}:a={audio_count}[{output_label}]"
 
 
 REVIEW_VIDEO_WIDTH = 540
@@ -68,14 +104,50 @@ def probe_duration(ffprobe_path: str, media_path: Path) -> list[str]:
     ]  # fmt: skip
 
 
-def import_picture(ffmpeg_path: str, video_path: Path, output_path: Path) -> list[str]:
-    """Any video as the silent picture of a Reels take: 1080x1920 at 30 FPS, in H.264."""
+def import_picture(ffmpeg_path: str, cuts: list[VideoCut], output_path: Path) -> list[str]:
+    """The cuts of any videos, one after the other, as the silent picture of a Reels take:
+    1080x1920 at 30 FPS, in H.264."""
+    fitted = [blurred_fill(f"{index}:v", f"picture{index}") for index in range(len(cuts))]
+    labels = [f"picture{index}" for index in range(len(cuts))]
+    graph = ";".join([*fitted, _joined(labels, is_video=True, output_label="video")])
     return [
         ffmpeg_path, "-y", "-v", "error",
-        "-i", str(video_path),
-        "-filter_complex", f"[0:v]{BLURRED_FILL},fps={FPS},format=yuv420p[video]",
+        *_cut_inputs(cuts),
+        "-filter_complex", graph,
         "-map", "[video]", "-an",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS),
+        str(output_path),
+    ]  # fmt: skip
+
+
+def import_videos_sound(
+    ffmpeg_path: str, cuts: list[VideoCut], output_path: Path, seconds: float
+) -> list[str]:
+    """The sound of the cuts, one after the other, as a WAV exactly `seconds` long. Each
+    cut's sound is padded to its own length, and a silent video becomes silence, so every
+    cut's sound starts together with its picture."""
+    pieces: list[str] = []
+    for index, cut in enumerate(cuts):
+        length = f"{cut.seconds:.3f}"
+        if cut.has_sound:
+            pieces.append(
+                f"[{index}:a:0]aresample={AUDIO_SAMPLE_RATE},"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"apad,atrim=duration={length},asetpts=PTS-STARTPTS[sound{index}]"
+            )
+        else:
+            pieces.append(
+                f"anullsrc=r={AUDIO_SAMPLE_RATE}:cl=stereo,atrim=duration={length}[sound{index}]"
+            )
+    labels = [f"sound{index}" for index in range(len(cuts))]
+    graph = ";".join([*pieces, _joined(labels, is_video=False, output_label="sound")])
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        *_cut_inputs(cuts),
+        "-filter_complex", graph,
+        "-map", "[sound]", "-vn",
+        "-t", f"{seconds:.3f}",
+        "-ar", str(AUDIO_SAMPLE_RATE), "-c:a", "pcm_s16le",
         str(output_path),
     ]  # fmt: skip
 

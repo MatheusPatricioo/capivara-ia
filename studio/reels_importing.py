@@ -1,6 +1,10 @@
 """Turns a video recorded outside the world into a Reels take, so it goes through the same
 edit as a take recorded in Reels mode: captions, review, tightening, posting.
 
+The video can be several videos joined one after the other (a narration longer than the
+first video goes on over the next), and each one can be cut to only a piece of it (from,
+to). Below, "the video" means those pieces joined.
+
 A take is made of parts (see reels_take). Importing writes those parts from her creator's
 files:
 
@@ -12,7 +16,8 @@ files:
   saved in the clip's folder (mixagem.json).
 
 Every sound is cut or padded to the length of the video, starting at the same instant, so
-an audio recorded over the video stays in sync. The files given are only read.
+an audio recorded over the video stays in sync. A piece without sound is silence over its
+own length, so the pieces after it stay in sync too. The files given are only read.
 
 change_sound brings a song into a take already made (or takes it out) and saves new
 volumes, from the review screen, before the take is edited again.
@@ -26,9 +31,13 @@ from pathlib import Path
 
 from studio import export_commands
 from studio.clip_folder import ClipFolder
+from studio.export_commands import VideoCut
 from studio.finalizing import ToolRunner
 from studio.mix_levels import MixLevels, load_mix_levels, save_mix_levels
 from studio.reels_take import MUSIC_SUFFIX, ReelsTake
+
+# ffprobe rounds a duration: a piece may end a few milliseconds after it.
+DURATION_TOLERANCE_SECONDS = 0.05
 
 TAKE_NAME_FORMAT = "reels-%Y-%m-%d-%H%M%S"
 """The same name the world gives a take recorded in Reels mode."""
@@ -39,8 +48,29 @@ class ReelsImportError(Exception):
 
 
 @dataclass(frozen=True)
-class ImportSources:
+class VideoPiece:
+    """A video and the piece of it that goes into the take. None: from its start, or to
+    its end."""
+
     video_path: Path
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        start = 0.0 if self.start_seconds is None else self.start_seconds
+        if start < 0:
+            raise ReelsImportError(f"O trecho de {self.video_path.name} começa antes do 0 s.")
+        if self.end_seconds is not None and self.end_seconds <= start:
+            raise ReelsImportError(
+                f"O trecho de {self.video_path.name} termina em {_seconds(self.end_seconds)}, "
+                f"antes de começar ({_seconds(start)})."
+            )
+
+
+@dataclass(frozen=True)
+class ImportSources:
+    videos: tuple[VideoPiece, ...]
+    """The pieces, in the order they play. At least one."""
     voice_path: Path | None = None
     """A voice recorded apart, over the video. None: the video's own sound is the voice."""
     music_path: Path | None = None
@@ -71,10 +101,10 @@ def import_take(
     take_path = imported_take_path(clips_dir, moment)
     if take_path.exists():
         raise ReelsImportError(f"Já existe um take chamado {take_path.name}: tente de novo.")
-    video_has_sound = _has_sound(sources.video_path, tools, runner)
+    cuts = [_cut_of(piece, tools, runner) for piece in sources.videos]
+    video_has_sound = any(cut.has_sound for cut in cuts)
     if sources.voice_path is None and not video_has_sound:
         raise ReelsImportError("O vídeo não tem som: importe também o áudio com a sua voz.")
-    seconds = _duration_seconds(sources.video_path, tools, runner)
     keeps_video_sound = sources.voice_path is not None and video_has_sound
     take = ReelsTake.parts_for(
         take_path,
@@ -83,7 +113,7 @@ def import_take(
     )
     clips_dir.mkdir(parents=True, exist_ok=True)
     with _removing_parts_on_failure(take):
-        _write_parts(sources, take, seconds, tools.ffmpeg_path, runner)
+        _write_parts(sources, cuts, take, tools.ffmpeg_path, runner)
     if levels is not None:
         save_mix_levels(levels, ClipFolder(take_path, clips_dir).path)
     return take
@@ -145,17 +175,43 @@ def _save_changed_levels(folder_path: Path, change: SoundChange) -> None:
     save_mix_levels(levels, folder_path)
 
 
+def _cut_of(piece: VideoPiece, tools: MediaTools, runner: ToolRunner) -> VideoCut:
+    """The piece measured against its video: where it starts and how long it lasts."""
+    duration = _duration_seconds(piece.video_path, tools, runner)
+    start = 0.0 if piece.start_seconds is None else piece.start_seconds
+    end = duration if piece.end_seconds is None else piece.end_seconds
+    if end > duration + DURATION_TOLERANCE_SECONDS:
+        raise ReelsImportError(
+            f"{piece.video_path.name} tem {_seconds(duration)}, "
+            f"mas o trecho vai até {_seconds(end)}."
+        )
+    if start >= duration:
+        raise ReelsImportError(
+            f"{piece.video_path.name} tem {_seconds(duration)}, "
+            f"mas o trecho começa em {_seconds(start)}."
+        )
+    has_sound = _has_sound(piece.video_path, tools, runner)
+    return VideoCut(piece.video_path, start, min(end, duration) - start, has_sound)
+
+
 def _write_parts(
-    sources: ImportSources, take: ReelsTake, seconds: float, ffmpeg_path: str, runner: ToolRunner
+    sources: ImportSources,
+    cuts: list[VideoCut],
+    take: ReelsTake,
+    ffmpeg_path: str,
+    runner: ToolRunner,
 ) -> None:
-    runner.run(export_commands.import_picture(ffmpeg_path, sources.video_path, take.video_path))
-    voice_source = sources.video_path if sources.voice_path is None else sources.voice_path
-    runner.run(export_commands.import_audio(ffmpeg_path, voice_source, take.voice_path, seconds))
+    seconds = sum(cut.seconds for cut in cuts)
+    runner.run(export_commands.import_picture(ffmpeg_path, cuts, take.video_path))
+    if sources.voice_path is None:
+        runner.run(export_commands.import_videos_sound(ffmpeg_path, cuts, take.voice_path, seconds))
+    else:
+        runner.run(
+            export_commands.import_audio(ffmpeg_path, sources.voice_path, take.voice_path, seconds)
+        )
     if take.game_audio_path is not None:
         runner.run(
-            export_commands.import_audio(
-                ffmpeg_path, sources.video_path, take.game_audio_path, seconds
-            )
+            export_commands.import_videos_sound(ffmpeg_path, cuts, take.game_audio_path, seconds)
         )
     if sources.music_path is not None and take.music_path is not None:
         runner.run(
@@ -169,7 +225,10 @@ def _write_parts(
 
 
 def _check_files_exist(sources: ImportSources) -> None:
-    for path in [sources.video_path, sources.voice_path, sources.music_path]:
+    if not sources.videos:
+        raise ReelsImportError("Escolha pelo menos um vídeo.")
+    video_paths = [piece.video_path for piece in sources.videos]
+    for path in [*video_paths, sources.voice_path, sources.music_path]:
         if path is not None and not path.is_file():
             raise ReelsImportError(f"Arquivo não encontrado: {path}")
 
@@ -187,6 +246,11 @@ def _duration_seconds(video_path: Path, tools: MediaTools, runner: ToolRunner) -
         raise ReelsImportError(
             f"Não consegui ler a duração de {video_path.name}: é mesmo um vídeo?"
         ) from error
+
+
+def _seconds(seconds: float) -> str:
+    """'8 s', '12,5 s': how a time reads in a message."""
+    return f"{seconds:g}".replace(".", ",") + " s"
 
 
 @contextmanager

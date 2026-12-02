@@ -170,6 +170,12 @@ python -m studio.import_reels D:\videos\passeio.mp4 --audio D:\videos\voz.m4a --
 python -m studio.edit_reels D:\clipes\reels-<momento>.mp4
 ```
 
+**Emendar vídeos e usar só um trecho.** Quando a narração é mais longa que o vídeo, dá pra emendar outros vídeos depois dele: passe vários vídeos, na ordem em que vão tocar. `--trecho VIDEO DE-ATE` usa só um pedaço de um deles (contando a partir de 1), em segundos: `12-18`, `12-` (até o fim) ou `-18` (desde o começo). Funciona também no primeiro vídeo. Cada trecho é encaixado em 1080x1920 do mesmo jeito, e o take dura a soma dos trechos: a narração e a música são cortadas ou completadas até essa duração. Um trecho sem som vira silêncio, então o som dos trechos seguintes continua sincronizado. Um trecho que passa do fim do vídeo, ou que termina antes de começar, é recusado com uma mensagem dizendo qual. Por enquanto, só pelo terminal:
+
+```powershell
+python -m studio.import_reels D:\videos\passeio.mp4 D:\videos\pastas.mp4 --trecho 2 12-18 --audio D:\videos\voz.m4a
+```
+
 **Música e volumes.** Uma música toca por baixo do take inteiro. Ela fica mais baixa enquanto você fala, como o som do jogo, e termina com um fade-out de 2 s. Cada som tem um volume de 0 a 200%: **voz** (100%), **vídeo** (o som original do vídeo, ou do jogo, 100%) e **música** (20%, porque uma música vem masterizada bem mais alta que uma voz). Os volumes são um equilíbrio entre os sons, e o vídeo final continua em cerca de -14 LUFS: baixar a música deixa a voz mais em destaque, sem deixar o vídeo mais baixo. Eles ficam no `mixagem.json` da pasta do clipe (`{"voz": 100, "som_do_video": 100, "musica": 20}`). Depois do take pronto, a seção **Som** da aba **Edição** mostra a música e os volumes atuais: troque a música, tire-a com ✕ ou mexa nos sliders e clique em **Aplicar edição**. O estúdio refaz o vídeo sem transcrever de novo e mantém a legenda corrigida. Pelo terminal: `python -m studio.edit_reels D:\clipes\reels-<momento>.mp4 --musica D:\musicas\outra.mp3 --volume-musica 15` (ou `--sem-musica`). Ao encurtar um take, a música vai junto sem ser cortada nem acelerada, e os volumes também.
 
 **Configurar o Instagram (uma vez).** A publicação usa a Content Publishing API da Meta, que é gratuita, no fluxo *Facebook Login*. É o único que aceita enviar o arquivo do seu computador (upload resumível); o outro fluxo só aceita um vídeo num link público. Você precisa de:

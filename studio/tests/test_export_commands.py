@@ -4,9 +4,11 @@ import pytest
 
 from studio.export_commands import (
     BackgroundMusic,
+    VideoCut,
     filter_path,
     import_audio,
     import_picture,
+    import_videos_sound,
     measure_mix,
     mux_scene,
     render_final,
@@ -137,16 +139,51 @@ def test_the_review_video_is_theora_for_godot() -> None:
     assert "-c:v libtheora" in " ".join(arguments)
 
 
+WHOLE_WALK = VideoCut(Path("passeio.mov"), 0.0, 8.0, has_sound=True)
+SILENT_FOLDERS_PIECE = VideoCut(Path("pastas.mp4"), 12.0, 6.0, has_sound=False)
+JOINED = [WHOLE_WALK, SILENT_FOLDERS_PIECE]
+
+
 def test_an_imported_picture_is_fitted_over_a_blurred_copy_of_itself() -> None:
-    arguments = import_picture("ffmpeg", Path("passeio.mov"), Path("reels-1.video.mp4"))
+    arguments = import_picture("ffmpeg", [WHOLE_WALK], Path("reels-1.video.mp4"))
 
     assert "boxblur" in graph_of(arguments) and "overlay=(W-w)/2:(H-h)/2" in graph_of(arguments)
 
 
 def test_an_imported_picture_is_silent() -> None:
-    arguments = import_picture("ffmpeg", Path("passeio.mov"), Path("reels-1.video.mp4"))
+    arguments = import_picture("ffmpeg", [WHOLE_WALK], Path("reels-1.video.mp4"))
 
     assert "-an" in arguments
+
+
+def test_each_imported_video_is_read_only_over_its_cut() -> None:
+    arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"))
+
+    assert "-ss 12.000 -t 6.000 -i pastas.mp4" in " ".join(arguments)
+
+
+def test_the_imported_pieces_are_joined_in_order() -> None:
+    arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"))
+
+    assert "[picture0][picture1]concat=n=2:v=1:a=0[video]" in graph_of(arguments)
+
+
+def test_a_silent_piece_becomes_silence_as_long_as_it() -> None:
+    arguments = import_videos_sound("ffmpeg", JOINED, Path("reels-1.voice.wav"), 14.0)
+
+    assert "anullsrc=r=48000:cl=stereo,atrim=duration=6.000" in graph_of(arguments)
+
+
+def test_a_piece_sound_is_padded_to_the_piece_so_the_next_stays_in_sync() -> None:
+    arguments = import_videos_sound("ffmpeg", JOINED, Path("reels-1.voice.wav"), 14.0)
+
+    assert "apad,atrim=duration=8.000" in graph_of(arguments)
+
+
+def test_the_joined_sound_lasts_exactly_the_given_length() -> None:
+    arguments = import_videos_sound("ffmpeg", JOINED, Path("reels-1.voice.wav"), 14.0)
+
+    assert "-t 14.000" in " ".join(arguments)
 
 
 def test_an_imported_sound_is_padded_and_cut_to_the_given_length() -> None:

@@ -12,6 +12,7 @@ from studio.reels_importing import (
     MediaTools,
     ReelsImportError,
     SoundChange,
+    VideoPiece,
     change_sound,
     import_take,
 )
@@ -22,20 +23,29 @@ MOMENT = datetime(2026, 12, 1, 10, 15, 0)
 
 
 class FakeRunner:
-    """Answers like ffprobe (the video lasts 8 s and has sound unless told otherwise) and
+    """Answers like ffprobe (every video lasts 8 s and has sound unless told otherwise) and
     like ffmpeg, writing a small file wherever a command writes one."""
 
-    def __init__(self, video_has_sound: bool = True, duration: str = VIDEO_SECONDS) -> None:
+    def __init__(
+        self,
+        video_has_sound: bool = True,
+        duration: str = VIDEO_SECONDS,
+        silent_video_names: tuple[str, ...] = (),
+    ) -> None:
         self.calls: list[list[str]] = []
         self._video_has_sound = video_has_sound
         self._duration = duration
+        self._silent_video_names = silent_video_names
 
     def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
         self.calls.append(arguments)
         if "format=duration" in arguments:
             return ToolOutput(self._duration, "")
         if arguments[0] == "ffprobe":
-            return ToolOutput("1\n" if self._video_has_sound else "", "")
+            has_sound = self._video_has_sound and Path(arguments[-1]).name not in (
+                self._silent_video_names
+            )
+            return ToolOutput("1\n" if has_sound else "", "")
         Path(arguments[-1]).write_bytes(b"part")
         return ToolOutput("", "")
 
@@ -60,6 +70,7 @@ class Importer:
     voice_path: Path
     music_path: Path
     clips_dir: Path
+    second_video_path: Path
 
     def run(
         self,
@@ -67,9 +78,10 @@ class Importer:
         with_voice: bool = True,
         with_music: bool = False,
         levels: MixLevels | None = None,
+        pieces: tuple[VideoPiece, ...] | None = None,
     ) -> ReelsTake:
         sources = ImportSources(
-            self.video_path,
+            pieces or (VideoPiece(self.video_path),),
             self.voice_path if with_voice else None,
             self.music_path if with_music else None,
         )
@@ -84,9 +96,10 @@ def importer(tmp_path: Path) -> Importer:
     video_path = recordings / "passeio.mov"
     voice_path = recordings / "voz.m4a"
     music_path = recordings / "trilha.mp3"
-    for path in [video_path, voice_path, music_path]:
+    second_video_path = recordings / "pastas.mp4"
+    for path in [video_path, voice_path, music_path, second_video_path]:
         path.write_bytes(b"recording")
-    return Importer(video_path, voice_path, music_path, tmp_path / "clipes")
+    return Importer(video_path, voice_path, music_path, tmp_path / "clipes", second_video_path)
 
 
 def test_the_take_is_named_like_one_recorded_in_the_world(importer: Importer) -> None:
@@ -201,6 +214,84 @@ def test_a_failed_import_leaves_no_half_written_take(importer: Importer) -> None
         importer.run(BrokenRunner())
 
     assert list(importer.clips_dir.iterdir()) == []
+
+
+@pytest.fixture
+def joined_pieces(importer: Importer) -> tuple[VideoPiece, ...]:
+    """The whole first video (8 s) and the piece from 2 s to 5 s of the second one."""
+    return (
+        VideoPiece(importer.video_path),
+        VideoPiece(importer.second_video_path, start_seconds=2.0, end_seconds=5.0),
+    )
+
+
+def test_joined_videos_all_go_into_the_picture(
+    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner, pieces=joined_pieces)
+
+    picture_command = runner.command_writing(take.video_path)
+    assert str(importer.video_path) in picture_command
+    assert str(importer.second_video_path) in picture_command
+
+
+def test_the_voice_lasts_as_long_as_the_joined_pieces(
+    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner, pieces=joined_pieces)
+
+    assert "-t 11.000" in " ".join(runner.command_writing(take.voice_path))
+
+
+def test_without_a_separate_audio_the_joined_videos_sound_is_the_voice(
+    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+) -> None:
+    runner = FakeRunner()
+
+    take = importer.run(runner, with_voice=False, pieces=joined_pieces)
+
+    assert str(importer.second_video_path) in runner.command_writing(take.voice_path)
+
+
+def test_one_silent_piece_does_not_stop_the_other_from_being_the_voice(
+    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+) -> None:
+    runner = FakeRunner(silent_video_names=("pastas.mp4",))
+
+    take = importer.run(runner, with_voice=False, pieces=joined_pieces)
+
+    assert "anullsrc" in " ".join(runner.command_writing(take.voice_path))
+
+
+def test_a_piece_that_ends_after_its_video_is_reported(importer: Importer) -> None:
+    piece = VideoPiece(importer.video_path, end_seconds=20.0)
+
+    with pytest.raises(ReelsImportError, match="passeio.mov tem 8 s"):
+        importer.run(FakeRunner(), pieces=(piece,))
+
+
+def test_a_piece_that_starts_after_its_video_is_reported(importer: Importer) -> None:
+    piece = VideoPiece(importer.video_path, start_seconds=9.0)
+
+    with pytest.raises(ReelsImportError, match="começa em 9 s"):
+        importer.run(FakeRunner(), pieces=(piece,))
+
+
+def test_a_piece_that_ends_before_it_starts_is_reported(importer: Importer) -> None:
+    with pytest.raises(ReelsImportError, match="antes de começar"):
+        VideoPiece(importer.video_path, start_seconds=5.0, end_seconds=3.0)
+
+
+def test_importing_without_videos_is_reported(importer: Importer) -> None:
+    sources = ImportSources(())
+    tools = MediaTools("ffmpeg", "ffprobe")
+
+    with pytest.raises(ReelsImportError, match="pelo menos um vídeo"):
+        import_take(sources, importer.clips_dir, MOMENT, tools, FakeRunner())
 
 
 @pytest.fixture
