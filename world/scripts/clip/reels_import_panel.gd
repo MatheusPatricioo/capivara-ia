@@ -4,8 +4,10 @@ extends CanvasLayer
 ## Brings in videos recorded outside the world, from the "Importar" button of Reels mode:
 ## one or more videos joined one after the other (each cut to a piece, if wanted), the
 ## narration recorded apart (optional), the music (optional) and the volume of each sound.
-## "Importar e legendar" hands them to the studio, which makes a take of them and captions
-## it like one recorded here; then the review screen opens as usual.
+## "Prévia" shows them joined and mixed, without captions (ReelsImportPreview), to check
+## that they fit; "Editar" there comes back here with everything as it was. "Importar e
+## legendar" hands them to the studio, which makes a take of them and captions it like one
+## recorded here; then the review screen opens as usual.
 ##
 ## Each change measures the files (ReelsImportStudio): the panel shows how long the video
 ## and the narration are and, when the narration is longer, how many seconds of video are
@@ -33,6 +35,8 @@ const VIDEO_ONLY_TEMPLATE: String = "Vídeo: %s"
 const COVERED_TEMPLATE: String = "Vídeo: %s · Narração: %s · O vídeo cobre a narração."
 const MISSING_TEMPLATE: String = "Vídeo: %s · Narração: %s · Faltam %s de vídeo: a última imagem fica parada até a narração acabar."
 const PLAN_FAILED_TEMPLATE: String = "⚠ %s"
+const PREVIEWING_TEXT: String = "Montando a prévia (uns segundos)…"
+const PREVIEW_FAILED_TEMPLATE: String = "Não consegui montar a prévia: %s"
 ## Less than this missing is a rounding, not a gap.
 const MISSING_TOLERANCE_SECONDS: float = 0.05
 const PLAN_COLOR: Color = Color(0.98, 0.95, 0.88)
@@ -47,7 +51,9 @@ var _plan_label: Label
 var _complete_button: Button
 var _status: Label
 var _import_button: Button
+var _preview_button: Button
 var _studio: ReelsImportStudio
+var _preview_screen: ReelsImportPreview
 var _missing_seconds: float = 0.0
 ## The plan in the panel is for these arguments; a plan for older ones is ignored.
 var _planned_arguments: PackedStringArray = []
@@ -58,13 +64,20 @@ func _ready() -> void:
 	_studio = ReelsImportStudio.new()
 	_studio.planned.connect(_on_planned)
 	_studio.plan_failed.connect(_on_plan_failed)
+	_studio.previewed.connect(_on_previewed)
+	_studio.preview_failed.connect(_on_preview_failed)
 	add_child(_studio)
+	_preview_screen = ReelsImportPreview.new()
+	_preview_screen.edit_requested.connect(show)
+	_preview_screen.import_requested.connect(_on_import_pressed)
+	add_child(_preview_screen)
 	_build()
 	hide()
 
 
+## Open while it or its preview is on screen: the world's keys wait.
 func is_open() -> bool:
-	return visible
+	return visible or _preview_screen.is_open()
 
 
 ## Starts over: one empty video, no narration, the normal sound.
@@ -115,6 +128,7 @@ func _on_choice_changed() -> void:
 	var row_without_video: int = _first_row_without_video()
 	var has_voice: bool = not _voice_row.chosen_path().is_empty()
 	_import_button.disabled = row_without_video != 0
+	_preview_button.disabled = row_without_video != 0
 	if row_without_video == 1:
 		_status.text = NO_VIDEO_TEXT
 	elif row_without_video > 1:
@@ -199,6 +213,34 @@ func _on_import_pressed() -> void:
 	import_requested.emit(chosen)
 
 
+func _on_preview_pressed() -> void:
+	if _first_row_without_video() != 0:
+		return
+	_set_buttons_enabled(false)
+	_status.text = PREVIEWING_TEXT
+	_studio.preview(choice())
+
+
+func _on_previewed(preview_path: String) -> void:
+	_set_buttons_enabled(true)
+	var has_voice: bool = not _voice_row.chosen_path().is_empty()
+	_status.text = READY_WITH_VOICE_TEXT if has_voice else READY_WITHOUT_VOICE_TEXT
+	if not visible:
+		return
+	hide()
+	_preview_screen.open(preview_path, _plan_label.text)
+
+
+func _on_preview_failed(reason: String) -> void:
+	_set_buttons_enabled(true)
+	_status.text = PREVIEW_FAILED_TEMPLATE % reason
+
+
+func _set_buttons_enabled(is_enabled: bool) -> void:
+	_preview_button.disabled = not is_enabled
+	_import_button.disabled = not is_enabled
+
+
 func _show_plan_text(text: String, color: Color) -> void:
 	_plan_label.text = text
 	_plan_label.add_theme_color_override("font_color", color)
@@ -280,6 +322,10 @@ func _build() -> void:
 	var cancel_button: Button = ReelsUiStyle.button("Cancelar")
 	cancel_button.pressed.connect(close)
 	buttons.add_child(cancel_button)
+	_preview_button = ReelsUiStyle.button("Prévia")
+	_preview_button.tooltip_text = "Monta o vídeo com a narração e a música, sem legenda, para conferir"
+	_preview_button.pressed.connect(_on_preview_pressed)
+	buttons.add_child(_preview_button)
 	_import_button = ReelsUiStyle.button("Importar e legendar", ReelsUiStyle.MAIN_COLOR, ReelsUiStyle.MAIN_HOVER_COLOR)
 	_import_button.pressed.connect(_on_import_pressed)
 	buttons.add_child(_import_button)
