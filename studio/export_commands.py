@@ -374,21 +374,25 @@ def _audio_graph(
     levels: MixLevels,
 ) -> list[str]:
     """The voice, with the game and the music each ducked under it; mix_tail runs on the
-    result. Each sound is set to its level before the mix. The mix lasts as long as the voice
-    (duration=first), which lasts as long as the take. loudnorm works at 192 kHz inside, so
-    the voice goes back to 48 kHz after it."""
-    voice = (
-        f"[1:a]{voice_filter},aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo,"
-        f"volume={levels.voice_gain:.2f}"
-    )
-    backgrounds = _background_chains(clip_has_audio, music, levels)
+    result. The mix lasts as long as the voice (duration=first), which lasts as long as the
+    take. loudnorm works at 192 kHz inside, so the voice goes back to 48 kHz after it.
+
+    Each sound is set to its level after the ducking, never before: the compressor that
+    ducks would squash a louder music back down (20% -> 100% came out only 6 dB louder, not
+    14), and a quieter voice would duck the rest less. So the ducking always hears the
+    sounds as they are, and the levels scale what comes out of it."""
+    voice = f"[1:a]{voice_filter},aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo"
+    voice_level = f"volume={levels.voice_gain:.2f}"
+    backgrounds = _background_chains(clip_has_audio, music)
     if not backgrounds:
-        return [f"{voice},{mix_tail}[audio]"]
+        return [f"{voice},{voice_level},{mix_tail}[audio]"]
     keys = "".join(f"[{name}key]" for name in backgrounds)
-    graph = [f"{voice},asplit={len(backgrounds) + 1}[voice]{keys}"]
+    graph = [f"{voice},asplit={len(backgrounds) + 1}[voicefull]{keys}"]
+    graph.append(f"[voicefull]{voice_level}[voice]")
+    gains = {"game": levels.scene_gain, "music": levels.music_gain}
     for name, chain in backgrounds.items():
         graph.append(f"{chain}[{name}]")
-        graph.append(f"[{name}][{name}key]{DUCKING}[{name}ducked]")
+        graph.append(f"[{name}][{name}key]{DUCKING},volume={gains[name]:.2f}[{name}ducked]")
     ducked = "".join(f"[{name}ducked]" for name in backgrounds)
     graph.append(
         f"[voice]{ducked}amix=inputs={len(backgrounds) + 1}:duration=first:normalize=0,"
@@ -397,21 +401,16 @@ def _audio_graph(
     return graph
 
 
-def _background_chains(
-    clip_has_audio: bool, music: BackgroundMusic | None, levels: MixLevels
-) -> dict[str, str]:
+def _background_chains(clip_has_audio: bool, music: BackgroundMusic | None) -> dict[str, str]:
     """The sounds under the voice, by label: the game (or the video's own sound) and the
-    music, each at its level."""
+    music, before their levels (set after the ducking)."""
     stereo = f"aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=stereo"
     chains: dict[str, str] = {}
     if clip_has_audio:
-        chains["game"] = f"[0:a]{stereo},volume={GAME_VOLUME_DB}dB,volume={levels.scene_gain:.2f}"
+        chains["game"] = f"[0:a]{stereo},volume={GAME_VOLUME_DB}dB"
     if music is not None:
         fade_start = max(music.clip_seconds - MUSIC_FADE_SECONDS, 0.0)
-        chains["music"] = (
-            f"[2:a]{stereo},afade=t=out:st={fade_start:.3f}:d={MUSIC_FADE_SECONDS},"
-            f"volume={levels.music_gain:.2f}"
-        )
+        chains["music"] = f"[2:a]{stereo},afade=t=out:st={fade_start:.3f}:d={MUSIC_FADE_SECONDS}"
     return chains
 
 

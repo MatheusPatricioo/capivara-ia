@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from studio.export_commands import (
+    DUCKING,
     BackgroundMusic,
     MusicPiece,
     VideoCut,
@@ -101,12 +102,16 @@ def test_the_music_fades_out_over_the_last_two_seconds(with_music: list[str]) ->
     assert "afade=t=out:st=8.000:d=2.0" in graph_of(with_music)
 
 
-def test_sets_the_music_to_its_level(with_music: list[str]) -> None:
-    assert "d=2.0,volume=0.40[music]" in graph_of(with_music)
+def test_sets_the_music_to_its_level_after_ducking_it(with_music: list[str]) -> None:
+    assert f"[music][musickey]{DUCKING},volume=0.40[musicducked]" in graph_of(with_music)
 
 
-def test_sets_the_voice_to_its_level(with_music: list[str]) -> None:
-    assert "aformat=channel_layouts=stereo,volume=1.50,asplit=3" in graph_of(with_music)
+def test_the_music_reaches_the_ducking_at_its_own_volume(with_music: list[str]) -> None:
+    assert "d=2.0[music]" in graph_of(with_music)
+
+
+def test_sets_the_voice_to_its_level_after_it_keys_the_ducking(with_music: list[str]) -> None:
+    assert "[voicefull]volume=1.50[voice]" in graph_of(with_music)
 
 
 def test_measures_the_mix_with_the_music_too() -> None:
