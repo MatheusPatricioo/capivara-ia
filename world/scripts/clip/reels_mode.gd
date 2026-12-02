@@ -377,12 +377,12 @@ func _update_import_button() -> void:
 	_import_button.visible = _is_on and not _recorder.is_recording() and not _recorder.is_saving()
 
 
-func _on_import_requested(video_path: String, voice_path: String, sound: ReelsSoundChoice) -> void:
+func _on_import_requested(choice: ReelsImportChoice) -> void:
 	if _editor.is_editing():
 		_show_edit_status(IMPORT_BUSY_TEXT, EDIT_MESSAGE_SECONDS)
 		return
-	print("Reels import: %s (narration: %s)" % [video_path, voice_path if not voice_path.is_empty() else "the video's own sound"])
-	_editor.import_take(video_path, voice_path, sound)
+	print("Reels import: %s" % " ".join(choice.to_arguments()))
+	_editor.import_take(choice)
 	_show_edit_status(IMPORTING_TEXT, 0.0)
 
 

@@ -82,10 +82,9 @@ func edit(take_path: String, sound: ReelsSoundChoice = null) -> void:
 	_worker.start(_run_studio.bind(take_path, sound_arguments))
 
 
-## Makes a take of a video recorded elsewhere (python -m studio.import_reels) and captions
-## it: imported comes once the take exists, then edited or edit_failed. voice_path is a
-## narration recorded apart, or "" to caption the video's own sound.
-func import_take(video_path: String, voice_path: String, sound: ReelsSoundChoice) -> void:
+## Makes a take of videos recorded elsewhere (python -m studio.import_reels) and captions
+## it: imported comes once the take exists, then edited or edit_failed.
+func import_take(choice: ReelsImportChoice) -> void:
 	if is_editing():
 		edit_failed.emit("Ainda estou editando outro take")
 		return
@@ -93,10 +92,8 @@ func import_take(video_path: String, voice_path: String, sound: ReelsSoundChoice
 	# Not cancellable while the take is written: a half-written take would stay behind.
 	_is_captioning = false
 	_is_cancel_wanted = false
-	var arguments: PackedStringArray = ["-m", "studio.import_reels", video_path]
-	if not voice_path.is_empty():
-		arguments.append_array(["--audio", voice_path])
-	arguments.append_array(sound.to_arguments())
+	var arguments: PackedStringArray = ["-m", "studio.import_reels"]
+	arguments.append_array(choice.to_arguments())
 	_worker = Thread.new()
 	_worker.start(_run_import.bind(arguments))
 
@@ -197,7 +194,7 @@ func _run_python(arguments: PackedStringArray) -> Dictionary:
 	# without UTF-8, Python on Windows fails to print them into the pipe.
 	OS.set_environment("PYTHONPATH", project_root)
 	OS.set_environment("PYTHONIOENCODING", "utf-8")
-	var process: Dictionary = OS.execute_with_pipe(_python_path(project_root), arguments, false)
+	var process: Dictionary = OS.execute_with_pipe(studio_python_path(project_root), arguments, false)
 	if process.is_empty():
 		return {"exit_code": -1, "printed": "", "cancelled": false}
 	var process_id: int = process["pid"]
@@ -235,7 +232,8 @@ static func _kill_process_tree(process_id: int) -> void:
 	OS.execute("taskkill", ["/T", "/F", "/PID", str(process_id)])
 
 
-static func _python_path(project_root: String) -> String:
+## The Python that runs the studio: STUDIO_PYTHON, or the project's .venv.
+static func studio_python_path(project_root: String) -> String:
 	var custom_path: String = OS.get_environment(PYTHON_ENVIRONMENT_VARIABLE)
 	return custom_path if not custom_path.is_empty() else project_root.path_join(VENV_PYTHON_RELATIVE_PATH)
 

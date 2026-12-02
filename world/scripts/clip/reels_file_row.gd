@@ -18,6 +18,7 @@ const REMOVED_TEMPLATE: String = "%s (vai sair)"
 static var _last_directory: String = ""
 
 var _placeholder: String
+var _title_label: Label
 var _filters: PackedStringArray
 var _name_label: Label
 var _choose_button: Button
@@ -33,9 +34,9 @@ func _init(title: String, placeholder: String, filters: PackedStringArray) -> vo
 	_placeholder = placeholder
 	_filters = filters
 	add_theme_constant_override("separation", 8)
-	var title_label: Label = ReelsUiStyle.label(title, ReelsUiStyle.HINT_COLOR)
-	title_label.custom_minimum_size.x = TITLE_WIDTH
-	add_child(title_label)
+	_title_label = ReelsUiStyle.label(title, ReelsUiStyle.HINT_COLOR)
+	_title_label.custom_minimum_size.x = TITLE_WIDTH
+	add_child(_title_label)
 	_name_label = ReelsUiStyle.label("")
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -54,6 +55,16 @@ func _init(title: String, placeholder: String, filters: PackedStringArray) -> vo
 ## A file chosen in this row, or "" when none was.
 func chosen_path() -> String:
 	return _chosen_path
+
+
+## Chooses a file without the window (a video joined again by "Completar com vídeo").
+func set_chosen_path(path: String) -> void:
+	_chosen_path = path
+	_show_state()
+
+
+func set_title(title: String) -> void:
+	_title_label.text = title
 
 
 ## True when the file the take already had was taken out.

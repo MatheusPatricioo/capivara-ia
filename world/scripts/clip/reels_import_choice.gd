@@ -1,0 +1,43 @@
+class_name ReelsImportChoice
+extends RefCounted
+
+## Everything chosen in the import panel: the videos (each with its piece), the narration
+## and the sound. It only carries them to the studio's command line, which python -m
+## studio.import_reels, studio.plan_import and studio.preview_import all take the same way.
+
+
+## One video and the piece of it that goes into the take.
+class Piece:
+	extends RefCounted
+
+	var video_path: String = ""
+	## As typed, in seconds ("12", "12,5"); "" is from the start / to the end. The studio
+	## reads and checks them.
+	var start_text: String = ""
+	var end_text: String = ""
+
+	func is_cut() -> bool:
+		return not start_text.strip_edges().is_empty() or not end_text.strip_edges().is_empty()
+
+
+## In the order they play.
+var pieces: Array[Piece] = []
+## A narration recorded apart, or "" for the video's own sound.
+var voice_path: String = ""
+var sound: ReelsSoundChoice = ReelsSoundChoice.new()
+
+
+## The videos first, then "--trecho N DE-ATE" for each cut one (counted from 1).
+func to_arguments() -> PackedStringArray:
+	var arguments: PackedStringArray = []
+	for piece: Piece in pieces:
+		arguments.append(piece.video_path)
+	for index: int in pieces.size():
+		var piece: Piece = pieces[index]
+		if piece.is_cut():
+			var piece_range: String = "%s-%s" % [piece.start_text.strip_edges(), piece.end_text.strip_edges()]
+			arguments.append_array(["--trecho", str(index + 1), piece_range])
+	if not voice_path.is_empty():
+		arguments.append_array(["--audio", voice_path])
+	arguments.append_array(sound.to_arguments())
+	return arguments
