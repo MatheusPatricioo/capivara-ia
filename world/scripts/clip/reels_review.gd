@@ -6,7 +6,7 @@ extends CanvasLayer
 ## brain, which writes them in her voice) wait in editable fields. "Postar" approves the
 ## post as edited, "Descartar" closes without posting. Nothing here posts by itself.
 ## The ruler under the video (TrimRuler) chooses how much of the start and the end to cut;
-## the preview loops over what stays.
+## the preview loops over what stays. A click on the video pauses it, another plays it.
 ##
 ## The form has two tabs: "Post" (what goes with the video on Instagram) and "Edição" (the
 ## video's captions and its sound: the music and the volume of each sound). "Aplicar
@@ -88,7 +88,7 @@ const FAILURE_REASONS: Dictionary = {
 
 var _take: EditedTake
 var _title: Label
-var _video: VideoStreamPlayer
+var _video: PausableVideo
 var _ruler: TrimRuler
 var _cut_label: Label
 var _caption_field: TextEdit
@@ -201,7 +201,7 @@ func _play(review_video_path: String) -> void:
 	var stream: VideoStreamTheora = VideoStreamTheora.new()
 	stream.file = _preview_copy_of(review_video_path)
 	_video.stream = stream
-	_video.play()
+	_video.play_from_start()
 	_ruler.reset(_video.get_stream_length())
 	_show_cut()
 
@@ -425,7 +425,7 @@ func _build() -> void:
 	preview.add_theme_constant_override("separation", 8)
 	columns.add_child(preview)
 
-	_video = VideoStreamPlayer.new()
+	_video = PausableVideo.new()
 	_video.expand = true
 	# Its own 9:16 width, whatever the ruler's label needs.
 	_video.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
