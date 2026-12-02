@@ -3,7 +3,11 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from studio.loudness import measuring_filter, measuring_leveled_voice_filter
+from studio.loudness import (
+    VOICE_LEVELER,
+    measuring_filter,
+    measuring_leveled_voice_filter,
+)
 from studio.mix_levels import MixLevels
 from studio.safe_area import FRAME_HEIGHT, FRAME_WIDTH
 
@@ -104,12 +108,19 @@ def probe_duration(ffprobe_path: str, media_path: Path) -> list[str]:
     ]  # fmt: skip
 
 
-def import_picture(ffmpeg_path: str, cuts: list[VideoCut], output_path: Path) -> list[str]:
+def import_picture(
+    ffmpeg_path: str, cuts: list[VideoCut], output_path: Path, frozen_seconds: float = 0.0
+) -> list[str]:
     """The cuts of any videos, one after the other, as the silent picture of a Reels take:
-    1080x1920 at 30 FPS, in H.264."""
+    1080x1920 at 30 FPS, in H.264. frozen_seconds holds the last frame that much longer,
+    for a narration longer than the videos."""
     fitted = [blurred_fill(f"{index}:v", f"picture{index}") for index in range(len(cuts))]
     labels = [f"picture{index}" for index in range(len(cuts))]
-    graph = ";".join([*fitted, _joined(labels, is_video=True, output_label="video")])
+    joined = _joined(labels, is_video=True, output_label="joined")
+    freeze = (
+        f"tpad=stop_mode=clone:stop_duration={frozen_seconds:.3f}" if frozen_seconds else "null"
+    )
+    graph = ";".join([*fitted, joined, f"[joined]{freeze}[video]"])
     return [
         ffmpeg_path, "-y", "-v", "error",
         *_cut_inputs(cuts),
@@ -140,7 +151,9 @@ def import_videos_sound(
                 f"anullsrc=r={AUDIO_SAMPLE_RATE}:cl=stereo,atrim=duration={length}[sound{index}]"
             )
     labels = [f"sound{index}" for index in range(len(cuts))]
-    graph = ";".join([*pieces, _joined(labels, is_video=False, output_label="sound")])
+    joined = _joined(labels, is_video=False, output_label="joined")
+    # Silence after the last cut, while the picture holds its last frame.
+    graph = ";".join([*pieces, joined, "[joined]apad[sound]"])
     return [
         ffmpeg_path, "-y", "-v", "error",
         *_cut_inputs(cuts),
@@ -420,5 +433,31 @@ def tighten_audio(
         "-i", str(audio_path),
         "-af", f"aselect='{expression}',asetpts=N/SR/TB,atempo={speed}",
         "-c:a", "pcm_s16le",
+        str(output_path),
+    ]  # fmt: skip
+
+
+def render_import_preview(
+    ffmpeg_path: str,
+    scene_path: Path,
+    voice_path: Path,
+    scene_has_audio: bool,
+    output_path: Path,
+    music: BackgroundMusic | None = None,
+    levels: MixLevels | None = None,
+) -> list[str]:
+    """A light Ogg Theora preview of an imported take, without captions, to hear whether the
+    sounds fit the picture before captioning: the same mix as the final video (levels,
+    ducking, the music's fade), but without measuring the loudness first, so the volume is
+    close to the final one, not the same."""
+    audio = _audio_graph(VOICE_LEVELER, scene_has_audio, LIMITER, music, levels or MixLevels())
+    video = f"[0:v]scale={REVIEW_VIDEO_WIDTH}:-2[video]"
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        *_audio_inputs(scene_path, voice_path, music),
+        "-filter_complex", ";".join([video, *audio]),
+        "-map", "[video]", "-map", "[audio]",
+        "-c:v", "libtheora", "-q:v", "6",
+        "-c:a", "libvorbis", "-q:a", "4",
         str(output_path),
     ]  # fmt: skip

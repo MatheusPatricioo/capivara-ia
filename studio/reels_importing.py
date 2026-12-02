@@ -15,9 +15,12 @@ files:
 - a song, if chosen, plays under it all (.music.wav), and the volume of each sound is
   saved in the clip's folder (mixagem.json).
 
-Every sound is cut or padded to the length of the video, starting at the same instant, so
+Every sound is cut or padded to the length of the take, starting at the same instant, so
 an audio recorded over the video stays in sync. A piece without sound is silence over its
-own length, so the pieces after it stay in sync too. The files given are only read.
+own length, so the pieces after it stay in sync too. A separate narration longer than the
+video is never cut: the take lasts as long as it, and the video's last frame holds still
+until it ends (plan_import tells how many seconds of video are missing, to join more).
+The files given are only read.
 
 change_sound brings a song into a take already made (or takes it out) and saves new
 volumes, from the review screen, before the take is edited again.
@@ -78,6 +81,34 @@ class ImportSources:
 
 
 @dataclass(frozen=True)
+class ImportPlan:
+    """The import measured before anything is written: how long each piece is and how much
+    video the narration still needs."""
+
+    cuts: tuple[VideoCut, ...]
+    narration_seconds: float | None
+    """The separate narration's length. None: the video's own sound is the narration."""
+
+    @property
+    def video_seconds(self) -> float:
+        return sum(cut.seconds for cut in self.cuts)
+
+    @property
+    def seconds(self) -> float:
+        """The take's length: the video's, or the narration's when it is longer."""
+        return max(self.video_seconds, self.narration_seconds or 0.0)
+
+    @property
+    def missing_video_seconds(self) -> float:
+        """How long the last frame holds still at the end, while the narration goes on."""
+        return self.seconds - self.video_seconds
+
+    @property
+    def video_has_sound(self) -> bool:
+        return any(cut.has_sound for cut in self.cuts)
+
+
+@dataclass(frozen=True)
 class MediaTools:
     ffmpeg_path: str
     ffprobe_path: str
@@ -97,15 +128,13 @@ def import_take(
 ) -> ReelsTake:
     """Writes the take's parts in clips_dir and returns the take, ready to be edited.
     levels, when given, are saved in the take's clip folder for its edit."""
-    _check_files_exist(sources)
     take_path = imported_take_path(clips_dir, moment)
     if take_path.exists():
         raise ReelsImportError(f"Já existe um take chamado {take_path.name}: tente de novo.")
-    cuts = [_cut_of(piece, tools, runner) for piece in sources.videos]
-    video_has_sound = any(cut.has_sound for cut in cuts)
-    if sources.voice_path is None and not video_has_sound:
+    plan = plan_import(sources, tools, runner)
+    if sources.voice_path is None and not plan.video_has_sound:
         raise ReelsImportError("O vídeo não tem som: importe também o áudio com a sua voz.")
-    keeps_video_sound = sources.voice_path is not None and video_has_sound
+    keeps_video_sound = sources.voice_path is not None and plan.video_has_sound
     take = ReelsTake.parts_for(
         take_path,
         has_game_audio=keeps_video_sound,
@@ -113,10 +142,21 @@ def import_take(
     )
     clips_dir.mkdir(parents=True, exist_ok=True)
     with _removing_parts_on_failure(take):
-        _write_parts(sources, cuts, take, tools.ffmpeg_path, runner)
+        _write_parts(sources, plan, take, tools.ffmpeg_path, runner)
     if levels is not None:
         save_mix_levels(levels, ClipFolder(take_path, clips_dir).path)
     return take
+
+
+def plan_import(sources: ImportSources, tools: MediaTools, runner: ToolRunner) -> ImportPlan:
+    """Measures the files (ffprobe only, nothing is written): the length of each piece and
+    of the narration. Raises ReelsImportError for a missing file or a piece out of its video."""
+    _check_files_exist(sources)
+    cuts = tuple(_cut_of(piece, tools, runner) for piece in sources.videos)
+    narration_seconds = (
+        None if sources.voice_path is None else _duration_seconds(sources.voice_path, tools, runner)
+    )
+    return ImportPlan(cuts, narration_seconds)
 
 
 @dataclass(frozen=True)
@@ -196,13 +236,18 @@ def _cut_of(piece: VideoPiece, tools: MediaTools, runner: ToolRunner) -> VideoCu
 
 def _write_parts(
     sources: ImportSources,
-    cuts: list[VideoCut],
+    plan: ImportPlan,
     take: ReelsTake,
     ffmpeg_path: str,
     runner: ToolRunner,
 ) -> None:
-    seconds = sum(cut.seconds for cut in cuts)
-    runner.run(export_commands.import_picture(ffmpeg_path, cuts, take.video_path))
+    seconds = plan.seconds
+    cuts = list(plan.cuts)
+    runner.run(
+        export_commands.import_picture(
+            ffmpeg_path, cuts, take.video_path, plan.missing_video_seconds
+        )
+    )
     if sources.voice_path is None:
         runner.run(export_commands.import_videos_sound(ffmpeg_path, cuts, take.voice_path, seconds))
     else:

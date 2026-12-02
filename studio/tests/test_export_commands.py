@@ -12,6 +12,7 @@ from studio.export_commands import (
     measure_mix,
     mux_scene,
     render_final,
+    render_import_preview,
     render_review_video,
 )
 from studio.mix_levels import MixLevels
@@ -165,7 +166,41 @@ def test_each_imported_video_is_read_only_over_its_cut() -> None:
 def test_the_imported_pieces_are_joined_in_order() -> None:
     arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"))
 
-    assert "[picture0][picture1]concat=n=2:v=1:a=0[video]" in graph_of(arguments)
+    assert "[picture0][picture1]concat=n=2:v=1:a=0[joined]" in graph_of(arguments)
+
+
+def test_the_last_frame_holds_still_for_the_frozen_seconds() -> None:
+    arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"), frozen_seconds=6.4)
+
+    assert "[joined]tpad=stop_mode=clone:stop_duration=6.400[video]" in graph_of(arguments)
+
+
+def test_nothing_is_frozen_when_the_video_is_long_enough() -> None:
+    arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"))
+
+    assert "tpad" not in graph_of(arguments)
+
+
+def test_the_joined_sound_goes_silent_after_the_last_cut() -> None:
+    arguments = import_videos_sound("ffmpeg", JOINED, Path("reels-1.voice.wav"), 20.0)
+
+    assert "[joined]apad[sound]" in graph_of(arguments)
+
+
+def test_the_import_preview_has_no_captions() -> None:
+    arguments = render_import_preview(
+        "ffmpeg", Path("cena.mp4"), Path("voz.wav"), True, Path("previa.ogv")
+    )
+
+    assert "legenda.ass" not in graph_of(arguments)
+
+
+def test_the_import_preview_is_in_the_format_godot_plays() -> None:
+    arguments = render_import_preview(
+        "ffmpeg", Path("cena.mp4"), Path("voz.wav"), True, Path("previa.ogv")
+    )
+
+    assert "-c:v libtheora" in " ".join(arguments)
 
 
 def test_a_silent_piece_becomes_silence_as_long_as_it() -> None:

@@ -116,15 +116,26 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     return parser.parse_args(arguments)
 
 
+def sources_of(options: argparse.Namespace) -> ImportSources:
+    """The files chosen in the terminal, with each video's piece. Raises ValueError for a
+    badly written --trecho."""
+    return ImportSources(
+        video_pieces(options.videos, options.trecho), options.audio, options.musica
+    )
+
+
+def levels_of(options: argparse.Namespace) -> MixLevels:
+    return MixLevels(options.volume_voz, options.volume_video, options.volume_musica)
+
+
 def main(arguments: list[str] | None = None) -> int:
     options = parse_arguments(sys.argv[1:] if arguments is None else arguments)
     settings = StudioSettings()
     print("Importando (imagem em 1080x1920 e o som separado em partes)...")
     try:
-        levels = MixLevels(options.volume_voz, options.volume_video, options.volume_musica)
-        pieces = video_pieces(options.videos, options.trecho)
+        levels = levels_of(options)
         take = import_take(
-            ImportSources(pieces, options.audio, options.musica),
+            sources_of(options),
             settings.clips_dir,
             datetime.now(),
             MediaTools(settings.ffmpeg_path, settings.ffprobe_path),

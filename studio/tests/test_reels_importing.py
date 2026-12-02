@@ -8,6 +8,7 @@ from studio.clip_folder import ClipFolder
 from studio.finalizing import ToolOutput
 from studio.mix_levels import MixLevels, load_mix_levels
 from studio.reels_importing import (
+    ImportPlan,
     ImportSources,
     MediaTools,
     ReelsImportError,
@@ -15,6 +16,7 @@ from studio.reels_importing import (
     VideoPiece,
     change_sound,
     import_take,
+    plan_import,
 )
 from studio.reels_take import ReelsTake
 
@@ -31,16 +33,19 @@ class FakeRunner:
         video_has_sound: bool = True,
         duration: str = VIDEO_SECONDS,
         silent_video_names: tuple[str, ...] = (),
+        duration_by_name: dict[str, str] | None = None,
     ) -> None:
         self.calls: list[list[str]] = []
         self._video_has_sound = video_has_sound
         self._duration = duration
         self._silent_video_names = silent_video_names
+        self._duration_by_name = duration_by_name or {}
 
     def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
         self.calls.append(arguments)
         if "format=duration" in arguments:
-            return ToolOutput(self._duration, "")
+            name = Path(arguments[-1]).name
+            return ToolOutput(self._duration_by_name.get(name, self._duration), "")
         if arguments[0] == "ffprobe":
             has_sound = self._video_has_sound and Path(arguments[-1]).name not in (
                 self._silent_video_names
@@ -292,6 +297,54 @@ def test_importing_without_videos_is_reported(importer: Importer) -> None:
 
     with pytest.raises(ReelsImportError, match="pelo menos um vídeo"):
         import_take(sources, importer.clips_dir, MOMENT, tools, FakeRunner())
+
+
+LONG_NARRATION = {"voz.m4a": "12.0\n"}
+
+
+def plan_of(importer: Importer, runner: FakeRunner, with_voice: bool = True) -> ImportPlan:
+    sources = ImportSources(
+        (VideoPiece(importer.video_path),), importer.voice_path if with_voice else None
+    )
+    return plan_import(sources, MediaTools("ffmpeg", "ffprobe"), runner)
+
+
+def test_the_plan_tells_how_much_video_the_narration_still_needs(importer: Importer) -> None:
+    plan = plan_of(importer, FakeRunner(duration_by_name=LONG_NARRATION))
+
+    assert plan.missing_video_seconds == 4.0
+
+
+def test_a_shorter_narration_needs_no_more_video(importer: Importer) -> None:
+    plan = plan_of(importer, FakeRunner(duration_by_name={"voz.m4a": "5.0\n"}))
+
+    assert plan.missing_video_seconds == 0.0
+
+
+def test_without_a_separate_narration_the_plan_has_no_narration_length(
+    importer: Importer,
+) -> None:
+    plan = plan_of(importer, FakeRunner(), with_voice=False)
+
+    assert plan.narration_seconds is None
+
+
+def test_a_longer_narration_is_never_cut(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name=LONG_NARRATION)
+
+    take = importer.run(runner)
+
+    assert "-t 12.000" in " ".join(runner.command_writing(take.voice_path))
+
+
+def test_the_last_frame_holds_still_while_a_longer_narration_goes_on(
+    importer: Importer,
+) -> None:
+    runner = FakeRunner(duration_by_name=LONG_NARRATION)
+
+    take = importer.run(runner)
+
+    assert "stop_duration=4.000" in " ".join(runner.command_writing(take.video_path))
 
 
 @pytest.fixture
