@@ -2,8 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from studio.import_reels import parse_arguments, parse_piece_range, sources_of, video_pieces
-from studio.reels_importing import VideoPiece
+from studio.import_reels import (
+    parse_arguments,
+    parse_piece_range,
+    sources_of,
+    video_pieces,
+    voice_pieces,
+)
+from studio.reels_importing import MediaPiece
 
 WALK = Path("passeio.mp4")
 FOLDERS = Path("pastas.mp4")
@@ -36,13 +42,13 @@ def test_a_range_with_words_is_reported() -> None:
 
 
 def test_videos_without_a_range_go_in_whole() -> None:
-    assert video_pieces([WALK, FOLDERS], []) == (VideoPiece(WALK), VideoPiece(FOLDERS))
+    assert video_pieces([WALK, FOLDERS], []) == (MediaPiece(WALK), MediaPiece(FOLDERS))
 
 
 def test_a_range_cuts_only_the_video_with_its_number() -> None:
     pieces = video_pieces([WALK, FOLDERS], [["2", "12-18"]])
 
-    assert pieces == (VideoPiece(WALK), VideoPiece(FOLDERS, 12.0, 18.0))
+    assert pieces == (MediaPiece(WALK), MediaPiece(FOLDERS, 12.0, 18.0))
 
 
 def test_a_range_for_a_video_that_does_not_exist_is_reported() -> None:
@@ -70,3 +76,23 @@ def test_the_terminal_chooses_where_the_music_stops_and_comes_in() -> None:
     sources = sources_of(options)
 
     assert (sources.music_end_seconds, sources.music_delay_seconds) == (52.0, 3.0)
+
+
+def test_the_terminal_takes_several_narrations_in_order() -> None:
+    options = parse_arguments(["passeio.mp4", "--audio", "voz1.wav", "--audio", "voz2.wav"])
+
+    assert sources_of(options).voices == (
+        MediaPiece(Path("voz1.wav")),
+        MediaPiece(Path("voz2.wav")),
+    )
+
+
+def test_a_narration_range_cuts_only_its_recording() -> None:
+    pieces = voice_pieces([Path("voz1.wav"), Path("voz2.wav")], [["2", "0-9"]])
+
+    assert pieces[1] == MediaPiece(Path("voz2.wav"), 0.0, 9.0)
+
+
+def test_a_narration_range_for_a_recording_that_is_not_there_is_reported() -> None:
+    with pytest.raises(ValueError, match="não existe o áudio 2"):
+        voice_pieces([Path("voz1.wav")], [["2", "0-9"]])

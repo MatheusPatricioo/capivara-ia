@@ -3,7 +3,8 @@ extends Control
 
 ## The Reels editor's timeline, as in a phone or desktop video editor: a ruler and three
 ## tracks on one clock. Videos are blocks showing their frames, one after the other;
-## dragging a block's edge cuts it. The narration and the music show their waveforms;
+## dragging a block's edge cuts it. The narration's recordings are blocks too, one after the
+## other, showing their waveforms and cut the same way; the music shows its waveform;
 ## the music block's edges cut the song as a video's do, and dragging its middle slides
 ## the song under it (which part of it plays, the chorus say). Where
 ## the narration goes on with no video, the track is striped and says how much is
@@ -13,7 +14,7 @@ extends Control
 signal changed
 ## The cursor moved, by hand or while cutting: the preview should show this second.
 signal playhead_moved(seconds: float)
-signal clip_selected(index: int)
+signal clip_selected(track: ReelsTimelineProject.Track, index: int)
 
 const LABEL_WIDTH: float = 100.0
 const RULER_HEIGHT: float = 24.0
@@ -49,9 +50,12 @@ var playhead_seconds: float = 0.0:
 	set(value):
 		playhead_seconds = clampf(value, 0.0, project.seconds())
 		queue_redraw()
+## The block picked for ✂ and 🗑: its track and its place on it (-1: none).
+var selected_track: ReelsTimelineProject.Track = ReelsTimelineProject.Track.VIDEO
 var selected_clip: int = -1
 
 var _drag: Drag = Drag.NONE
+var _drag_track: ReelsTimelineProject.Track = ReelsTimelineProject.Track.VIDEO
 var _drag_clip: int = -1
 var _drag_origin_x: float = 0.0
 var _drag_origin_value: float = 0.0
@@ -101,10 +105,18 @@ func _seconds_at(x: float) -> float:
 	return (x - LABEL_WIDTH) / _pixels_per_second()
 
 
-func _clip_rect(index: int) -> Rect2:
-	var left: float = _x_of(project.clip_start(index))
-	var width: float = project.clips[index].seconds() * _pixels_per_second()
-	return Rect2(left, _video_top(), width, VIDEO_TRACK_HEIGHT)
+func _track_top(which: ReelsTimelineProject.Track) -> float:
+	return _video_top() if which == ReelsTimelineProject.Track.VIDEO else _narration_top()
+
+
+func _track_height(which: ReelsTimelineProject.Track) -> float:
+	return VIDEO_TRACK_HEIGHT if which == ReelsTimelineProject.Track.VIDEO else SOUND_TRACK_HEIGHT
+
+
+func _clip_rect(which: ReelsTimelineProject.Track, index: int) -> Rect2:
+	var left: float = _x_of(project.clip_start(which, index))
+	var width: float = project.track(which)[index].seconds() * _pixels_per_second()
+	return Rect2(left, _track_top(which), width, _track_height(which))
 
 
 func _music_rect() -> Rect2:
@@ -126,10 +138,12 @@ func _draw() -> void:
 		Vector2(_music_top(), SOUND_TRACK_HEIGHT),
 	]:
 		draw_rect(Rect2(LABEL_WIDTH, top_and_height.x, size.x - LABEL_WIDTH, top_and_height.y), TRACK_COLOR)
-	for index: int in project.clips.size():
-		_draw_clip(font, index)
+	for which: ReelsTimelineProject.Track in [ReelsTimelineProject.Track.VIDEO, ReelsTimelineProject.Track.NARRATION]:
+		for index: int in project.track(which).size():
+			_draw_clip(font, which, index)
 	_draw_missing(font)
-	_draw_narration(font)
+	if project.narrations.is_empty():
+		_draw_label_on(font, "sem narração (o som do vídeo vira a narração) · + Narração", Vector2(LABEL_WIDTH + 6.0, _narration_top() + 27.0), size.x)
 	_draw_music(font)
 	_draw_playhead()
 
@@ -152,18 +166,19 @@ func _draw_track_label(font: Font, text: String, top: float, height: float) -> v
 	draw_string(font, Vector2(0.0, top + height / 2.0 + FONT_SIZE / 2.0 - 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, LABEL_WIDTH - 8.0, FONT_SIZE + 1, TEXT_COLOR)
 
 
-func _draw_clip(font: Font, index: int) -> void:
-	var clip: ReelsTimelineProject.Clip = project.clips[index]
-	var rect: Rect2 = _clip_rect(index)
-	if clip.filmstrip != null and clip.source_seconds > 0.0:
-		var texture_width: float = clip.filmstrip.get_width()
+## A video shows its frames, a recording its waveform over blue: only the piece kept.
+func _draw_clip(font: Font, which: ReelsTimelineProject.Track, index: int) -> void:
+	var clip: ReelsTimelineProject.Clip = project.track(which)[index]
+	var rect: Rect2 = _clip_rect(which, index)
+	var is_video: bool = which == ReelsTimelineProject.Track.VIDEO
+	draw_rect(rect, ReelsUiStyle.BUTTON_COLOR if is_video else NARRATION_COLOR)
+	if clip.picture != null and clip.source_seconds > 0.0:
+		var texture_width: float = clip.picture.get_width()
 		var source_left: float = clip.start_seconds / clip.source_seconds * texture_width
 		var source_width: float = clip.seconds() / clip.source_seconds * texture_width
-		draw_texture_rect_region(clip.filmstrip, rect, Rect2(source_left, 0.0, source_width, clip.filmstrip.get_height()))
-	else:
-		draw_rect(rect, ReelsUiStyle.BUTTON_COLOR)
-	var border_color: Color = SELECTED_COLOR if index == selected_clip else VIDEO_BORDER_COLOR
-	draw_rect(rect, border_color, false, 3.0 if index == selected_clip else 1.5)
+		draw_texture_rect_region(clip.picture, rect, Rect2(source_left, 0.0, source_width, clip.picture.get_height()))
+	var is_selected: bool = which == selected_track and index == selected_clip
+	draw_rect(rect, SELECTED_COLOR if is_selected else VIDEO_BORDER_COLOR, false, 3.0 if is_selected else 1.5)
 	var name_text: String = "%d · %s" % [index + 1, _seconds_text(clip.seconds())]
 	_draw_label_on(font, name_text, rect.position + Vector2(6.0, 16.0), rect.size.x - 10.0)
 
@@ -182,16 +197,6 @@ func _draw_missing(font: Font) -> void:
 		draw_line(Vector2(stripe_x, rect.end.y), Vector2(top_x, bottom_y), MISSING_STRIPE_COLOR, 1.5)
 		stripe_x += STRIPE_SPACING
 	_draw_label_on(font, "falta %s de vídeo" % _seconds_text(missing), rect.position + Vector2(6.0, rect.size.y / 2.0 + 5.0), rect.size.x - 10.0)
-
-
-func _draw_narration(font: Font) -> void:
-	if project.narration_seconds <= 0.0:
-		_draw_label_on(font, "sem narração (o som do vídeo vira a narração)", Vector2(LABEL_WIDTH + 6.0, _narration_top() + 27.0), size.x)
-		return
-	var rect: Rect2 = Rect2(_x_of(0.0), _narration_top(), project.narration_seconds * _pixels_per_second(), SOUND_TRACK_HEIGHT)
-	draw_rect(rect, NARRATION_COLOR)
-	if project.narration_waveform != null:
-		draw_texture_rect(project.narration_waveform, rect, false)
 
 
 func _draw_music(font: Font) -> void:
@@ -244,22 +249,24 @@ func _gui_input(event: InputEvent) -> void:
 func _start_drag(position: Vector2) -> void:
 	_drag_origin_x = position.x
 	_drag_pixels_per_second = _pixels_per_second()
-	var edge: Array = _clip_edge_at(position)
+	var which: ReelsTimelineProject.Track = _track_at(position.y)
+	var edge: Array = _clip_edge_at(which, position)
 	if not edge.is_empty():
+		_drag_track = which
 		_drag_clip = edge[0]
 		_drag = edge[1]
-		var clip: ReelsTimelineProject.Clip = project.clips[_drag_clip]
+		var clip: ReelsTimelineProject.Clip = project.track(which)[_drag_clip]
 		_drag_origin_value = clip.start_seconds if _drag == Drag.CLIP_START else clip.end_seconds
-		_select(_drag_clip)
+		_select(which, _drag_clip)
 		return
 	if not project.music_path.is_empty() and _music_rect().grow(EDGE_GRAB).has_point(position):
 		_drag = _music_part_at(position.x)
 		_drag_origin_value = project.music_end_seconds if _drag == Drag.MUSIC_END else project.music_start_seconds
 		_drag_origin_delay = project.music_delay_seconds
 		return
-	var clip_index: int = _clip_body_at(position)
+	var clip_index: int = _clip_body_at(which, position)
 	if clip_index >= 0:
-		_select(clip_index)
+		_select(which, clip_index)
 	_drag = Drag.PLAYHEAD
 	_move_playhead_to(_seconds_at(position.x))
 
@@ -270,11 +277,12 @@ func _move_drag(x: float) -> void:
 		Drag.PLAYHEAD:
 			_move_playhead_to(_seconds_at(x))
 		Drag.CLIP_START:
-			project.trim_clip_start(_drag_clip, _drag_origin_value + moved_seconds)
-			_move_playhead_to(project.clip_start(_drag_clip))
+			project.trim_clip_start(_drag_track, _drag_clip, _drag_origin_value + moved_seconds)
+			_move_playhead_to(project.clip_start(_drag_track, _drag_clip))
 		Drag.CLIP_END:
-			project.trim_clip_end(_drag_clip, _drag_origin_value + moved_seconds)
-			_move_playhead_to(project.clip_start(_drag_clip) + project.clips[_drag_clip].seconds() - 0.05)
+			project.trim_clip_end(_drag_track, _drag_clip, _drag_origin_value + moved_seconds)
+			var clip_end: float = project.clip_start(_drag_track, _drag_clip) + project.track(_drag_track)[_drag_clip].seconds()
+			_move_playhead_to(clip_end - 0.05)
 		Drag.MUSIC:
 			# Dragging the song to the left brings a later part of it under the block.
 			project.slide_music(_drag_origin_value - moved_seconds)
@@ -300,21 +308,33 @@ func _move_playhead_to(seconds: float) -> void:
 	playhead_moved.emit(playhead_seconds)
 
 
-func _select(index: int) -> void:
+func _select(which: ReelsTimelineProject.Track, index: int) -> void:
+	selected_track = which
 	selected_clip = index
 	queue_redraw()
-	clip_selected.emit(index)
+	clip_selected.emit(which, index)
+
+
+## The narration's track for a press on it; the video's anywhere else (it has no blocks
+## elsewhere, so a press there only moves the cursor).
+func _track_at(y: float) -> ReelsTimelineProject.Track:
+	var narration_top: float = _narration_top()
+	if y >= narration_top and y <= narration_top + SOUND_TRACK_HEIGHT:
+		return ReelsTimelineProject.Track.NARRATION
+	return ReelsTimelineProject.Track.VIDEO
 
 
 ## [clip index, Drag.CLIP_START or Drag.CLIP_END] for a press near a block's edge, or [].
 ## Where two blocks meet, the side pressed decides: just left of the seam is the end of
 ## the block on the left, just right of it the start of the one on the right.
-func _clip_edge_at(position: Vector2) -> Array:
-	if position.y < _video_top() or position.y > _video_top() + VIDEO_TRACK_HEIGHT:
+func _clip_edge_at(which: ReelsTimelineProject.Track, position: Vector2) -> Array:
+	var top: float = _track_top(which)
+	if position.y < top or position.y > top + _track_height(which):
 		return []
-	var last_index: int = project.clips.size() - 1
-	for index: int in project.clips.size():
-		var rect: Rect2 = _clip_rect(index)
+	var pieces: Array[ReelsTimelineProject.Clip] = project.track(which)
+	var last_index: int = pieces.size() - 1
+	for index: int in pieces.size():
+		var rect: Rect2 = _clip_rect(which, index)
 		if position.x >= rect.position.x and position.x <= rect.position.x + EDGE_GRAB:
 			return [index, Drag.CLIP_START]
 		var end_reach: float = EDGE_GRAB if index == last_index else 0.0
@@ -333,9 +353,9 @@ func _music_part_at(x: float) -> Drag:
 	return Drag.MUSIC
 
 
-func _clip_body_at(position: Vector2) -> int:
-	for index: int in project.clips.size():
-		if _clip_rect(index).has_point(position):
+func _clip_body_at(which: ReelsTimelineProject.Track, position: Vector2) -> int:
+	for index: int in project.track(which).size():
+		if _clip_rect(which, index).has_point(position):
 			return index
 	return -1
 

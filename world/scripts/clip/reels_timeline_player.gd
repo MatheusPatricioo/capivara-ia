@@ -3,8 +3,9 @@ extends Node
 
 ## Plays the editor's timeline live, as a video editor does, from the light copies the
 ## studio prepared: the videos one after the other in one player (switching to the next
-## copy where a block ends; each copy brings the video's own sound), the narration and the
-## music in two sound players, each at its volume. Where video is missing, the last frame
+## copy where a block ends; each copy brings the video's own sound), the narration the
+## same way in a sound player (its recordings one after the other), and the music in
+## another, each at its volume. Where video is missing, the last frame
 ## holds still while the narration goes on. The mix is close to the final one, not the
 ## same: the music does not duck under the voice here (the rendered preview does).
 
@@ -25,6 +26,7 @@ var _music: AudioStreamPlayer
 var _seconds: float = 0.0
 var _is_playing: bool = false
 var _clip_index: int = -1
+var _narration_index: int = -1
 var _loaded_video_path: String = ""
 var _loaded_narration_path: String = ""
 var _loaded_music_path: String = ""
@@ -89,6 +91,7 @@ func stop() -> void:
 	_loaded_narration_path = ""
 	_loaded_music_path = ""
 	_clip_index = -1
+	_narration_index = -1
 
 
 ## The volumes chosen in the editor, in percent of each sound's normal level.
@@ -107,9 +110,12 @@ func _process(delta: float) -> void:
 		pause()
 		position_changed.emit(_seconds)
 		return
-	var index: int = project.clip_index_at(_seconds)
+	var index: int = project.clip_index_at(ReelsTimelineProject.Track.VIDEO, _seconds)
 	if index != _clip_index or _video_drifted(index):
 		_sync_video()
+	var narration_index: int = project.clip_index_at(ReelsTimelineProject.Track.NARRATION, _seconds)
+	if narration_index != _narration_index or _narration_drifted(narration_index):
+		_sync_narration()
 	if _music.playing != _is_music_time():
 		_sync_music()
 	position_changed.emit(_seconds)
@@ -118,9 +124,29 @@ func _process(delta: float) -> void:
 func _sync_everything() -> void:
 	apply_volumes()
 	_sync_video()
-	_sync_sound(_narration, project.narration_path, _seconds, project.narration_seconds)
+	_sync_narration()
 	_sync_music()
 	position_changed.emit(_seconds)
+
+
+## Plays the recording under this second from where its piece is, quiet past the last.
+func _sync_narration() -> void:
+	var narration: ReelsTimelineProject.Track = ReelsTimelineProject.Track.NARRATION
+	var index: int = project.clip_index_at(narration, _seconds)
+	_narration_index = index
+	if index < 0:
+		_narration.stop()
+		return
+	var clip: ReelsTimelineProject.Clip = project.narrations[index]
+	var seconds_in_file: float = _seconds_in_file(narration, index)
+	_sync_sound(_narration, clip.path, seconds_in_file, clip.end_seconds)
+
+
+func _narration_drifted(index: int) -> bool:
+	if index < 0 or not _narration.playing:
+		return false
+	var expected: float = _seconds_in_file(ReelsTimelineProject.Track.NARRATION, index)
+	return absf(_narration.get_playback_position() - expected) > MAX_DRIFT_SECONDS
 
 
 ## The music's block covers this second of the take.
@@ -139,7 +165,7 @@ func _sync_music() -> void:
 
 
 func _sync_video() -> void:
-	var index: int = project.clip_index_at(_seconds)
+	var index: int = project.clip_index_at(ReelsTimelineProject.Track.VIDEO, _seconds)
 	_clip_index = index
 	if index < 0:
 		# Past the last block: the last frame holds still.
@@ -147,12 +173,12 @@ func _sync_video() -> void:
 			video.paused = true
 		return
 	var clip: ReelsTimelineProject.Clip = project.clips[index]
-	var proxy: ReelsClipProxies.Proxy = proxies.proxy_of(clip.video_path)
+	var proxy: ReelsClipProxies.Proxy = proxies.proxy_of(clip.path)
 	if proxy == null:
 		return
 	if proxy.proxy_path != _loaded_video_path:
 		_load_video(proxy.proxy_path)
-	video.stream_position = _seconds_in_clip_file(index)
+	video.stream_position = _seconds_in_file(ReelsTimelineProject.Track.VIDEO, index)
 	if _is_playing:
 		video.set_paused_state(false)
 	else:
@@ -169,15 +195,16 @@ func _load_video(proxy_path: String) -> void:
 	_loaded_video_path = proxy_path
 
 
-func _seconds_in_clip_file(index: int) -> float:
-	var clip: ReelsTimelineProject.Clip = project.clips[index]
-	return clip.start_seconds + _seconds - project.clip_start(index)
+## Where in its file the piece under the cursor is.
+func _seconds_in_file(which: ReelsTimelineProject.Track, index: int) -> float:
+	var clip: ReelsTimelineProject.Clip = project.track(which)[index]
+	return clip.start_seconds + _seconds - project.clip_start(which, index)
 
 
 func _video_drifted(index: int) -> bool:
 	if index < 0 or video.stream == null:
 		return false
-	return absf(video.stream_position - _seconds_in_clip_file(index)) > MAX_DRIFT_SECONDS
+	return absf(video.stream_position - _seconds_in_file(ReelsTimelineProject.Track.VIDEO, index)) > MAX_DRIFT_SECONDS
 
 
 ## Plays the sound from the second it should be at, or keeps it quiet past its end.

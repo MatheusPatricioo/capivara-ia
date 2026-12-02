@@ -10,10 +10,10 @@ from studio.mix_levels import MixLevels, load_mix_levels
 from studio.reels_importing import (
     ImportPlan,
     ImportSources,
+    MediaPiece,
     MediaTools,
     ReelsImportError,
     SoundChange,
-    VideoPiece,
     change_sound,
     import_take,
     plan_import,
@@ -83,11 +83,11 @@ class Importer:
         with_voice: bool = True,
         with_music: bool = False,
         levels: MixLevels | None = None,
-        pieces: tuple[VideoPiece, ...] | None = None,
+        pieces: tuple[MediaPiece, ...] | None = None,
     ) -> ReelsTake:
         sources = ImportSources(
-            pieces or (VideoPiece(self.video_path),),
-            self.voice_path if with_voice else None,
+            pieces or (MediaPiece(self.video_path),),
+            (MediaPiece(self.voice_path),) if with_voice else (),
             self.music_path if with_music else None,
         )
         tools = MediaTools("ffmpeg", "ffprobe")
@@ -222,16 +222,16 @@ def test_a_failed_import_leaves_no_half_written_take(importer: Importer) -> None
 
 
 @pytest.fixture
-def joined_pieces(importer: Importer) -> tuple[VideoPiece, ...]:
+def joined_pieces(importer: Importer) -> tuple[MediaPiece, ...]:
     """The whole first video (8 s) and the piece from 2 s to 5 s of the second one."""
     return (
-        VideoPiece(importer.video_path),
-        VideoPiece(importer.second_video_path, start_seconds=2.0, end_seconds=5.0),
+        MediaPiece(importer.video_path),
+        MediaPiece(importer.second_video_path, start_seconds=2.0, end_seconds=5.0),
     )
 
 
 def test_joined_videos_all_go_into_the_picture(
-    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+    importer: Importer, joined_pieces: tuple[MediaPiece, ...]
 ) -> None:
     runner = FakeRunner()
 
@@ -243,7 +243,7 @@ def test_joined_videos_all_go_into_the_picture(
 
 
 def test_the_voice_lasts_as_long_as_the_joined_pieces(
-    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+    importer: Importer, joined_pieces: tuple[MediaPiece, ...]
 ) -> None:
     runner = FakeRunner()
 
@@ -253,7 +253,7 @@ def test_the_voice_lasts_as_long_as_the_joined_pieces(
 
 
 def test_without_a_separate_audio_the_joined_videos_sound_is_the_voice(
-    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+    importer: Importer, joined_pieces: tuple[MediaPiece, ...]
 ) -> None:
     runner = FakeRunner()
 
@@ -263,7 +263,7 @@ def test_without_a_separate_audio_the_joined_videos_sound_is_the_voice(
 
 
 def test_one_silent_piece_does_not_stop_the_other_from_being_the_voice(
-    importer: Importer, joined_pieces: tuple[VideoPiece, ...]
+    importer: Importer, joined_pieces: tuple[MediaPiece, ...]
 ) -> None:
     runner = FakeRunner(silent_video_names=("pastas.mp4",))
 
@@ -273,14 +273,14 @@ def test_one_silent_piece_does_not_stop_the_other_from_being_the_voice(
 
 
 def test_a_piece_that_ends_after_its_video_is_reported(importer: Importer) -> None:
-    piece = VideoPiece(importer.video_path, end_seconds=20.0)
+    piece = MediaPiece(importer.video_path, end_seconds=20.0)
 
     with pytest.raises(ReelsImportError, match="passeio.mov tem 8 s"):
         importer.run(FakeRunner(), pieces=(piece,))
 
 
 def test_a_piece_that_starts_after_its_video_is_reported(importer: Importer) -> None:
-    piece = VideoPiece(importer.video_path, start_seconds=9.0)
+    piece = MediaPiece(importer.video_path, start_seconds=9.0)
 
     with pytest.raises(ReelsImportError, match="começa em 9 s"):
         importer.run(FakeRunner(), pieces=(piece,))
@@ -288,7 +288,7 @@ def test_a_piece_that_starts_after_its_video_is_reported(importer: Importer) -> 
 
 def test_a_piece_that_ends_before_it_starts_is_reported(importer: Importer) -> None:
     with pytest.raises(ReelsImportError, match="antes de começar"):
-        VideoPiece(importer.video_path, start_seconds=5.0, end_seconds=3.0)
+        MediaPiece(importer.video_path, start_seconds=5.0, end_seconds=3.0)
 
 
 def test_importing_without_videos_is_reported(importer: Importer) -> None:
@@ -304,7 +304,7 @@ LONG_NARRATION = {"voz.m4a": "12.0\n"}
 
 def plan_of(importer: Importer, runner: FakeRunner, with_voice: bool = True) -> ImportPlan:
     sources = ImportSources(
-        (VideoPiece(importer.video_path),), importer.voice_path if with_voice else None
+        (MediaPiece(importer.video_path),), (MediaPiece(importer.voice_path),) if with_voice else ()
     )
     return plan_import(sources, MediaTools("ffmpeg", "ffprobe"), runner)
 
@@ -405,8 +405,8 @@ def test_a_missing_new_song_is_reported(importer: Importer, made_take: ReelsTake
 
 def music_sources(importer: Importer, music_start_seconds: float) -> ImportSources:
     return ImportSources(
-        (VideoPiece(importer.video_path),),
-        importer.voice_path,
+        (MediaPiece(importer.video_path),),
+        (MediaPiece(importer.voice_path),),
         importer.music_path,
         music_start_seconds,
     )
@@ -440,8 +440,8 @@ def cut_music_sources(
     importer: Importer, end_seconds: float | None, delay_seconds: float
 ) -> ImportSources:
     return ImportSources(
-        (VideoPiece(importer.video_path),),
-        importer.voice_path,
+        (MediaPiece(importer.video_path),),
+        (MediaPiece(importer.voice_path),),
         importer.music_path,
         30.0,
         end_seconds,
@@ -481,3 +481,50 @@ def test_a_music_coming_in_after_the_take_ends_is_reported(importer: Importer) -
         plan_import(
             cut_music_sources(importer, None, 999.0), MediaTools("ffmpeg", "ffprobe"), runner
         )
+
+
+@pytest.fixture
+def second_voice_path(importer: Importer) -> Path:
+    path = importer.voice_path.with_name("voz2.m4a")
+    path.write_bytes(b"recording")
+    return path
+
+
+@pytest.fixture
+def narrated_in_two_goes(importer: Importer, second_voice_path: Path) -> ImportSources:
+    return ImportSources(
+        (MediaPiece(importer.video_path),),
+        (MediaPiece(importer.voice_path, end_seconds=5.0), MediaPiece(second_voice_path)),
+    )
+
+
+def test_a_narration_recorded_bit_by_bit_is_joined_in_order(
+    importer: Importer, narrated_in_two_goes: ImportSources, second_voice_path: Path
+) -> None:
+    runner = FakeRunner()
+
+    take = import_take(
+        narrated_in_two_goes, importer.clips_dir, MOMENT, MediaTools("ffmpeg", "ffprobe"), runner
+    )
+
+    command = " ".join(runner.command_writing(take.voice_path))
+    assert command.index(str(importer.voice_path)) < command.index(str(second_voice_path))
+
+
+def test_the_narration_lasts_as_long_as_its_pieces_together(
+    narrated_in_two_goes: ImportSources,
+) -> None:
+    runner = FakeRunner(duration_by_name={"voz2.m4a": "6.0\n"})
+
+    plan = plan_import(narrated_in_two_goes, MediaTools("ffmpeg", "ffprobe"), runner)
+
+    assert plan.narration_seconds == 11.0
+
+
+def test_a_missing_narration_piece_is_reported(
+    narrated_in_two_goes: ImportSources, second_voice_path: Path
+) -> None:
+    second_voice_path.unlink()
+
+    with pytest.raises(ReelsImportError, match="voz2.m4a"):
+        plan_import(narrated_in_two_goes, MediaTools("ffmpeg", "ffprobe"), FakeRunner())

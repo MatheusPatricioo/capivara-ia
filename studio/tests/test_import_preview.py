@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from studio.import_preview import PREVIEW_FILE_NAME, SCENE_FILE_NAME, make_import_preview
-from studio.reels_importing import ImportSources, MediaTools, VideoPiece
+from studio.reels_importing import ImportSources, MediaPiece, MediaTools
 from studio.tests.test_reels_importing import FakeRunner
 
 TOOLS = MediaTools("ffmpeg", "ffprobe")
@@ -16,7 +16,7 @@ def recordings(tmp_path: Path) -> ImportSources:
     voice_path = tmp_path / "voz.m4a"
     for path in [video_path, voice_path]:
         path.write_bytes(b"recording")
-    return ImportSources((VideoPiece(video_path),), voice_path)
+    return ImportSources((MediaPiece(video_path),), (MediaPiece(voice_path),))
 
 
 @pytest.fixture

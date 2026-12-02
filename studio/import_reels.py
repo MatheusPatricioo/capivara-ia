@@ -1,7 +1,8 @@
 """Imports a video recorded outside the world as a Reels take, to caption and post it.
 
     python -m studio.import_reels D:\\videos\\passeio.mp4 [D:\\videos\\pastas.mp4 ...]
-        [--trecho 2 12-18] [--audio D:\\videos\\voz.wav] [--musica D:\\musicas\\trilha.mp3]
+        [--trecho 2 12-18] [--audio D:\\videos\\voz.wav [--audio D:\\videos\\voz2.wav]]
+        [--trecho-audio 2 0-9] [--musica D:\\musicas\\trilha.mp3]
         [--musica-de 30] [--musica-ate 52] [--musica-em 3]
         [--volume-voz 100] [--volume-video 100] [--volume-musica 20]
 
@@ -10,7 +11,9 @@ only a piece of one of them (counted from 1), in seconds: "12-18", "12-" (to the
 "-18" (from the start). Without it, the whole video goes in.
 
 With --audio, that audio is the narration (a voice recorded apart, over the video, both
-starting together) and the video's own sound plays under it. Without it, the video's own
+starting together) and the video's own sound plays under it. --audio again joins another
+recording after it (a narration recorded bit by bit), and --trecho-audio AUDIO DE-ATE keeps
+a piece of one, like --trecho. Without it, the video's own
 sound is the narration. --musica plays a song under it all, from its start or from
 --musica-de seconds into it; --musica-ate stops it there (fading out) and --musica-em
 brings it in that many seconds into the take. The volumes are percents
@@ -30,9 +33,9 @@ from studio.ffmpeg_tools import StudioToolError, SubprocessRunner
 from studio.mix_levels import MAX_PERCENT, MixLevels, MixLevelsError
 from studio.reels_importing import (
     ImportSources,
+    MediaPiece,
     MediaTools,
     ReelsImportError,
-    VideoPiece,
     import_take,
 )
 from studio.settings import StudioSettings
@@ -64,17 +67,28 @@ def _optional_seconds(text: str) -> float | None:
         ) from error
 
 
-def video_pieces(video_paths: list[Path], ranges: list[list[str]]) -> tuple[VideoPiece, ...]:
+def video_pieces(video_paths: list[Path], ranges: list[list[str]]) -> tuple[MediaPiece, ...]:
     """The videos as pieces, each cut by its --trecho (VIDEO is counted from 1)."""
+    return _pieces(video_paths, ranges, "--trecho", "o vídeo")
+
+
+def voice_pieces(voice_paths: list[Path], ranges: list[list[str]]) -> tuple[MediaPiece, ...]:
+    """The narration's recordings as pieces, each cut by its --trecho-audio."""
+    return _pieces(voice_paths, ranges, "--trecho-audio", "o áudio")
+
+
+def _pieces(
+    paths: list[Path], ranges: list[list[str]], flag: str, what: str
+) -> tuple[MediaPiece, ...]:
     cut_by_number: dict[int, PieceRange] = {}
     for number_text, range_text in ranges:
         number = int(number_text) if number_text.isdigit() else 0
-        if not 1 <= number <= len(video_paths):
-            raise ValueError(f"--trecho {number_text}: não existe o vídeo {number_text}.")
+        if not 1 <= number <= len(paths):
+            raise ValueError(f"{flag} {number_text}: não existe {what} {number_text}.")
         cut_by_number[number] = parse_piece_range(range_text)
     return tuple(
-        VideoPiece(path, *cut_by_number.get(number, (None, None)))
-        for number, path in enumerate(video_paths, start=1)
+        MediaPiece(path, *cut_by_number.get(number, (None, None)))
+        for number, path in enumerate(paths, start=1)
     )
 
 
@@ -97,8 +111,18 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--audio",
         type=Path,
-        default=None,
-        help="Um áudio gravado à parte, com a sua voz (padrão: o som do próprio vídeo).",
+        action="append",
+        default=[],
+        help="Um áudio gravado à parte, com a sua voz (padrão: o som do próprio vídeo). "
+        "Repita para emendar outra gravação depois.",
+    )
+    parser.add_argument(
+        "--trecho-audio",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("AUDIO", "DE-ATE"),
+        help="Usa só um trecho de um áudio, em segundos: --trecho-audio 2 0-9.",
     )
     parser.add_argument(
         "--musica", type=Path, default=None, help="Uma música para tocar por baixo de tudo."
@@ -145,7 +169,7 @@ def sources_of(options: argparse.Namespace) -> ImportSources:
     badly written --trecho."""
     return ImportSources(
         video_pieces(options.videos, options.trecho),
-        options.audio,
+        voice_pieces(options.audio, options.trecho_audio),
         options.musica,
         options.musica_de,
         options.musica_ate,

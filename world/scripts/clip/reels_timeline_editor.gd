@@ -3,7 +3,8 @@ extends CanvasLayer
 
 ## The Reels editor for videos recorded outside the world, as in a video editing app: the
 ## preview on top (a click plays or pauses), a toolbar, and the timeline with the videos,
-## the narration and the music on one clock. "+ Vídeo" joins a video at the end; dragging
+## the narration and the music on one clock. "+ Vídeo" joins a video at the end and
+## "+ Narração" a recording (a narration recorded bit by bit is several); dragging
 ## a block's edge cuts it; "✂ Dividir" cuts the block under the cursor in two; "🗑" takes
 ## the selected block out; "Completar" joins just the video the narration still needs.
 ## ▶ plays it all live from the light copies (ReelsTimelinePlayer). "Prévia final"
@@ -25,11 +26,11 @@ const VIDEO_FILTERS: PackedStringArray = ["*.mp4, *.mov, *.m4v, *.mkv, *.webm, *
 const AUDIO_FILTERS: PackedStringArray = ["*.wav, *.mp3, *.m4a, *.ogg, *.flac, *.aac ; Áudios"]
 const PLAY_TEXT: String = "▶"
 const PAUSE_TEXT: String = "❚❚"
-const EMPTY_TEXT: String = "Comece com + Vídeo. Depois escolha a narração e a música."
+const EMPTY_TEXT: String = "Comece com + Vídeo. Depois + Narração (uma ou várias gravações) e a música."
 const PREPARING_TEMPLATE: String = "Preparando %s (uns segundos na primeira vez)…"
 const PREPARE_FAILED_TEMPLATE: String = "Não consegui abrir %s: %s"
-const NO_SPLIT_TEXT: String = "Ponha o cursor no meio de um vídeo para dividir (cada parte com pelo menos 0,5 s)."
-const SELECT_FIRST_TEXT: String = "Clique num vídeo da linha do tempo para escolher qual excluir."
+const NO_SPLIT_TEXT: String = "Selecione um bloco e ponha o cursor no meio dele para dividir (cada parte com pelo menos 0,5 s)."
+const SELECT_FIRST_TEXT: String = "Clique num bloco da linha do tempo (vídeo ou narração) para escolher qual excluir."
 const PREVIEWING_TEXT: String = "Montando a prévia final (uns segundos)…"
 const PREVIEW_FAILED_TEMPLATE: String = "Não consegui montar a prévia: %s"
 const COVERED_TEMPLATE: String = "Vídeo %s · Narração %s · o vídeo cobre a narração."
@@ -37,6 +38,22 @@ const MISSING_TEMPLATE: String = "Vídeo %s · Narração %s · falta %s de víd
 const VIDEO_ONLY_TEMPLATE: String = "Vídeo %s · sem narração à parte: o som do vídeo vira a legenda."
 const MISSING_COLOR: Color = Color(1.0, 0.82, 0.2)
 const MISSING_TOLERANCE_SECONDS: float = 0.05
+
+
+## A file chosen and still being prepared, and the track it joins.
+class WaitingFile:
+	extends RefCounted
+
+	var track: ReelsTimelineProject.Track
+	var path: String
+
+	func _init(file_track: ReelsTimelineProject.Track, file_path: String) -> void:
+		track = file_track
+		path = file_path
+
+	func is_sound() -> bool:
+		return track == ReelsTimelineProject.Track.NARRATION
+
 
 var _project: ReelsTimelineProject = ReelsTimelineProject.new()
 var _proxies: ReelsClipProxies
@@ -50,13 +67,12 @@ var _time_label: Label
 var _split_button: Button
 var _remove_button: Button
 var _complete_button: Button
-var _narration_row: ReelsFileRow
 var _sound: ReelsSoundControls
 var _status: Label
 var _preview_button: Button
 var _import_button: Button
-## Videos chosen with "+ Vídeo" that are still being prepared, in the order chosen.
-var _videos_to_add: PackedStringArray = []
+## Files chosen with "+ Vídeo" or "+ Narração" still being prepared, in the order chosen.
+var _waiting_files: Array[WaitingFile] = []
 var _last_directory: String = ""
 
 
@@ -97,8 +113,7 @@ func open() -> void:
 	_project = ReelsTimelineProject.new()
 	_player.project = _project
 	_timeline.set_project(_project)
-	_videos_to_add = PackedStringArray()
-	_narration_row.reset()
+	_waiting_files.clear()
 	_sound.reset()
 	_on_sound_changed()
 	_show_state()
@@ -132,14 +147,24 @@ func _input(event: InputEvent) -> void:
 # Editing --------------------------------------------------------------------------------
 
 func _open_video_window() -> void:
+	_open_files_window(ReelsTimelineProject.Track.VIDEO, VIDEO_FILTERS)
+
+
+func _open_narration_window() -> void:
+	_open_files_window(ReelsTimelineProject.Track.NARRATION, AUDIO_FILTERS)
+
+
+## Several files may be chosen at once: they are joined in the order of their names (a
+## narration recorded bit by bit is usually named voz1, voz2...).
+func _open_files_window(which: ReelsTimelineProject.Track, filters: PackedStringArray) -> void:
 	var file_window: FileDialog = FileDialog.new()
 	file_window.use_native_dialog = true
 	file_window.access = FileDialog.ACCESS_FILESYSTEM
-	file_window.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	file_window.filters = VIDEO_FILTERS
+	file_window.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	file_window.filters = filters
 	if not _last_directory.is_empty():
 		file_window.current_dir = _last_directory
-	file_window.file_selected.connect(_on_video_chosen)
+	file_window.files_selected.connect(_on_files_chosen.bind(which))
 	file_window.visibility_changed.connect(func() -> void:
 		if not file_window.visible:
 			file_window.queue_free())
@@ -147,40 +172,64 @@ func _open_video_window() -> void:
 	file_window.popup_centered_ratio(0.6)
 
 
-func _on_video_chosen(video_path: String) -> void:
-	_last_directory = video_path.get_base_dir()
-	add_video(video_path)
-
-
-## Joins the whole video at the end, as soon as its light copy is ready.
-func add_video(video_path: String) -> void:
-	if _proxies.proxy_of(video_path) != null:
-		_append_clip(video_path)
+func _on_files_chosen(paths: PackedStringArray, which: ReelsTimelineProject.Track) -> void:
+	if paths.is_empty():
 		return
-	_videos_to_add.append(video_path)
-	_status.text = PREPARING_TEMPLATE % video_path.get_file()
-	_proxies.request(video_path)
+	_last_directory = paths[0].get_base_dir()
+	var sorted_paths: Array = Array(paths)
+	sorted_paths.sort_custom(func(first: String, second: String) -> bool:
+		return first.get_file().naturalnocasecmp_to(second.get_file()) < 0)
+	for path: String in sorted_paths:
+		add_file(which, path)
 
 
-func _append_clip(video_path: String) -> void:
-	var proxy: ReelsClipProxies.Proxy = _proxies.proxy_of(video_path)
-	_project.add_clip(video_path, proxy.seconds, proxy.picture)
-	_after_edit()
-	_timeline.selected_clip = _project.clips.size() - 1
+func add_video(video_path: String) -> void:
+	add_file(ReelsTimelineProject.Track.VIDEO, video_path)
 
 
+func add_narration(narration_path: String) -> void:
+	add_file(ReelsTimelineProject.Track.NARRATION, narration_path)
+
+
+## Joins the whole file at the end of its track, as soon as its light copy is ready. Files
+## join in the order chosen, even when a later one is ready first.
+func add_file(which: ReelsTimelineProject.Track, path: String) -> void:
+	var is_sound: bool = which == ReelsTimelineProject.Track.NARRATION
+	_waiting_files.append(WaitingFile.new(which, path))
+	_status.text = PREPARING_TEMPLATE % path.get_file()
+	_proxies.request(path, is_sound)
+	_append_ready_files()
+
+
+## The files at the front of the queue whose copies are ready, in order.
+func _append_ready_files() -> void:
+	while not _waiting_files.is_empty():
+		var waiting: WaitingFile = _waiting_files[0]
+		var proxy: ReelsClipProxies.Proxy = _proxies.proxy_of(waiting.path, waiting.is_sound())
+		if proxy == null:
+			return
+		_waiting_files.remove_at(0)
+		_project.add_clip(waiting.track, waiting.path, proxy.seconds, proxy.picture)
+		_after_edit()
+		_timeline.selected_track = waiting.track
+		_timeline.selected_clip = _project.track(waiting.track).size() - 1
+
+
+## Splits the selected block's track under the cursor (the video's when none is selected).
 func _on_split_pressed() -> void:
-	if _project.split_at(_timeline.playhead_seconds):
+	var which: ReelsTimelineProject.Track = _timeline.selected_track if _timeline.selected_clip >= 0 else ReelsTimelineProject.Track.VIDEO
+	if _project.split_at(which, _timeline.playhead_seconds):
 		_after_edit()
 	else:
 		_status.text = NO_SPLIT_TEXT
 
 
 func _on_remove_pressed() -> void:
-	if _timeline.selected_clip < 0 or _timeline.selected_clip >= _project.clips.size():
+	var which: ReelsTimelineProject.Track = _timeline.selected_track
+	if _timeline.selected_clip < 0 or _timeline.selected_clip >= _project.track(which).size():
 		_status.text = SELECT_FIRST_TEXT
 		return
-	_project.remove_clip(_timeline.selected_clip)
+	_project.remove_clip(which, _timeline.selected_clip)
 	_timeline.selected_clip = -1
 	_after_edit()
 
@@ -193,22 +242,12 @@ func _on_complete_pressed() -> void:
 		return
 	var last: ReelsTimelineProject.Clip = _project.clips[-1]
 	var start: float = last.end_seconds if last.source_seconds - last.end_seconds >= ReelsTimelineProject.MIN_CLIP_SECONDS else 0.0
-	var clip: ReelsTimelineProject.Clip = _project.add_clip(last.video_path, last.source_seconds, last.filmstrip)
+	var clip: ReelsTimelineProject.Clip = _project.add_clip(ReelsTimelineProject.Track.VIDEO, last.path, last.source_seconds, last.picture)
 	clip.start_seconds = start
 	clip.end_seconds = minf(start + missing, last.source_seconds)
 	_after_edit()
+	_timeline.selected_track = ReelsTimelineProject.Track.VIDEO
 	_timeline.selected_clip = _project.clips.size() - 1
-
-
-func _on_narration_changed() -> void:
-	var narration_path: String = _narration_row.chosen_path()
-	_project.narration_path = narration_path
-	_project.narration_seconds = 0.0
-	_project.narration_waveform = null
-	if not narration_path.is_empty():
-		_apply_sound_proxy(narration_path)
-		_proxies.request(narration_path, true)
-	_after_edit()
 
 
 func _on_sound_changed() -> void:
@@ -220,7 +259,7 @@ func _on_sound_changed() -> void:
 		_project.set_music(chosen.music_path, 0.0)
 		_project.music_waveform = null
 		if not chosen.music_path.is_empty():
-			_apply_sound_proxy(chosen.music_path)
+			_apply_music_proxy(chosen.music_path)
 			_proxies.request(chosen.music_path, true)
 		_after_edit()
 	_player.apply_volumes()
@@ -237,33 +276,27 @@ func _after_edit() -> void:
 # Proxies --------------------------------------------------------------------------------
 
 func _on_prepared(path: String, is_sound: bool) -> void:
-	if is_sound:
-		_apply_sound_proxy(path)
+	if is_sound and path == _project.music_path:
+		_apply_music_proxy(path)
 		_after_edit()
-		return
-	while not _videos_to_add.is_empty() and _proxies.proxy_of(_videos_to_add[0]) != null:
-		var video_path: String = _videos_to_add[0]
-		_videos_to_add.remove_at(0)
-		_append_clip(video_path)
+	_append_ready_files()
 
 
 func _on_prepare_failed(path: String, is_sound: bool, reason: String) -> void:
-	if not is_sound:
-		var index: int = _videos_to_add.find(path)
-		if index >= 0:
-			_videos_to_add.remove_at(index)
+	for index: int in range(_waiting_files.size() - 1, -1, -1):
+		var waiting: WaitingFile = _waiting_files[index]
+		if waiting.path == path and waiting.is_sound() == is_sound:
+			_waiting_files.remove_at(index)
 	_status.text = PREPARE_FAILED_TEMPLATE % [path.get_file(), reason]
 	_status.add_theme_color_override("font_color", MISSING_COLOR)
+	_append_ready_files()
 
 
-## The narration's or the song's length and waveform, once its copy is ready.
-func _apply_sound_proxy(path: String) -> void:
+## The song's length and waveform, once its copy is ready.
+func _apply_music_proxy(path: String) -> void:
 	var proxy: ReelsClipProxies.Proxy = _proxies.proxy_of(path, true)
 	if proxy == null:
 		return
-	if path == _project.narration_path:
-		_project.narration_seconds = proxy.seconds
-		_project.narration_waveform = proxy.picture
 	if path == _project.music_path and _project.music_seconds <= 0.0:
 		_project.set_music(path, proxy.seconds)
 		_project.music_waveform = proxy.picture
@@ -332,16 +365,16 @@ func _show_state() -> void:
 	_status.add_theme_color_override("font_color", ReelsUiStyle.HINT_COLOR)
 	_time_label.text = "%s / %s" % [_clock_text(_timeline.playhead_seconds), _clock_text(_project.seconds())]
 	if not has_video:
-		_status.text = EMPTY_TEXT if _videos_to_add.is_empty() else _status.text
+		_status.text = EMPTY_TEXT if _waiting_files.is_empty() else _status.text
 		return
 	var video_text: String = _seconds_text(_project.video_seconds())
-	if _project.narration_path.is_empty():
+	if _project.narrations.is_empty():
 		_status.text = VIDEO_ONLY_TEMPLATE % video_text
 	elif missing >= MISSING_TOLERANCE_SECONDS:
-		_status.text = MISSING_TEMPLATE % [video_text, _seconds_text(_project.narration_seconds), _seconds_text(missing)]
+		_status.text = MISSING_TEMPLATE % [video_text, _seconds_text(_project.narration_seconds()), _seconds_text(missing)]
 		_status.add_theme_color_override("font_color", MISSING_COLOR)
 	else:
-		_status.text = COVERED_TEMPLATE % [video_text, _seconds_text(_project.narration_seconds)]
+		_status.text = COVERED_TEMPLATE % [video_text, _seconds_text(_project.narration_seconds())]
 
 
 ## "0:07,4".
@@ -434,6 +467,10 @@ func _build_side() -> VBoxContainer:
 	add_button.tooltip_text = "Emenda um vídeo no fim"
 	add_button.pressed.connect(_open_video_window)
 	toolbar.add_child(add_button)
+	var narration_button: Button = ReelsUiStyle.button("+ Narração")
+	narration_button.tooltip_text = "Emenda uma gravação da sua voz no fim (dá para escolher várias)"
+	narration_button.pressed.connect(_open_narration_window)
+	toolbar.add_child(narration_button)
 	_split_button = ReelsUiStyle.button("✂ Dividir")
 	_split_button.tooltip_text = "Divide o vídeo no cursor (S)"
 	_split_button.pressed.connect(_on_split_pressed)
@@ -448,9 +485,6 @@ func _build_side() -> VBoxContainer:
 	toolbar.add_child(_complete_button)
 	side.add_child(toolbar)
 
-	_narration_row = ReelsFileRow.new("Narração", "nenhuma (opcional)", AUDIO_FILTERS)
-	_narration_row.changed.connect(_on_narration_changed)
-	side.add_child(_narration_row)
 	_sound = ReelsSoundControls.new()
 	_sound.changed.connect(_on_sound_changed)
 	side.add_child(_sound)
