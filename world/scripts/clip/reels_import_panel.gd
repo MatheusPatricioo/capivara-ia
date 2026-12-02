@@ -159,7 +159,7 @@ func _on_choice_changed() -> void:
 		_planned_arguments = PackedStringArray()
 		return
 	var chosen: ReelsImportChoice = choice()
-	_planned_arguments = chosen.to_arguments()
+	_planned_arguments = chosen.plan_arguments()
 	_show_plan_text(MEASURING_TEXT, ReelsUiStyle.HINT_COLOR)
 	_studio.plan(chosen)
 
@@ -187,7 +187,7 @@ func _on_plan_failed(reason: String) -> void:
 
 ## A plan comes back for the choice asked; if the panel changed since, a newer one follows.
 func _is_current_plan() -> bool:
-	return visible and not _planned_arguments.is_empty() and _planned_arguments == choice().to_arguments()
+	return visible and not _planned_arguments.is_empty() and _planned_arguments == choice().plan_arguments()
 
 
 ## Joins the first video again, just long enough: from 0 to the missing seconds, rounded up.

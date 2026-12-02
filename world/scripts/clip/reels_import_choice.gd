@@ -27,8 +27,16 @@ var voice_path: String = ""
 var sound: ReelsSoundChoice = ReelsSoundChoice.new()
 
 
-## The videos first, then "--trecho N DE-ATE" for each cut one (counted from 1).
+## Everything, for the import and the preview.
 func to_arguments() -> PackedStringArray:
+	var arguments: PackedStringArray = plan_arguments()
+	arguments.append_array(sound.to_arguments())
+	return arguments
+
+
+## Only what changes the take's length: the videos first, then "--trecho N DE-ATE" for
+## each cut one (counted from 1), then the narration. The music and the volumes do not.
+func plan_arguments() -> PackedStringArray:
 	var arguments: PackedStringArray = []
 	for piece: Piece in pieces:
 		arguments.append(piece.video_path)
@@ -39,5 +47,4 @@ func to_arguments() -> PackedStringArray:
 			arguments.append_array(["--trecho", str(index + 1), piece_range])
 	if not voice_path.is_empty():
 		arguments.append_array(["--audio", voice_path])
-	arguments.append_array(sound.to_arguments())
 	return arguments

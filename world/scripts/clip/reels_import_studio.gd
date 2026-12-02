@@ -27,7 +27,7 @@ func plan(choice: ReelsImportChoice) -> void:
 	if is_busy():
 		_waiting_plan = choice
 		return
-	_start(_run_plan.bind(choice.to_arguments()))
+	_start(_run_plan.bind(choice.plan_arguments()))
 
 
 ## A preview always wins over a plan that waits: it measures the files too.
