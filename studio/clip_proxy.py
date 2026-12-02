@@ -1,6 +1,7 @@
-"""What the world's trimmer needs from a video, to cut it by dragging instead of typing
-seconds: a light copy it can play and seek at once (Ogg Theora, the format Godot plays)
-and a strip of frames to draw under the handles.
+"""What the world's trimmer and timeline need from a video or a sound, to cut them by
+dragging instead of typing seconds: for a video, a light copy it can play and seek at
+once (Ogg Theora, the format Godot plays) and a strip of frames to draw under the
+handles; for a sound (the narration, the music), an Ogg Vorbis copy and its waveform.
 
 Both are made once per video and kept in a cache folder, under a name that changes when
 the video changes (its path, size and modification time): choosing the same video again
@@ -16,6 +17,8 @@ from studio.finalizing import ToolRunner
 from studio.reels_importing import MediaTools, ReelsImportError, duration_seconds
 
 PROXY_FILE_NAME = "proxy.ogv"
+AUDIO_PROXY_FILE_NAME = "som.ogg"
+WAVEFORM_FILE_NAME = "onda.png"
 FILMSTRIP_FILE_NAME = "quadros.png"
 FILMSTRIP_FRAME_COUNT = 10
 KEY_LENGTH = 16
@@ -57,6 +60,33 @@ def make_clip_proxy(
             FILMSTRIP_FRAME_COUNT,
             proxy.proxy_path,
             proxy.filmstrip_path,
+        )
+    )
+    return proxy
+
+
+@dataclass(frozen=True)
+class AudioProxy:
+    proxy_path: Path
+    waveform_path: Path
+    seconds: float
+
+
+def make_audio_proxy(
+    audio_path: Path, cache_dir: Path, tools: MediaTools, runner: ToolRunner
+) -> AudioProxy:
+    """The sound's Ogg copy and waveform, made only when the cache does not have them yet."""
+    if not audio_path.is_file():
+        raise ReelsImportError(f"Arquivo não encontrado: {audio_path}")
+    seconds = duration_seconds(audio_path, tools, runner)
+    folder = proxy_folder(audio_path, cache_dir)
+    proxy = AudioProxy(folder / AUDIO_PROXY_FILE_NAME, folder / WAVEFORM_FILE_NAME, seconds)
+    if proxy.proxy_path.is_file() and proxy.waveform_path.is_file():
+        return proxy
+    folder.mkdir(parents=True, exist_ok=True)
+    runner.run(
+        export_commands.render_audio_proxy(
+            tools.ffmpeg_path, audio_path, proxy.proxy_path, proxy.waveform_path
         )
     )
     return proxy

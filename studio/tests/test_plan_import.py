@@ -24,6 +24,10 @@ def test_the_summary_tells_the_missing_video_rounded(summary: dict[str, object])
     assert summary["missing_video_seconds"] == 4.4
 
 
+def test_without_music_its_length_is_null(summary: dict[str, object]) -> None:
+    assert summary["music_seconds"] is None
+
+
 def test_without_a_separate_narration_its_length_is_null() -> None:
     summary = plan_summary(ImportPlan((WALK,), narration_seconds=None))
 

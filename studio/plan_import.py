@@ -9,7 +9,8 @@ panel, is IMPORT_PLAN= followed by the measures in JSON:
     {"pieces": [27.6], "video_seconds": 27.6, "narration_seconds": 34.0,
      "missing_video_seconds": 6.4}
 
-narration_seconds is null when the video's own sound is the narration.
+narration_seconds is null when the video's own sound is the narration, and
+music_seconds (the whole song) when there is no music.
 """
 
 import json
@@ -31,6 +32,7 @@ def plan_summary(plan: ImportPlan) -> dict[str, object]:
         "video_seconds": round(plan.video_seconds, 3),
         "narration_seconds": None if narration is None else round(narration, 3),
         "missing_video_seconds": round(plan.missing_video_seconds, 3),
+        "music_seconds": None if plan.music_seconds is None else round(plan.music_seconds, 3),
     }
 
 

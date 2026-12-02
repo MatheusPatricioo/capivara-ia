@@ -401,3 +401,36 @@ def test_no_change_leaves_the_take_as_it_is(importer: Importer, made_take: Reels
 def test_a_missing_new_song_is_reported(importer: Importer, made_take: ReelsTake) -> None:
     with pytest.raises(ReelsImportError, match="sumiu.mp3"):
         change(importer, made_take, SoundChange(music_path=importer.clips_dir / "sumiu.mp3"))
+
+
+def music_sources(importer: Importer, music_start_seconds: float) -> ImportSources:
+    return ImportSources(
+        (VideoPiece(importer.video_path),),
+        importer.voice_path,
+        importer.music_path,
+        music_start_seconds,
+    )
+
+
+def test_the_music_starts_from_the_chosen_point_of_the_song(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+    sources = music_sources(importer, 30.0)
+
+    take = import_take(sources, importer.clips_dir, MOMENT, MediaTools("ffmpeg", "ffprobe"), runner)
+
+    assert "-ss 30.000" in " ".join(runner.command_writing(take.music_path))
+
+
+def test_the_plan_knows_the_whole_song_length(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+
+    plan = plan_import(music_sources(importer, 0.0), MediaTools("ffmpeg", "ffprobe"), runner)
+
+    assert plan.music_seconds == 180.0
+
+
+def test_a_music_start_after_the_song_ends_is_reported(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+
+    with pytest.raises(ReelsImportError, match="começaria em 200 s"):
+        plan_import(music_sources(importer, 200.0), MediaTools("ffmpeg", "ffprobe"), runner)

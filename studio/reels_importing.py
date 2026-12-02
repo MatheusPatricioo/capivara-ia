@@ -61,8 +61,7 @@ class VideoPiece:
 
     def __post_init__(self) -> None:
         start = 0.0 if self.start_seconds is None else self.start_seconds
-        if start < 0:
-            raise ReelsImportError(f"O trecho de {self.video_path.name} começa antes do 0 s.")
+        _check_not_negative(start, self.video_path)
         if self.end_seconds is not None and self.end_seconds <= start:
             raise ReelsImportError(
                 f"O trecho de {self.video_path.name} termina em {_seconds(self.end_seconds)}, "
@@ -77,7 +76,9 @@ class ImportSources:
     voice_path: Path | None = None
     """A voice recorded apart, over the video. None: the video's own sound is the voice."""
     music_path: Path | None = None
-    """A song to play under the take, from its start."""
+    """A song to play under the take."""
+    music_start_seconds: float = 0.0
+    """Where in the song the take's music starts (its chorus, say)."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,8 @@ class ImportPlan:
     cuts: tuple[VideoCut, ...]
     narration_seconds: float | None
     """The separate narration's length. None: the video's own sound is the narration."""
+    music_seconds: float | None = None
+    """The whole song's length, None without music."""
 
     @property
     def video_seconds(self) -> float:
@@ -156,7 +159,15 @@ def plan_import(sources: ImportSources, tools: MediaTools, runner: ToolRunner) -
     narration_seconds = (
         None if sources.voice_path is None else duration_seconds(sources.voice_path, tools, runner)
     )
-    return ImportPlan(cuts, narration_seconds)
+    music_seconds = (
+        None if sources.music_path is None else duration_seconds(sources.music_path, tools, runner)
+    )
+    if music_seconds is not None and sources.music_start_seconds >= music_seconds:
+        raise ReelsImportError(
+            f"A música tem {_seconds(music_seconds)}, "
+            f"mas começaria em {_seconds(sources.music_start_seconds)}."
+        )
+    return ImportPlan(cuts, narration_seconds, music_seconds)
 
 
 @dataclass(frozen=True)
@@ -260,7 +271,13 @@ def _write_parts(
         )
     if sources.music_path is not None and take.music_path is not None:
         runner.run(
-            export_commands.import_audio(ffmpeg_path, sources.music_path, take.music_path, seconds)
+            export_commands.import_audio(
+                ffmpeg_path,
+                sources.music_path,
+                take.music_path,
+                seconds,
+                sources.music_start_seconds,
+            )
         )
     # The take's own MP4, picture and voice, like the one the world saves: the take's name
     # and a quick way to watch it. The edit only reads the parts.
@@ -291,6 +308,11 @@ def duration_seconds(video_path: Path, tools: MediaTools, runner: ToolRunner) ->
         raise ReelsImportError(
             f"Não consegui ler a duração de {video_path.name}: é mesmo um vídeo?"
         ) from error
+
+
+def _check_not_negative(start_seconds: float, path: Path) -> None:
+    if start_seconds < 0:
+        raise ReelsImportError(f"O trecho de {path.name} começa antes do 0 s.")
 
 
 def _seconds(seconds: float) -> str:

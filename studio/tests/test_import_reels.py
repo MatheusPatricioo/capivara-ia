@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from studio.import_reels import parse_arguments, parse_piece_range, video_pieces
+from studio.import_reels import parse_arguments, parse_piece_range, sources_of, video_pieces
 from studio.reels_importing import VideoPiece
 
 WALK = Path("passeio.mp4")
@@ -54,3 +54,9 @@ def test_the_terminal_takes_several_videos_and_ranges() -> None:
     options = parse_arguments(["passeio.mp4", "pastas.mp4", "--trecho", "2", "-18"])
 
     assert (options.videos, options.trecho) == ([WALK, FOLDERS], [["2", "-18"]])
+
+
+def test_the_terminal_chooses_where_the_music_starts() -> None:
+    options = parse_arguments(["passeio.mp4", "--musica", "trilha.mp3", "--musica-de", "30"])
+
+    assert sources_of(options).music_start_seconds == 30.0

@@ -11,6 +11,7 @@ from studio.export_commands import (
     import_videos_sound,
     measure_mix,
     mux_scene,
+    render_audio_proxy,
     render_final,
     render_import_preview,
     render_review_video,
@@ -231,3 +232,28 @@ def test_the_review_video_keeps_the_sound_in_vorbis() -> None:
     arguments = render_review_video("ffmpeg", Path("final.mp4"), Path("revisao.ogv"))
 
     assert "-c:a libvorbis" in " ".join(arguments)
+
+
+def test_an_imported_sound_can_start_later_in_its_source() -> None:
+    arguments = import_audio("ffmpeg", Path("trilha.mp3"), Path("reels-1.music.wav"), 8.0, 30.0)
+
+    assert "-ss 30.000 -i trilha.mp3" in " ".join(arguments)
+
+
+@pytest.fixture
+def audio_proxy_command() -> str:
+    return " ".join(
+        render_audio_proxy("ffmpeg", Path("voz.m4a"), Path("som.ogg"), Path("onda.png"))
+    )
+
+
+def test_the_audio_proxy_is_in_a_format_godot_plays(audio_proxy_command: str) -> None:
+    assert "-c:a libvorbis" in audio_proxy_command
+
+
+def test_the_audio_proxy_draws_the_waveform_of_the_sound(audio_proxy_command: str) -> None:
+    assert "showwavespic" in audio_proxy_command
+
+
+def test_the_sound_is_decoded_once_for_the_copy_and_the_waveform(audio_proxy_command: str) -> None:
+    assert audio_proxy_command.count("-i ") == 1

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from studio.clip_proxy import make_clip_proxy, proxy_folder
+from studio.clip_proxy import make_audio_proxy, make_clip_proxy, proxy_folder
 from studio.export_commands import render_clip_proxy
 from studio.finalizing import ToolOutput
 from studio.reels_importing import MediaTools, ReelsImportError
@@ -19,7 +19,7 @@ class ProxyRunner(FakeRunner):
     def run(self, arguments: list[str], cwd: Path | None = None) -> ToolOutput:
         output = super().run(arguments, cwd)
         for argument in arguments:
-            if argument.endswith((".ogv", ".png")):
+            if argument.endswith((".ogv", ".ogg", ".png")):
                 Path(argument).write_bytes(b"part")
         return output
 
@@ -106,3 +106,32 @@ def test_the_filmstrip_spreads_its_frames_over_the_whole_video(proxy_command: st
 
 def test_the_filmstrip_puts_the_frames_side_by_side(proxy_command: str) -> None:
     assert "tile=10x1" in proxy_command
+
+
+@pytest.fixture
+def narration_path(tmp_path: Path) -> Path:
+    path = tmp_path / "voz.m4a"
+    path.write_bytes(b"recording")
+    return path
+
+
+def test_the_sound_proxy_is_kept_in_the_sound_own_cache_folder(
+    narration_path: Path, cache_dir: Path
+) -> None:
+    proxy = make_audio_proxy(narration_path, cache_dir, TOOLS, ProxyRunner())
+
+    assert proxy.waveform_path.parent == proxy_folder(narration_path, cache_dir)
+
+
+def test_the_same_sound_again_is_not_converted_again(narration_path: Path, cache_dir: Path) -> None:
+    make_audio_proxy(narration_path, cache_dir, TOOLS, ProxyRunner())
+    runner = ProxyRunner()
+
+    make_audio_proxy(narration_path, cache_dir, TOOLS, runner)
+
+    assert ffmpeg_calls(runner) == []
+
+
+def test_a_missing_sound_is_reported(cache_dir: Path, tmp_path: Path) -> None:
+    with pytest.raises(ReelsImportError, match="sumiu.m4a"):
+        make_audio_proxy(tmp_path / "sumiu.m4a", cache_dir, TOOLS, ProxyRunner())

@@ -166,12 +166,18 @@ def import_videos_sound(
 
 
 def import_audio(
-    ffmpeg_path: str, source_path: Path, output_path: Path, seconds: float
+    ffmpeg_path: str,
+    source_path: Path,
+    output_path: Path,
+    seconds: float,
+    start_seconds: float = 0.0,
 ) -> list[str]:
     """The sound of any audio or video file as a WAV exactly `seconds` long: padded with
-    silence when shorter and cut when longer, so it ends together with the picture."""
+    silence when shorter and cut when longer, so it ends together with the picture.
+    start_seconds skips the start of the source (a song played from its chorus)."""
     return [
         ffmpeg_path, "-y", "-v", "error",
+        "-ss", f"{start_seconds:.3f}",
         "-i", str(source_path),
         "-map", "0:a:0", "-vn",
         "-af", "apad", "-t", f"{seconds:.3f}",
@@ -501,4 +507,29 @@ def render_clip_proxy(
         str(proxy_path),
         "-map", "[filmstrip]", "-frames:v", "1", "-update", "1",
         str(filmstrip_path),
+    ]  # fmt: skip
+
+
+# The timeline's picture of a sound: wide enough for a long take, one channel, on a square
+# root scale so a voice does not look flat.
+WAVEFORM_SIZE = "1600x120"
+
+
+def render_audio_proxy(
+    ffmpeg_path: str, audio_path: Path, proxy_path: Path, waveform_path: Path
+) -> list[str]:
+    """In one run: the sound of any audio or video file as Ogg Vorbis, which Godot plays
+    (it does not play m4a or aac), and its waveform as a PNG for the timeline."""
+    graph = (
+        "[0:a:0]asplit=2[sound][wave];"
+        f"[wave]aformat=channel_layouts=mono,showwavespic=s={WAVEFORM_SIZE}:colors=white:scale=sqrt[waveform]"
+    )
+    return [
+        ffmpeg_path, "-y", "-v", "error",
+        "-i", str(audio_path),
+        "-filter_complex", graph,
+        "-map", "[sound]", "-c:a", "libvorbis", "-q:a", "4",
+        str(proxy_path),
+        "-map", "[waveform]", "-frames:v", "1", "-update", "1",
+        str(waveform_path),
     ]  # fmt: skip

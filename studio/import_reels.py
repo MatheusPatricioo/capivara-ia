@@ -2,7 +2,7 @@
 
     python -m studio.import_reels D:\\videos\\passeio.mp4 [D:\\videos\\pastas.mp4 ...]
         [--trecho 2 12-18] [--audio D:\\videos\\voz.wav] [--musica D:\\musicas\\trilha.mp3]
-        [--volume-voz 100] [--volume-video 100] [--volume-musica 20]
+        [--musica-de 30] [--volume-voz 100] [--volume-video 100] [--volume-musica 20]
 
 Several videos play one after the other, in the order given. --trecho VIDEO DE-ATE keeps
 only a piece of one of them (counted from 1), in seconds: "12-18", "12-" (to the end) or
@@ -10,7 +10,8 @@ only a piece of one of them (counted from 1), in seconds: "12-18", "12-" (to the
 
 With --audio, that audio is the narration (a voice recorded apart, over the video, both
 starting together) and the video's own sound plays under it. Without it, the video's own
-sound is the narration. --musica plays a song under it all, from its start. The volumes
+sound is the narration. --musica plays a song under it all, from its start or from
+--musica-de seconds into it. The volumes
 are percents of each sound's normal level, saved in the clip's folder as mixagem.json
 (edit it and run edit_reels again to remix). The take is written in the clips folder;
 then edit it as any take:
@@ -100,6 +101,13 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--musica", type=Path, default=None, help="Uma música para tocar por baixo de tudo."
     )
+    parser.add_argument(
+        "--musica-de",
+        type=float,
+        default=0.0,
+        metavar="SEGUNDOS",
+        help="De que ponto da música ela começa a tocar (padrão: do começo).",
+    )
     default = MixLevels()
     for flag, percent, what in [
         ("--volume-voz", default.voice_percent, "da voz"),
@@ -120,7 +128,10 @@ def sources_of(options: argparse.Namespace) -> ImportSources:
     """The files chosen in the terminal, with each video's piece. Raises ValueError for a
     badly written --trecho."""
     return ImportSources(
-        video_pieces(options.videos, options.trecho), options.audio, options.musica
+        video_pieces(options.videos, options.trecho),
+        options.audio,
+        options.musica,
+        options.musica_de,
     )
 
 
