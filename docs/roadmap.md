@@ -34,3 +34,4 @@
   - Confirmar à mão que parar o jogo pelo editor do Godot não derruba o cérebro.
   - Medir o cumprimento leve com o modelo de verdade (uns 10 "oi", "e aí", "tudo bem?", antes e depois da mudança no prompt).
   - Com um jogo pesado aberto (ex: CS2), o modelo não cabe nos 8 GB da GPU e ela fica muito lenta. Avaliar um modelo menor (`qwen2.5:3b`) como opção no `.env`, comparado pelos evals.
+  - Reels, importar vídeo: escolher no painel (e com `--encaixar` no terminal) entre **cortar para preencher** os 1080x1920 (a nova opção padrão) e **encaixar com fundo desfocado** (como é hoje). Isso só muda alguma coisa num vídeo deitado: cortar deixa só cerca de 1/3 do meio. Variante maior: escolher a posição do corte (esquerda, centro ou direita).
