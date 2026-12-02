@@ -465,7 +465,7 @@ def render_import_preview(
 
 # The trimmer's copy of a video: small and at a low frame rate, so it is made in seconds
 # (Theora encodes on one core) and seeks at once; any shape kept. 15 frames a second are
-# plenty to choose where to cut.
+# plenty to choose where to cut. A key frame every second, so a seek lands at once.
 PROXY_MAX_SIDE = 360
 PROXY_FPS = 15
 FILMSTRIP_FRAME_SIDE = 96
@@ -496,7 +496,8 @@ def render_clip_proxy(
         "-i", str(video_path),
         "-filter_complex", graph,
         "-map", "[proxy]", "-map", "0:a:0?",
-        "-c:v", "libtheora", "-q:v", "5", "-c:a", "libvorbis", "-q:a", "3",
+        "-c:v", "libtheora", "-q:v", "5", "-g", str(PROXY_FPS),
+        "-c:a", "libvorbis", "-q:a", "3",
         str(proxy_path),
         "-map", "[filmstrip]", "-frames:v", "1", "-update", "1",
         str(filmstrip_path),

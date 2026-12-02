@@ -88,6 +88,10 @@ def test_the_proxy_is_in_the_format_godot_plays(proxy_command: str) -> None:
     assert "-c:v libtheora" in proxy_command
 
 
+def test_the_proxy_has_a_key_frame_every_second_to_seek_at_once(proxy_command: str) -> None:
+    assert "-g 15" in proxy_command
+
+
 def test_the_proxy_keeps_the_sound_only_when_there_is_one(proxy_command: str) -> None:
     assert "-map 0:a:0?" in proxy_command
 

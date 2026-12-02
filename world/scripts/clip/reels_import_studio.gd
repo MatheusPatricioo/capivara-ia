@@ -47,21 +47,21 @@ func _start(work: Callable) -> void:
 
 ## Runs in the worker thread.
 func _run_plan(arguments: PackedStringArray) -> void:
-	var result: Dictionary = _run_studio("studio.plan_import", arguments)
-	var plan_json: String = _printed_after(result["printed"], IMPORT_PLAN_PREFIX)
+	var result: Dictionary = StudioProcess.run("studio.plan_import", arguments)
+	var plan_json: String = StudioProcess.printed_after(result["printed"], IMPORT_PLAN_PREFIX)
 	var plan: Variant = JSON.parse_string(plan_json) if not plan_json.is_empty() else null
 	if plan is Dictionary:
 		_finish.call_deferred(planned, plan)
 	else:
-		_finish.call_deferred(plan_failed, _error_of(result))
+		_finish.call_deferred(plan_failed, StudioProcess.error_of(result))
 
 
 ## Runs in the worker thread.
 func _run_preview(arguments: PackedStringArray) -> void:
-	var result: Dictionary = _run_studio("studio.preview_import", arguments)
-	var preview_path: String = _printed_after(result["printed"], PREVIEW_VIDEO_PREFIX)
+	var result: Dictionary = StudioProcess.run("studio.preview_import", arguments)
+	var preview_path: String = StudioProcess.printed_after(result["printed"], PREVIEW_VIDEO_PREFIX)
 	if preview_path.is_empty():
-		_finish.call_deferred(preview_failed, _error_of(result))
+		_finish.call_deferred(preview_failed, StudioProcess.error_of(result))
 	else:
 		_finish.call_deferred(previewed, preview_path)
 
@@ -77,37 +77,6 @@ func _finish(finished: Signal, value: Variant) -> void:
 		var choice: ReelsImportChoice = _waiting_plan
 		_waiting_plan = null
 		plan(choice)
-
-
-## Runs in the worker thread: blocks until the studio's Python ends.
-static func _run_studio(module: String, arguments: PackedStringArray) -> Dictionary:
-	var project_root: String = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-	# The same environment as ReelsEditor: the studio package and its accented messages.
-	OS.set_environment("PYTHONPATH", project_root)
-	OS.set_environment("PYTHONIOENCODING", "utf-8")
-	var full_arguments: PackedStringArray = ["-m", module]
-	full_arguments.append_array(arguments)
-	var output: Array = []
-	var exit_code: int = OS.execute(ReelsEditor.studio_python_path(project_root), full_arguments, output, true)
-	return {"exit_code": exit_code, "printed": "\n".join(output)}
-
-
-static func _printed_after(printed: String, prefix: String) -> String:
-	for line: String in printed.split("\n"):
-		var trimmed: String = line.strip_edges()
-		if trimmed.begins_with(prefix):
-			return trimmed.trim_prefix(prefix)
-	return ""
-
-
-## The studio's "Erro: ..." line, or what went wrong running it.
-static func _error_of(result: Dictionary) -> String:
-	var error_line: String = _printed_after(result["printed"], ReelsEditor.ERROR_PREFIX)
-	if not error_line.is_empty():
-		return error_line.strip_edges()
-	if result["exit_code"] == -1:
-		return "Não consegui rodar o Python do estúdio (defina %s)" % ReelsEditor.PYTHON_ENVIRONMENT_VARIABLE
-	return "O estúdio não respondeu (código %d)" % result["exit_code"]
 
 
 func _join_worker() -> void:
