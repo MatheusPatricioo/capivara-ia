@@ -66,8 +66,11 @@ func _run_preview(arguments: PackedStringArray) -> void:
 		_finish.call_deferred(previewed, preview_path)
 
 
+## Called deferred by the worker as its last step: it may still be alive for an instant,
+## so it is always waited for here, or is_busy() would hold the next question forever.
 func _finish(finished: Signal, value: Variant) -> void:
-	_join_worker()
+	_worker.wait_to_finish()
+	_worker = null
 	finished.emit(value)
 	if _waiting_preview != null:
 		var choice: ReelsImportChoice = _waiting_preview
