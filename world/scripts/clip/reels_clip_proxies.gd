@@ -25,6 +25,9 @@ class Proxy:
 	var seconds: float = 0.0
 	## Loaded once, for the timeline.
 	var picture: Texture2D = null
+	## When the source file was last changed, as it was prepared: a file saved again under
+	## the same name (a new song for a take) makes this copy stale.
+	var source_modified_time: int = 0
 
 
 var _worker: Thread = null
@@ -33,18 +36,23 @@ var _waiting_keys: PackedStringArray = []
 var _proxy_by_key: Dictionary = {}
 
 
-## Starts preparing the file, unless it is ready or on its way.
+## Starts preparing the file, unless it is ready or on its way. A copy of a file changed
+## since it was prepared is forgotten and made again.
 func request(path: String, is_sound: bool = false) -> void:
 	var key: String = _key(path, is_sound)
-	if path.is_empty() or _proxy_by_key.has(key) or key in _waiting_keys:
+	if path.is_empty() or proxy_of(path, is_sound) != null or key in _waiting_keys:
 		return
+	_proxy_by_key.erase(key)
 	_waiting_keys.append(key)
 	_start_next()
 
 
-## The file's proxy, or null while it is not ready.
+## The file's proxy, or null while it is not ready or when the file changed after it.
 func proxy_of(path: String, is_sound: bool = false) -> Proxy:
-	return _proxy_by_key.get(_key(path, is_sound))
+	var proxy: Proxy = _proxy_by_key.get(_key(path, is_sound))
+	if proxy == null or proxy.source_modified_time != FileAccess.get_modified_time(path):
+		return null
+	return proxy
 
 
 static func _key(path: String, is_sound: bool) -> String:
@@ -64,9 +72,11 @@ func _run_prepare(key: String) -> void:
 	var is_sound: bool = key.begins_with("sound:")
 	var path: String = key.trim_prefix("sound:").trim_prefix("video:")
 	var arguments: PackedStringArray = ["--som", path] if is_sound else [path]
+	var proxy: Proxy = Proxy.new()
+	# Read before the copy is made, so a change while it is made is caught next time.
+	proxy.source_modified_time = FileAccess.get_modified_time(path)
 	var result: Dictionary = StudioProcess.run("studio.make_clip_proxy", arguments)
 	var printed: String = result["printed"]
-	var proxy: Proxy = Proxy.new()
 	proxy.proxy_path = StudioProcess.printed_after(printed, PROXY_PREFIX)
 	proxy.filmstrip_path = StudioProcess.printed_after(printed, FILMSTRIP_PREFIX)
 	proxy.seconds = StudioProcess.printed_after(printed, SECONDS_PREFIX).to_float()
