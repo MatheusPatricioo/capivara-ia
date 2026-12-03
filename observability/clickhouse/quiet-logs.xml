@@ -1,0 +1,31 @@
+<!--
+  ClickHouse's own logs, kept small. By default it writes metrics and traces of itself into
+  system.* tables and a debug log file all the time, even with nothing to do: about 1 GB in
+  six days here, far more than the capivara's traces. Langfuse reads none of it.
+-->
+<clickhouse>
+    <logger>
+        <level>warning</level>
+        <size>50M</size>
+        <count>2</count>
+    </logger>
+
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <part_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <query_metric_log remove="1"/>
+    <latency_log remove="1"/>
+    <error_log remove="1"/>
+    <background_schedule_pool_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <session_log remove="1"/>
+    <!-- Queries stay logged (small, and handy when Langfuse misbehaves), for three days. -->
+    <query_log>
+        <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+    </query_log>
+</clickhouse>
