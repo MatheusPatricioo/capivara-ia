@@ -359,6 +359,12 @@ def made_take(importer: Importer) -> ReelsTake:
     return importer.run(FakeRunner(), with_music=True, levels=MixLevels())
 
 
+def music_of(take: ReelsTake) -> Path:
+    """The music of a take made with a song, which is never missing."""
+    assert take.music_path is not None
+    return take.music_path
+
+
 def change(
     importer: Importer, take: ReelsTake, sound: SoundChange, runner: FakeRunner | None = None
 ) -> ReelsTake:
@@ -554,7 +560,7 @@ def test_a_cut_plays_only_its_piece_of_the_whole_song(
 def test_the_first_cut_keeps_the_take_music_as_the_whole_song(
     importer: Importer, made_take: ReelsTake
 ) -> None:
-    made_take.music_path.write_bytes(b"music")
+    music_of(made_take).write_bytes(b"music")
 
     change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))
 
@@ -562,7 +568,7 @@ def test_the_first_cut_keeps_the_take_music_as_the_whole_song(
 
 
 def test_the_cut_is_saved_for_the_review_screen(importer: Importer, made_take: ReelsTake) -> None:
-    made_take.music_path.write_bytes(b"music")
+    music_of(made_take).write_bytes(b"music")
 
     change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))
 
@@ -590,7 +596,7 @@ def test_cutting_a_take_without_music_is_reported(importer: Importer) -> None:
 def test_a_cut_starting_after_the_song_ends_is_reported(
     importer: Importer, made_take: ReelsTake
 ) -> None:
-    made_take.music_path.write_bytes(b"music")
+    music_of(made_take).write_bytes(b"music")
 
     with pytest.raises(ReelsImportError, match="começaria em 9.0 s"):
         change(importer, made_take, SoundChange(music_cut=MusicCut(start_seconds=9.0)))
@@ -599,7 +605,7 @@ def test_a_cut_starting_after_the_song_ends_is_reported(
 def test_removing_the_music_forgets_the_whole_song_and_its_cut(
     importer: Importer, made_take: ReelsTake
 ) -> None:
-    made_take.music_path.write_bytes(b"music")
+    music_of(made_take).write_bytes(b"music")
     change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))
 
     change(importer, made_take, SoundChange(removes_music=True))
