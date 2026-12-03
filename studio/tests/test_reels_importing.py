@@ -18,13 +18,8 @@ from studio.reels_importing import (
     plan_import,
 )
 from studio.reels_take import ReelsTake
-from studio.take_sound import (
-    MusicCut,
-    SoundChange,
-    change_sound,
-    full_music_path,
-    load_music_cut,
-)
+from studio.take_music import full_music_path, load_music_cut
+from studio.take_sound import MusicCut, SoundChange, change_sound
 
 VIDEO_SECONDS = "8.0\n"
 MOMENT = datetime(2026, 12, 1, 10, 15, 0)
@@ -479,6 +474,39 @@ def test_a_music_that_comes_in_later_is_delayed(importer: Importer) -> None:
     assert "adelay=1500" in " ".join(runner.command_writing(take.music_path))
 
 
+def test_an_imported_song_is_kept_whole_next_to_the_take(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+    sources = cut_music_sources(importer, 34.0, 1.5)
+
+    take = import_take(sources, importer.clips_dir, MOMENT, MediaTools("ffmpeg", "ffprobe"), runner)
+
+    command = " ".join(runner.command_writing(full_music_path(take)))
+    assert f"-i {importer.music_path}" in command
+
+
+def test_the_imported_piece_of_the_song_is_saved_for_the_review(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+    sources = cut_music_sources(importer, 34.0, 1.5)
+
+    take = import_take(sources, importer.clips_dir, MOMENT, MediaTools("ffmpeg", "ffprobe"), runner)
+
+    folder = ClipFolder(take.mixed_path, importer.clips_dir)
+    assert load_music_cut(folder.path) == MusicPiece(30.0, 34.0, 1.5)
+
+
+def test_a_song_imported_uncut_is_saved_to_its_end(importer: Importer) -> None:
+    take = importer.run(FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"}), with_music=True)
+
+    folder = ClipFolder(take.mixed_path, importer.clips_dir)
+    assert load_music_cut(folder.path) == MusicPiece(0.0, 180.0, 0.0)
+
+
+def test_a_take_without_music_saves_no_piece_of_song(importer: Importer) -> None:
+    take = importer.run(FakeRunner())
+
+    assert load_music_cut(ClipFolder(take.mixed_path, importer.clips_dir).path) is None
+
+
 def test_a_music_ending_before_it_starts_is_reported(importer: Importer) -> None:
     runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
 
@@ -557,9 +585,10 @@ def test_a_cut_plays_only_its_piece_of_the_whole_song(
     assert f"-ss 2.000 -t 4.000 -i {full_music_path(made_take)}" in command
 
 
-def test_the_first_cut_keeps_the_take_music_as_the_whole_song(
+def test_the_first_cut_of_an_older_take_keeps_its_music_as_the_whole_song(
     importer: Importer, made_take: ReelsTake
 ) -> None:
+    full_music_path(made_take).unlink()  # made before the whole song was kept
     music_of(made_take).write_bytes(b"music")
 
     change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))

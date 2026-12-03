@@ -7,7 +7,6 @@ take's music part (reels-<moment>.music.wav) is that piece, as long as the take,
 piece chosen is saved in the clip's folder (musica.json) for the review screen to show.
 """
 
-import json
 import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,9 +17,7 @@ from studio.finalizing import ToolRunner
 from studio.mix_levels import MixLevels, load_mix_levels, save_mix_levels
 from studio.reels_importing import MediaTools, ReelsImportError, duration_seconds
 from studio.reels_take import MUSIC_SUFFIX, ReelsTake
-
-FULL_MUSIC_SUFFIX = ".music-full.wav"
-MUSIC_CUT_FILE_NAME = "musica.json"
+from studio.take_music import forget_music_cut, full_music_path, save_music_cut
 
 
 @dataclass(frozen=True)
@@ -64,22 +61,6 @@ def change_sound(
         take = _cut_take_music(take, folder_path, change.music_cut, tools, runner)
     _save_changed_levels(folder_path, change)
     return take
-
-
-def full_music_path(take: ReelsTake) -> Path:
-    return take.mixed_path.with_name(take.mixed_path.stem + FULL_MUSIC_SUFFIX)
-
-
-def load_music_cut(folder_path: Path) -> MusicPiece | None:
-    """The piece saved by the last cut, or None (never cut, or the file is unreadable)."""
-    path = folder_path / MUSIC_CUT_FILE_NAME
-    if not path.is_file():
-        return None
-    try:
-        saved = json.loads(path.read_text(encoding="utf-8"))
-        return MusicPiece(float(saved["de"]), float(saved["ate"]), float(saved["em"]))
-    except (ValueError, KeyError, TypeError):
-        return None
 
 
 def _replace_music(
@@ -131,7 +112,7 @@ def _write_piece(
             tools.ffmpeg_path, full_music_path(take), take.music_path, take_seconds, piece
         )
     )
-    _save_music_cut(folder_path, piece)
+    save_music_cut(folder_path, piece)
     return take
 
 
@@ -152,17 +133,11 @@ def _checked_piece(cut: MusicCut, song_seconds: float, take_seconds: float) -> M
     return MusicPiece(cut.start_seconds, end, cut.delay_seconds)
 
 
-def _save_music_cut(folder_path: Path, piece: MusicPiece) -> None:
-    folder_path.mkdir(parents=True, exist_ok=True)
-    saved = {"de": piece.start_seconds, "ate": piece.end_seconds, "em": piece.delay_seconds}
-    (folder_path / MUSIC_CUT_FILE_NAME).write_bytes(json.dumps(saved).encode("utf-8"))
-
-
 def _remove_music(take: ReelsTake, folder_path: Path) -> ReelsTake:
     assert take.music_path is not None
     take.music_path.unlink(missing_ok=True)
     full_music_path(take).unlink(missing_ok=True)
-    (folder_path / MUSIC_CUT_FILE_NAME).unlink(missing_ok=True)
+    forget_music_cut(folder_path)
     return replace(take, music_path=None)
 
 

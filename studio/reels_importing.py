@@ -12,8 +12,9 @@ files:
 - with a separate audio (a voice recorded over a silent video), that audio is the voice
   (.voice.wav) and the video's own sound, if it has any, plays under it (.game.wav);
 - without one, the video's own sound is the voice;
-- a song, if chosen, plays under it all (.music.wav), and the volume of each sound is
-  saved in the clip's folder (mixagem.json).
+- a song, if chosen, plays under it all (.music.wav), kept whole next to the take with
+  the piece chosen, to be cut again on the review (see take_music), and the volume of
+  each sound is saved in the clip's folder (mixagem.json).
 
 Every sound is cut or padded to the length of the take, starting at the same instant, so
 an audio recorded over the video stays in sync. A piece without sound is silence over its
@@ -38,6 +39,7 @@ from studio.export_commands import VideoCut
 from studio.finalizing import ToolRunner
 from studio.mix_levels import MixLevels, save_mix_levels
 from studio.reels_take import ReelsTake
+from studio.take_music import full_music_path, save_music_cut
 
 # ffprobe rounds a duration: a piece may end a few milliseconds after it.
 DURATION_TOLERANCE_SECONDS = 0.05
@@ -153,8 +155,12 @@ def import_take(
     clips_dir.mkdir(parents=True, exist_ok=True)
     with _removing_parts_on_failure(take):
         _write_parts(sources, plan, take, tools.ffmpeg_path, runner)
+    folder_path = ClipFolder(take_path, clips_dir).path
+    if sources.music_path is not None:
+        # Like a take whose song was chosen on the review: the piece can be chosen again.
+        save_music_cut(folder_path, _music_piece(sources, plan))
     if levels is not None:
-        save_mix_levels(levels, ClipFolder(take_path, clips_dir).path)
+        save_mix_levels(levels, folder_path)
     return take
 
 
@@ -234,6 +240,7 @@ def _write_parts(
         )
     if sources.music_path is not None and take.music_path is not None:
         runner.run(_music_command(sources, plan, ffmpeg_path, take.music_path))
+        runner.run(_whole_song_command(sources, plan, ffmpeg_path, full_music_path(take)))
     # The take's own MP4, picture and voice, like the one the world saves: the take's name
     # and a quick way to watch it. The edit only reads the parts.
     runner.run(
@@ -252,13 +259,28 @@ def _music_command(
         return export_commands.import_audio(
             ffmpeg_path, sources.music_path, output_path, plan.seconds, sources.music_start_seconds
         )
+    return export_commands.import_music_piece(
+        ffmpeg_path, sources.music_path, output_path, plan.seconds, _music_piece(sources, plan)
+    )
+
+
+def _music_piece(sources: ImportSources, plan: ImportPlan) -> export_commands.MusicPiece:
+    """The piece of the song that plays: from its start to its end (the song's end when not
+    cut), coming in after its delay."""
     song_end = plan.music_seconds if plan.music_seconds is not None else plan.seconds
     end = sources.music_end_seconds if sources.music_end_seconds is not None else song_end
-    piece = export_commands.MusicPiece(
+    return export_commands.MusicPiece(
         sources.music_start_seconds, min(end, song_end), sources.music_delay_seconds
     )
-    return export_commands.import_music_piece(
-        ffmpeg_path, sources.music_path, output_path, plan.seconds, piece
+
+
+def _whole_song_command(
+    sources: ImportSources, plan: ImportPlan, ffmpeg_path: str, output_path: Path
+) -> list[str]:
+    """The whole song, kept next to the take for the review to cut it again."""
+    assert sources.music_path is not None and plan.music_seconds is not None
+    return export_commands.import_audio(
+        ffmpeg_path, sources.music_path, output_path, plan.music_seconds
     )
 
 
@@ -302,7 +324,7 @@ def _removing_parts_on_failure(take: ReelsTake) -> Iterator[None]:
     try:
         yield
     except BaseException:
-        parts = [take.mixed_path, take.video_path, take.voice_path]
+        parts = [take.mixed_path, take.video_path, take.voice_path, full_music_path(take)]
         for path in [*parts, take.game_audio_path, take.music_path]:
             if path is not None:
                 path.unlink(missing_ok=True)
