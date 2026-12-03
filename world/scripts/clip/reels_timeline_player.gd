@@ -94,9 +94,14 @@ func stop() -> void:
 	_narration_index = -1
 
 
-## The volumes chosen in the editor, in percent of each sound's normal level.
+## The volumes chosen in the editor, in percent of each sound's normal level. Without a
+## separate narration the videos' own sound is the voice (as the studio imports it), so it
+## plays at the voice's volume.
 func apply_volumes() -> void:
-	video.volume_db = _decibels(project.sound.scene_percent)
+	var video_percent: int = project.sound.scene_percent
+	if project.narrations.is_empty():
+		video_percent = project.sound.voice_percent
+	video.volume_db = _decibels(video_percent)
 	_narration.volume_db = _decibels(project.sound.voice_percent)
 	_music.volume_db = _decibels(project.sound.music_percent)
 
