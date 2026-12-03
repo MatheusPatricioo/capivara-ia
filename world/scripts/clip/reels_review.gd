@@ -95,6 +95,7 @@ var _title: Label
 var _video: PausableVideo
 ## The new volumes, heard at once (the video's own sound is the mix already rendered).
 var _live_mix: ReelsLiveMix
+var _music_editor: ReelsReviewMusic
 var _ruler: TrimRuler
 var _cut_label: Label
 var _caption_field: TextEdit
@@ -232,6 +233,7 @@ func _process(_delta: float) -> void:
 	if _is_applying and visible:
 		_show_applying_progress()
 	_live_mix.follow(_video.stream_position, visible and _video.is_playing() and not _video.paused)
+	_music_editor.set_playhead(_video.stream_position)
 	if not visible or not _video.is_playing():
 		return
 	var position: float = _video.stream_position
@@ -297,6 +299,7 @@ func _load_video_captions(take: EditedTake) -> void:
 	_sound.load_take(take.folder_path() + ".mp4")
 	_stop_live_mix()
 	_live_mix.load_take(take.folder_path() + ".mp4")
+	_music_editor.load_take(take.folder_path() + ".mp4", _video.get_stream_length())
 	_apply_button.disabled = true
 	_captions_scroll.scroll_vertical = 0
 
@@ -329,7 +332,8 @@ func _on_apply_pressed() -> void:
 	if not _save_video_captions():
 		return
 	_start_busy(APPLYING_TEMPLATE)
-	captions_edited.emit(_take, _sound.choice() if _sound.has_changes() else null)
+	var has_sound_changes: bool = _sound.has_changes() or _music_editor.has_changes()
+	captions_edited.emit(_take, _sound_choice() if has_sound_changes else null)
 
 
 ## Fixes not applied yet go along: the shortened take carries the take's legenda.srt.
@@ -363,6 +367,7 @@ func _start_busy(template: String) -> void:
 	for edit: LineEdit in _caption_edits:
 		edit.editable = false
 	_sound.set_enabled(false)
+	_music_editor.set_enabled(false)
 	_show_applying_progress()
 
 
@@ -386,6 +391,7 @@ func _finish_applying(message: String) -> void:
 	for edit: LineEdit in _caption_edits:
 		edit.editable = true
 	_sound.set_enabled(true)
+	_music_editor.set_enabled(true)
 	_status.text = message
 
 
@@ -546,6 +552,10 @@ func _build_edit_tab() -> VBoxContainer:
 	_sound = ReelsSoundControls.new()
 	_sound.changed.connect(_on_sound_changed)
 	tab.add_child(_sound)
+	_music_editor = ReelsReviewMusic.new()
+	_music_editor.changed.connect(_on_sound_changed)
+	_music_editor.playhead_moved.connect(func(seconds: float) -> void: _video.stream_position = seconds)
+	tab.add_child(_music_editor)
 	return tab
 
 
@@ -553,15 +563,30 @@ func _build_edit_tab() -> VBoxContainer:
 ## rendered sound when everything is as it was.
 func _on_sound_changed() -> void:
 	_apply_button.disabled = _is_applying
-	if not _sound.has_changes():
+	_music_editor.follow(_sound.choice())
+	if not _sound.has_changes() and not _music_editor.has_changes():
 		_stop_live_mix()
 		if _status.text in [LIVE_MIX_TEXT, LIVE_MIX_UNPLAYABLE_TEXT]:
 			_status.text = ""
 		return
-	var choice: ReelsSoundChoice = _sound.choice()
+	var choice: ReelsSoundChoice = _sound_choice()
 	_live_mix.use(choice)
+	var song_copy_path: String = _music_editor.playable_path()
+	if not song_copy_path.is_empty():
+		var piece: Vector3 = _music_editor.piece()
+		_live_mix.use_music_piece(song_copy_path, piece.x, piece.y, piece.z)
 	_video.volume_db = MUTED_DB
-	_status.text = LIVE_MIX_UNPLAYABLE_TEXT if _live_mix.cannot_play(choice) else LIVE_MIX_TEXT
+	var is_unplayable: bool = song_copy_path.is_empty() and _live_mix.cannot_play(choice)
+	_status.text = LIVE_MIX_UNPLAYABLE_TEXT if is_unplayable else LIVE_MIX_TEXT
+
+
+## The volumes and the music chosen, with the piece of the song when it was moved (or a
+## new song was cut).
+func _sound_choice() -> ReelsSoundChoice:
+	var choice: ReelsSoundChoice = _sound.choice()
+	choice.has_music_cut = _music_editor.has_changes()
+	choice.music_cut = _music_editor.piece()
+	return choice
 
 
 func _stop_live_mix() -> void:

@@ -9,6 +9,9 @@ extends Control
 ## the song under it (which part of it plays, the chorus say). Where
 ## the narration goes on with no video, the track is striped and says how much is
 ## missing. A click or a drag on the ruler (or on empty space) moves the cursor.
+##
+## With only_music on (the review screen), it shows just the ruler and the music track: the
+## take is already made, and only the piece of its song is chosen there.
 
 ## The project was edited (a cut, the music slid): measure and save it again.
 signal changed
@@ -54,6 +57,13 @@ var playhead_seconds: float = 0.0:
 var selected_track: ReelsTimelineProject.Track = ReelsTimelineProject.Track.VIDEO
 var selected_clip: int = -1
 
+## Only the ruler and the music: see the top.
+var only_music: bool = false:
+	set(value):
+		only_music = value
+		custom_minimum_size.y = _music_top() + SOUND_TRACK_HEIGHT
+		queue_redraw()
+
 var _drag: Drag = Drag.NONE
 var _drag_track: ReelsTimelineProject.Track = ReelsTimelineProject.Track.VIDEO
 var _drag_clip: int = -1
@@ -89,20 +99,27 @@ func _narration_top() -> float:
 
 
 func _music_top() -> float:
+	if only_music:
+		return RULER_HEIGHT + TRACK_GAP
 	return _narration_top() + SOUND_TRACK_HEIGHT + TRACK_GAP
 
 
+## Room for the track names; none with only the music (its title is above it).
+func _label_width() -> float:
+	return 0.0 if only_music else LABEL_WIDTH
+
+
 func _pixels_per_second() -> float:
-	var width: float = maxf(size.x - LABEL_WIDTH - END_ROOM, 1.0)
+	var width: float = maxf(size.x - _label_width() - END_ROOM, 1.0)
 	return width / maxf(project.seconds(), MIN_SECONDS_SHOWN)
 
 
 func _x_of(seconds: float) -> float:
-	return LABEL_WIDTH + seconds * _pixels_per_second()
+	return _label_width() + seconds * _pixels_per_second()
 
 
 func _seconds_at(x: float) -> float:
-	return (x - LABEL_WIDTH) / _pixels_per_second()
+	return (x - _label_width()) / _pixels_per_second()
 
 
 func _track_top(which: ReelsTimelineProject.Track) -> float:
@@ -129,6 +146,11 @@ func _music_rect() -> Rect2:
 func _draw() -> void:
 	var font: Font = get_theme_default_font()
 	_draw_ruler(font)
+	if only_music:
+		draw_rect(Rect2(_label_width(), _music_top(), size.x - _label_width(), SOUND_TRACK_HEIGHT), TRACK_COLOR)
+		_draw_music(font)
+		_draw_playhead()
+		return
 	_draw_track_label(font, "Vídeo", _video_top(), VIDEO_TRACK_HEIGHT)
 	_draw_track_label(font, "Narração", _narration_top(), SOUND_TRACK_HEIGHT)
 	_draw_track_label(font, "Música", _music_top(), SOUND_TRACK_HEIGHT)
@@ -137,13 +159,13 @@ func _draw() -> void:
 		Vector2(_narration_top(), SOUND_TRACK_HEIGHT),
 		Vector2(_music_top(), SOUND_TRACK_HEIGHT),
 	]:
-		draw_rect(Rect2(LABEL_WIDTH, top_and_height.x, size.x - LABEL_WIDTH, top_and_height.y), TRACK_COLOR)
+		draw_rect(Rect2(_label_width(), top_and_height.x, size.x - _label_width(), top_and_height.y), TRACK_COLOR)
 	for which: ReelsTimelineProject.Track in [ReelsTimelineProject.Track.VIDEO, ReelsTimelineProject.Track.NARRATION]:
 		for index: int in project.track(which).size():
 			_draw_clip(font, which, index)
 	_draw_missing(font)
 	if project.narrations.is_empty():
-		_draw_label_on(font, "sem narração (o som do vídeo vira a narração) · + Narração", Vector2(LABEL_WIDTH + 6.0, _narration_top() + 27.0), size.x)
+		_draw_label_on(font, "sem narração (o som do vídeo vira a narração) · + Narração", Vector2(_label_width() + 6.0, _narration_top() + 27.0), size.x)
 	_draw_music(font)
 	_draw_playhead()
 
@@ -163,7 +185,7 @@ func _draw_ruler(font: Font) -> void:
 
 
 func _draw_track_label(font: Font, text: String, top: float, height: float) -> void:
-	draw_string(font, Vector2(0.0, top + height / 2.0 + FONT_SIZE / 2.0 - 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, LABEL_WIDTH - 8.0, FONT_SIZE + 1, TEXT_COLOR)
+	draw_string(font, Vector2(0.0, top + height / 2.0 + FONT_SIZE / 2.0 - 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, _label_width() - 8.0, FONT_SIZE + 1, TEXT_COLOR)
 
 
 ## A video shows its frames, a recording its waveform over blue: only the piece kept.
@@ -201,7 +223,7 @@ func _draw_missing(font: Font) -> void:
 
 func _draw_music(font: Font) -> void:
 	if project.music_path.is_empty():
-		_draw_label_on(font, "sem música", Vector2(LABEL_WIDTH + 6.0, _music_top() + 27.0), size.x)
+		_draw_label_on(font, "sem música", Vector2(_label_width() + 6.0, _music_top() + 27.0), size.x)
 		return
 	var rect: Rect2 = _music_rect()
 	draw_rect(rect, MUSIC_COLOR)
@@ -250,7 +272,7 @@ func _start_drag(position: Vector2) -> void:
 	_drag_origin_x = position.x
 	_drag_pixels_per_second = _pixels_per_second()
 	var which: ReelsTimelineProject.Track = _track_at(position.y)
-	var edge: Array = _clip_edge_at(which, position)
+	var edge: Array = [] if only_music else _clip_edge_at(which, position)
 	if not edge.is_empty():
 		_drag_track = which
 		_drag_clip = edge[0]
@@ -264,7 +286,7 @@ func _start_drag(position: Vector2) -> void:
 		_drag_origin_value = project.music_end_seconds if _drag == Drag.MUSIC_END else project.music_start_seconds
 		_drag_origin_delay = project.music_delay_seconds
 		return
-	var clip_index: int = _clip_body_at(which, position)
+	var clip_index: int = -1 if only_music else _clip_body_at(which, position)
 	if clip_index >= 0:
 		_select(which, clip_index)
 	_drag = Drag.PLAYHEAD

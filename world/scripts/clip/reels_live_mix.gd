@@ -4,7 +4,8 @@ extends Node
 ## Lets the review screen hear new volumes at once, before "Aplicar" renders them: it plays
 ## the take's parts (the voice, the video's or game's own sound and the music) in step with
 ## the preview video, each at its chosen level, while the video itself is muted. A new
-## song chosen on the screen plays from its start, as the studio would put it in. It is
+## song chosen on the screen plays from its start, as the studio would put it in, and a
+## piece of a song (use_music_piece) plays only over its block, from its point in the song. It is
 ## close to the final sound, not the same: the final one also ducks the music under the
 ## voice and brings the whole mix to the posting loudness.
 
@@ -25,6 +26,11 @@ var _take_music: AudioStream = null
 var _chosen_music_path: String = ""
 var _chosen_music_stream: AudioStream = null
 var _is_active: bool = false
+## The music's place on the take's clock: from delay seconds into the take, the song plays
+## from start, up to end (in the song). The take's own music part is already in place.
+var _music_delay: float = 0.0
+var _music_start: float = 0.0
+var _music_end: float = INF
 
 
 func _ready() -> void:
@@ -58,6 +64,22 @@ func use(choice: ReelsSoundChoice) -> void:
 		music = _chosen_music(choice.music_path)
 	elif choice.removes_music:
 		music = null
+	_set_music_stream(music)
+	_music_delay = 0.0
+	_music_start = 0.0
+	_music_end = INF
+
+
+## Plays only this piece of a song (an Ogg or WAV copy of it) under the take: from start
+## to end in the song, coming in delay seconds into the take. Call it after use().
+func use_music_piece(song_path: String, start: float, end: float, delay: float) -> void:
+	_set_music_stream(_chosen_music(song_path))
+	_music_start = start
+	_music_end = end
+	_music_delay = delay
+
+
+func _set_music_stream(music: AudioStream) -> void:
 	if music != _music.stream:
 		_music.stop()
 		_music.stream = music
@@ -82,8 +104,11 @@ func _chosen_music(path: String) -> AudioStream:
 func follow(video_seconds: float, is_playing: bool) -> void:
 	if not _is_active:
 		return
-	for player: AudioStreamPlayer in [_voice, _scene, _music]:
-		_follow_one(player, video_seconds, is_playing)
+	_follow_one(_voice, video_seconds, is_playing)
+	_follow_one(_scene, video_seconds, is_playing)
+	var seconds_in_song: float = video_seconds - _music_delay + _music_start
+	var is_music_time: bool = video_seconds >= _music_delay and seconds_in_song < _music_end
+	_follow_one(_music, seconds_in_song, is_playing and is_music_time)
 
 
 func stop() -> void:
@@ -92,13 +117,15 @@ func stop() -> void:
 		player.stop()
 
 
-func _follow_one(player: AudioStreamPlayer, video_seconds: float, is_playing: bool) -> void:
-	if player.stream == null or not is_playing or video_seconds >= player.stream.get_length():
+## Plays the sound from this second of it, puts it back when it drifts, stops it when it
+## should be quiet.
+func _follow_one(player: AudioStreamPlayer, seconds_in_sound: float, is_playing: bool) -> void:
+	if player.stream == null or not is_playing or seconds_in_sound >= player.stream.get_length():
 		if player.playing:
 			player.stop()
 		return
-	if not player.playing or absf(player.get_playback_position() - video_seconds) > MAX_DRIFT_SECONDS:
-		player.play(video_seconds)
+	if not player.playing or absf(player.get_playback_position() - seconds_in_sound) > MAX_DRIFT_SECONDS:
+		player.play(seconds_in_sound)
 
 
 func _new_player() -> AudioStreamPlayer:
