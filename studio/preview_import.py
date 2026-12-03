@@ -3,13 +3,12 @@ captioning it. Takes the same options as studio.import_reels:
 
     python -m studio.preview_import D:\\videos\\passeio.mp4 --audio D:\\videos\\voz.m4a
 
-The preview (no captions, 540x960) is written in the system's temporary folder, replaced
-each time. The last line, for the world's import panel, is PREVIEW_VIDEO=<its path>.
+The preview (no captions, 540x960) is written in the studio's cache folder
+(STUDIO_CACHE_DIR), replaced each time. The last line, for the world's import panel, is
+PREVIEW_VIDEO=<its path>.
 """
 
 import sys
-import tempfile
-from pathlib import Path
 
 from studio.ffmpeg_tools import StudioToolError, SubprocessRunner
 from studio.import_preview import make_import_preview
@@ -29,7 +28,7 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         preview_path = make_import_preview(
             sources_of(options),
-            Path(tempfile.gettempdir()) / PREVIEW_DIR_NAME,
+            settings.studio_cache_dir / PREVIEW_DIR_NAME,
             MediaTools(settings.ffmpeg_path, settings.ffprobe_path),
             SubprocessRunner(),
             levels_of(options),

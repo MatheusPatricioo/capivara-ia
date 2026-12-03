@@ -1,6 +1,6 @@
 """Makes what the world's trimmer and timeline need from a video (a light copy to play
 and a strip of frames) or, with --som, from a sound (an Ogg copy and its waveform), kept
-in the system's temporary folder and made again only when the file changes.
+in the studio's cache folder (STUDIO_CACHE_DIR) and made again only when the file changes.
 
     python -m studio.make_clip_proxy D:\\videos\\pastas.mp4
     python -m studio.make_clip_proxy --som D:\\audios\\voz.m4a
@@ -11,7 +11,6 @@ frames' or the waveform's .png> and CLIP_SECONDS=<the length>.
 
 import argparse
 import sys
-import tempfile
 from pathlib import Path
 
 from studio.clip_proxy import make_audio_proxy, make_clip_proxy
@@ -42,7 +41,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = parse_arguments(sys.argv[1:] if arguments is None else arguments)
     settings = StudioSettings()
     tools = MediaTools(settings.ffmpeg_path, settings.ffprobe_path)
-    cache_dir = Path(tempfile.gettempdir()) / CACHE_DIR_NAME
+    cache_dir = settings.studio_cache_dir / CACHE_DIR_NAME
     try:
         if options.som:
             sound = make_audio_proxy(options.arquivo, cache_dir, tools, SubprocessRunner())
