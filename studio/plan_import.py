@@ -9,8 +9,8 @@ panel, is IMPORT_PLAN= followed by the measures in JSON:
     {"pieces": [27.6], "video_seconds": 27.6, "narration_seconds": 34.0,
      "missing_video_seconds": 6.4}
 
-narration_seconds is null when the video's own sound is the narration, and
-music_seconds (the whole song) when there is no music.
+narration_seconds is null when the video's own sound is the narration. music_seconds is
+the whole song's length, null when there is no music.
 """
 
 import json
