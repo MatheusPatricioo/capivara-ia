@@ -1,3 +1,5 @@
+import pytest
+
 from studio.edit_reels import music_cut_of, parse_arguments
 from studio.take_sound import MusicCut
 
@@ -18,3 +20,12 @@ def test_a_cut_only_at_the_end_starts_at_the_song_start() -> None:
     options = parse_arguments([TAKE, "--musica-ate", "20"])
 
     assert music_cut_of(options) == MusicCut(0.0, 20.0, 0.0)
+
+
+def test_removing_the_music_and_cutting_it_together_is_refused(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        parse_arguments([TAKE, "--sem-musica", "--musica-de", "10"])
+
+    assert "não dá para cortar a música junto" in capsys.readouterr().err

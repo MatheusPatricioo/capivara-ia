@@ -75,7 +75,10 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
             metavar="PORCENTO",
             help=f"O volume {what}, de 0 a 200 (padrão: o que está no mixagem.json).",
         )
-    return parser.parse_args(arguments)
+    options = parser.parse_args(arguments)
+    if options.sem_musica and music_cut_of(options) is not None:
+        parser.error("--sem-musica tira a música: não dá para cortar a música junto.")
+    return options
 
 
 def sound_change_of(options: argparse.Namespace) -> SoundChange:
