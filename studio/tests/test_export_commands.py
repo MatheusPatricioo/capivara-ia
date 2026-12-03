@@ -186,7 +186,14 @@ def test_the_last_frame_holds_still_for_the_frozen_seconds() -> None:
 def test_nothing_is_frozen_when_the_video_is_long_enough() -> None:
     arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"))
 
-    assert "tpad" not in graph_of(arguments)
+    assert "[joined]null[video]" in graph_of(arguments)
+
+
+def test_each_imported_picture_lasts_exactly_its_cut() -> None:
+    arguments = import_picture("ffmpeg", JOINED, Path("reels-1.video.mp4"))
+
+    padded_and_trimmed = "tpad=stop_mode=clone:stop_duration=6.000,trim=duration=6.000"
+    assert f"[fitted1]{padded_and_trimmed}" in graph_of(arguments)
 
 
 def test_the_joined_sound_goes_silent_after_the_last_cut() -> None:

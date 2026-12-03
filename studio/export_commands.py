@@ -114,7 +114,10 @@ def import_picture(
     """The cuts of any videos, one after the other, as the silent picture of a Reels take:
     1080x1920 at 30 FPS, in H.264. frozen_seconds holds the last frame that much longer,
     for a narration longer than the videos."""
-    fitted = [blurred_fill(f"{index}:v", f"picture{index}") for index in range(len(cuts))]
+    fitted = [
+        blurred_fill(f"{index}:v", f"fitted{index}") + ";" + _exact_length(index, cut)
+        for index, cut in enumerate(cuts)
+    ]
     labels = [f"picture{index}" for index in range(len(cuts))]
     joined = _joined(labels, is_video=True, output_label="joined")
     freeze = (
@@ -129,6 +132,17 @@ def import_picture(
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS),
         str(output_path),
     ]  # fmt: skip
+
+
+def _exact_length(index: int, cut: VideoCut) -> str:
+    """One piece's picture exactly as long as its cut, like its sound: a phone video's
+    picture often ends a few frames before its container, and without this each join would
+    put the picture further behind the sound. Its last frame holds over what is missing."""
+    length = f"{cut.seconds:.3f}"
+    return (
+        f"[fitted{index}]tpad=stop_mode=clone:stop_duration={length},"
+        f"trim=duration={length},setpts=PTS-STARTPTS[picture{index}]"
+    )
 
 
 def import_videos_sound(
