@@ -182,6 +182,12 @@ def plan_import(sources: ImportSources, tools: MediaTools, runner: ToolRunner) -
 
 def _check_music_piece(sources: ImportSources, music_seconds: float, take_seconds: float) -> None:
     start = sources.music_start_seconds
+    if start < 0:
+        raise ReelsImportError(f"A música começaria antes do 0 s ({_seconds(start)}).")
+    if sources.music_delay_seconds < 0:
+        raise ReelsImportError(
+            f"A música entraria antes do 0 s do vídeo ({_seconds(sources.music_delay_seconds)})."
+        )
     if start >= music_seconds:
         raise ReelsImportError(
             f"A música tem {_seconds(music_seconds)}, mas começaria em {_seconds(start)}."

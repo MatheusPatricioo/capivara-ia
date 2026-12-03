@@ -474,6 +474,22 @@ def test_a_music_that_comes_in_later_is_delayed(importer: Importer) -> None:
     assert "adelay=1500" in " ".join(runner.command_writing(take.music_path))
 
 
+def test_a_music_starting_before_the_song_is_reported(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+
+    with pytest.raises(ReelsImportError, match="começaria antes do 0 s"):
+        plan_import(music_sources(importer, -5.0), MediaTools("ffmpeg", "ffprobe"), runner)
+
+
+def test_a_music_coming_in_before_the_video_is_reported(importer: Importer) -> None:
+    runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
+
+    with pytest.raises(ReelsImportError, match="entraria antes do 0 s"):
+        plan_import(
+            cut_music_sources(importer, None, -2.0), MediaTools("ffmpeg", "ffprobe"), runner
+        )
+
+
 def test_an_imported_song_is_kept_whole_next_to_the_take(importer: Importer) -> None:
     runner = FakeRunner(duration_by_name={"trilha.mp3": "180.0\n"})
     sources = cut_music_sources(importer, 34.0, 1.5)
