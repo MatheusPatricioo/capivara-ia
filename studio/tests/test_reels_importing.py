@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from studio.clip_folder import ClipFolder
+from studio.export_commands import MusicPiece
 from studio.finalizing import ToolOutput
 from studio.mix_levels import MixLevels, load_mix_levels
 from studio.reels_importing import (
@@ -13,12 +14,17 @@ from studio.reels_importing import (
     MediaPiece,
     MediaTools,
     ReelsImportError,
-    SoundChange,
-    change_sound,
     import_take,
     plan_import,
 )
 from studio.reels_take import ReelsTake
+from studio.take_sound import (
+    MusicCut,
+    SoundChange,
+    change_sound,
+    full_music_path,
+    load_music_cut,
+)
 
 VIDEO_SECONDS = "8.0\n"
 MOMENT = datetime(2026, 12, 1, 10, 15, 0)
@@ -370,7 +376,7 @@ def test_a_new_song_replaces_the_music_of_the_take(
 
     change(importer, made_take, SoundChange(music_path=other_song), runner)
 
-    assert str(other_song) in runner.command_writing(made_take.music_path)
+    assert str(other_song) in runner.command_writing(full_music_path(made_take))
 
 
 def test_removing_the_music_deletes_its_part(importer: Importer, made_take: ReelsTake) -> None:
@@ -528,3 +534,75 @@ def test_a_missing_narration_piece_is_reported(
 
     with pytest.raises(ReelsImportError, match="voz2.m4a"):
         plan_import(narrated_in_two_goes, MediaTools("ffmpeg", "ffprobe"), FakeRunner())
+
+
+# The takes here last 8 s (VIDEO_SECONDS) and so does every song FakeRunner measures.
+MUSIC_CUT = MusicCut(start_seconds=2.0, end_seconds=6.0, delay_seconds=1.0)
+
+
+def test_a_cut_plays_only_its_piece_of_the_whole_song(
+    importer: Importer, made_take: ReelsTake
+) -> None:
+    runner = FakeRunner()
+
+    change(importer, made_take, SoundChange(music_cut=MUSIC_CUT), runner)
+
+    command = " ".join(runner.command_writing(made_take.music_path))
+    assert f"-ss 2.000 -t 4.000 -i {full_music_path(made_take)}" in command
+
+
+def test_the_first_cut_keeps_the_take_music_as_the_whole_song(
+    importer: Importer, made_take: ReelsTake
+) -> None:
+    made_take.music_path.write_bytes(b"music")
+
+    change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))
+
+    assert full_music_path(made_take).read_bytes() == b"music"
+
+
+def test_the_cut_is_saved_for_the_review_screen(importer: Importer, made_take: ReelsTake) -> None:
+    made_take.music_path.write_bytes(b"music")
+
+    change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))
+
+    folder = ClipFolder(made_take.mixed_path, importer.clips_dir)
+    assert load_music_cut(folder.path) == MusicPiece(2.0, 6.0, 1.0)
+
+
+def test_a_new_song_is_kept_whole_next_to_the_take(
+    importer: Importer, made_take: ReelsTake
+) -> None:
+    runner = FakeRunner()
+
+    change(importer, made_take, SoundChange(music_path=importer.music_path), runner)
+
+    assert runner.command_writing(full_music_path(made_take))
+
+
+def test_cutting_a_take_without_music_is_reported(importer: Importer) -> None:
+    take = importer.run(FakeRunner())
+
+    with pytest.raises(ReelsImportError, match="não tem música"):
+        change(importer, take, SoundChange(music_cut=MUSIC_CUT))
+
+
+def test_a_cut_starting_after_the_song_ends_is_reported(
+    importer: Importer, made_take: ReelsTake
+) -> None:
+    made_take.music_path.write_bytes(b"music")
+
+    with pytest.raises(ReelsImportError, match="começaria em 9.0 s"):
+        change(importer, made_take, SoundChange(music_cut=MusicCut(start_seconds=9.0)))
+
+
+def test_removing_the_music_forgets_the_whole_song_and_its_cut(
+    importer: Importer, made_take: ReelsTake
+) -> None:
+    made_take.music_path.write_bytes(b"music")
+    change(importer, made_take, SoundChange(music_cut=MUSIC_CUT))
+
+    change(importer, made_take, SoundChange(removes_music=True))
+
+    folder = ClipFolder(made_take.mixed_path, importer.clips_dir)
+    assert (full_music_path(made_take).exists(), load_music_cut(folder.path)) == (False, None)

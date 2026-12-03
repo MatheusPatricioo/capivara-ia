@@ -28,7 +28,7 @@ volumes, from the review screen, before the take is edited again.
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -36,8 +36,8 @@ from studio import export_commands
 from studio.clip_folder import ClipFolder
 from studio.export_commands import VideoCut
 from studio.finalizing import ToolRunner
-from studio.mix_levels import MixLevels, load_mix_levels, save_mix_levels
-from studio.reels_take import MUSIC_SUFFIX, ReelsTake
+from studio.mix_levels import MixLevels, save_mix_levels
+from studio.reels_take import ReelsTake
 
 # ffprobe rounds a duration: a piece may end a few milliseconds after it.
 DURATION_TOLERANCE_SECONDS = 0.05
@@ -190,62 +190,6 @@ def _check_music_piece(sources: ImportSources, music_seconds: float, take_second
             f"O vídeo tem {_seconds(take_seconds)}, "
             f"mas a música entraria em {_seconds(sources.music_delay_seconds)}."
         )
-
-
-@dataclass(frozen=True)
-class SoundChange:
-    """Her creator's changes to the sound of a take already made. None keeps it as it is."""
-
-    music_path: Path | None = None
-    """A new song, in place of the take's music (or as its first one)."""
-    removes_music: bool = False
-    voice_percent: int | None = None
-    scene_percent: int | None = None
-    music_percent: int | None = None
-
-
-def change_sound(
-    take: ReelsTake,
-    folder_path: Path,
-    change: SoundChange,
-    tools: MediaTools,
-    runner: ToolRunner,
-) -> ReelsTake:
-    """Swaps or removes the take's music and saves new levels in its clip folder, for the
-    edit that follows. Returns the take as it is now."""
-    if change.music_path is not None:
-        take = _replace_music(take, change.music_path, tools, runner)
-    elif change.removes_music and take.music_path is not None:
-        take.music_path.unlink(missing_ok=True)
-        take = replace(take, music_path=None)
-    _save_changed_levels(folder_path, change)
-    return take
-
-
-def _replace_music(
-    take: ReelsTake, music_path: Path, tools: MediaTools, runner: ToolRunner
-) -> ReelsTake:
-    if not music_path.is_file():
-        raise ReelsImportError(f"Arquivo não encontrado: {music_path}")
-    seconds = duration_seconds(take.video_path, tools, runner)
-    take_music_path = take.mixed_path.with_name(take.mixed_path.stem + MUSIC_SUFFIX)
-    runner.run(
-        export_commands.import_audio(tools.ffmpeg_path, music_path, take_music_path, seconds)
-    )
-    return replace(take, music_path=take_music_path)
-
-
-def _save_changed_levels(folder_path: Path, change: SoundChange) -> None:
-    changed = [change.voice_percent, change.scene_percent, change.music_percent]
-    if all(percent is None for percent in changed):
-        return
-    saved = load_mix_levels(folder_path)
-    levels = MixLevels(
-        saved.voice_percent if change.voice_percent is None else change.voice_percent,
-        saved.scene_percent if change.scene_percent is None else change.scene_percent,
-        saved.music_percent if change.music_percent is None else change.music_percent,
-    )
-    save_mix_levels(levels, folder_path)
 
 
 def _cut_of(piece: MediaPiece, tools: MediaTools, runner: ToolRunner) -> VideoCut:

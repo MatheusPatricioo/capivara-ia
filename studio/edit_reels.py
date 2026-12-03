@@ -8,7 +8,9 @@ again after editing it and the edit keeps the corrections. final.mp4 has the voi
 -14 LUFS and TikTok-style captions burned in; conferencia\\ has frames to look at.
 
 --musica, --sem-musica and --volume-voz/--volume-video/--volume-musica change the take's
-sound first (the review screen's "Som"); the volumes are kept in mixagem.json.
+sound first (the review screen's "Som"); the volumes are kept in mixagem.json. --musica-de,
+--musica-ate and --musica-em play only a piece of the song (the new one, or the take's),
+coming in later; the whole song is kept, so the piece can be chosen again.
 """
 
 import argparse
@@ -23,9 +25,10 @@ from studio.finalizing import ExportTools, FinalizingError
 from studio.loudness import LoudnessError
 from studio.mix_levels import MixLevelsError
 from studio.reels_editing import edit_reels_take
-from studio.reels_importing import MediaTools, ReelsImportError, SoundChange, change_sound
+from studio.reels_importing import MediaTools, ReelsImportError
 from studio.reels_take import ReelsTake, ReelsTakeError
 from studio.settings import StudioSettings
+from studio.take_sound import MusicCut, SoundChange, change_sound
 from studio.word_transcriber import FasterWhisperWordTranscriber, TranscriptionError
 
 EXIT_CHECK_FAILED = 2
@@ -54,6 +57,12 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     music = parser.add_mutually_exclusive_group()
     music.add_argument("--musica", type=Path, default=None, help="Põe ou troca a música do take.")
     music.add_argument("--sem-musica", action="store_true", help="Tira a música do take.")
+    for flag, help_text in [
+        ("--musica-de", "Em que ponto da música ela começa (padrão: do começo)."),
+        ("--musica-ate", "Em que ponto da música ela para, sumindo aos poucos (padrão: o fim)."),
+        ("--musica-em", "Em que segundo do vídeo a música entra (padrão: logo no começo)."),
+    ]:
+        parser.add_argument(flag, type=float, default=None, metavar="SEGUNDOS", help=help_text)
     for flag, what in [
         ("--volume-voz", "da voz"),
         ("--volume-video", "do som do vídeo (ou do jogo)"),
@@ -76,6 +85,19 @@ def sound_change_of(options: argparse.Namespace) -> SoundChange:
         options.volume_voz,
         options.volume_video,
         options.volume_musica,
+        music_cut_of(options),
+    )
+
+
+def music_cut_of(options: argparse.Namespace) -> MusicCut | None:
+    """The piece of the song asked for, or None when no --musica-de/-ate/-em was given."""
+    asked = [options.musica_de, options.musica_ate, options.musica_em]
+    if all(seconds is None for seconds in asked):
+        return None
+    return MusicCut(
+        options.musica_de or 0.0,
+        options.musica_ate,
+        options.musica_em or 0.0,
     )
 
 
