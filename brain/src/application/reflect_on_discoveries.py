@@ -2,8 +2,11 @@ import logging
 from collections.abc import Callable
 from datetime import date
 
+from opentelemetry import trace
+from opentelemetry.trace import Tracer
 from pydantic import BaseModel, ValidationError
 
+from src.application import tracing
 from src.domain.discovery import Discovery, DiscoveryArchive, DiscoveryStorageError
 from src.domain.language_model import (
     ChatMessage,
@@ -15,9 +18,11 @@ from src.domain.reflection import (
     Reflection,
     ReflectionJournal,
     ReflectionSchedule,
+    ReflectionStorageError,
     ReflectionUnavailableError,
 )
 
+REFLECTION_AGENT_NAME = "reflexao"
 MAX_REFLECTIONS = 3
 MAX_DISCOVERIES_PER_REFLECTION = 10
 """Only the newest new discoveries go to the model, so the prompt stays small."""
@@ -69,6 +74,7 @@ class ReflectOnDiscoveries:
         language_model: StructuredLanguageModel,
         instructions: str,
         today: Callable[[], date] = date.today,
+        tracer: Tracer | None = None,
     ) -> None:
         self._archive = archive
         self._journal = journal
@@ -76,6 +82,7 @@ class ReflectOnDiscoveries:
         self._language_model = language_model
         self._instructions = instructions
         self._today = today
+        self._tracer = tracer or trace.get_tracer(__name__)
 
     def reflect(self) -> list[Reflection]:
         """The reflections written now: none while it is not yet time.
@@ -88,11 +95,29 @@ class ReflectOnDiscoveries:
         )
         if not new_names:
             return []
-        discoveries = self._readable(new_names[-MAX_DISCOVERIES_PER_REFLECTION:])
-        reflections = self._ask_model(discoveries) if discoveries else []
-        self._journal.save(reflections, considered_up_to=new_names[-1])
+        with self._tracer.start_as_current_span("reflection") as span:
+            span.set_attribute(tracing.OBSERVATION_TYPE, tracing.AGENT)
+            span.set_attribute(tracing.AGENT_NAME, REFLECTION_AGENT_NAME)
+            discoveries = self._readable(new_names[-MAX_DISCOVERIES_PER_REFLECTION:])
+            tracing.record_input(span, list(discoveries))
+            try:
+                reflections = self._ask_model(discoveries) if discoveries else []
+            except ReflectionUnavailableError as error:
+                tracing.mark_failed(span, str(error))
+                raise
+            tracing.record_output(span, [reflection.insight for reflection in reflections])
+            self._journal.save(reflections, considered_up_to=new_names[-1])
         logger.info("Reflected on %d discoveries: %d ideas", len(discoveries), len(reflections))
         return reflections
+
+    def reflect_without_stopping(self) -> list[Reflection]:
+        """Like reflect, but a failure is only logged: reflecting is never worth stopping
+        her life for, and the mark stays put so the same discoveries are tried again."""
+        try:
+            return self.reflect()
+        except (ReflectionUnavailableError, ReflectionStorageError) as error:
+            logger.warning("She could not reflect this time: %s", error)
+            return []
 
     def _readable(self, file_names: list[str]) -> dict[str, Discovery]:
         discoveries: dict[str, Discovery] = {}

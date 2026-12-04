@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     reviewer_enabled: bool = True
     reviewer_min_supported_share: float = Field(default=0.6, ge=0.0, le=1.0)
     reviewer_max_rounds: int = Field(default=2, ge=1)
+    # Reflection (Generative Agents): after this many new discoveries she rereads them and
+    # writes down what they mean together, in "reflexoes" and in the long-term memory.
+    reflection_enabled: bool = True
+    reflection_every_discoveries: int = Field(default=5, gt=0)
     # A new suggestion repeats an earlier one when their cosine similarity reaches this.
     # 0.80 was measured with nomic-embed-text; see .env.example.
     suggestion_repeat_min_similarity: float = Field(default=0.80, ge=0.0, le=1.0)

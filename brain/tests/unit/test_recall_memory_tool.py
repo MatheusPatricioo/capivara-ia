@@ -5,6 +5,7 @@ import pytest
 from src.application.tools.recall_memory_tool import NOTHING_REMEMBERED_MESSAGE, RecallMemoryTool
 from src.domain.discovery import Discovery
 from src.domain.discovery_memory import DiscoveryMemoryError, RememberedDiscovery
+from src.domain.reflection import REFLECTION_LABEL, Reflection, reflection_as_discovery
 from src.domain.tool import ToolError
 
 MIN_SIMILARITY = 0.5
@@ -65,3 +66,12 @@ def test_reports_an_offline_memory_to_the_model() -> None:
 def test_rejects_a_blank_query(tool: RecallMemoryTool) -> None:
     with pytest.raises(ToolError, match="'query' must not be empty"):
         tool.run({"query": " "})
+
+
+def test_tells_her_when_what_came_back_is_a_reflection_of_hers() -> None:
+    reflection = reflection_as_discovery(
+        Reflection("Luz de bicho é química.", ("vaga-lumes.md",), date(2026, 12, 4))
+    )
+    tool = RecallMemoryTool(ScriptedMemory([RememberedDiscovery(reflection, 0.8)]), MIN_SIMILARITY)
+
+    assert tool.run({"query": "luz"}) == f"1. {REFLECTION_LABEL}\nLuz de bicho é química."

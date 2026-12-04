@@ -10,6 +10,7 @@ from src.application.related_discoveries import RelatedDiscoveries
 from src.domain.attention import Attention
 from src.domain.discovery import Discovery, DiscoveryHeadline, DiscoveryStorageError
 from src.domain.discovery_memory import RememberedDiscovery
+from src.domain.reflection import REFLECTION_LABEL, Reflection, reflection_as_discovery
 from src.domain.world_suggestion import WorldSuggestion
 from tests.fakes.in_memory_suggestions import InMemorySuggestionArchive, a_suggestion
 
@@ -482,3 +483,15 @@ def test_tells_the_time_and_weather_after_how_she_feels_and_before_what_she_noti
         "(Você reparou em:\n- estrelas no céu\nPesquise se quiser.)\n\n"
         f"{INVITATION}"
     )
+
+
+def test_tells_her_a_related_reflection_is_her_own_idea(attention: AttentionInbox) -> None:
+    reflection = reflection_as_discovery(
+        Reflection("Plantas aquáticas boiam por ar.", ("vitoria.md",), date(2026, 12, 4))
+    )
+    memory = FixedRelatedMemory([RememberedDiscovery(reflection, 0.81)])
+    attention.notice("water_lilies", LILIES_DESCRIPTION)
+
+    composed = build_inner_voice_with_related(attention, memory).compose()
+
+    assert f"- {REFLECTION_LABEL}: Plantas aquáticas boiam por ar." in composed

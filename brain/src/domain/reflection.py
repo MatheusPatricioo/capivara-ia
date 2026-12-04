@@ -81,6 +81,8 @@ class ReflectionJournal(Protocol):
 
 REFLECTION_TOPIC = "reflexão"
 """The topic that marks a reflection among the discoveries in the long-term memory."""
+REFLECTION_LABEL = "Uma reflexão sua (o que você percebeu juntando descobertas)"
+"""How a reflection is shown to her when the memory brings it back."""
 MAX_REFLECTION_TITLE_LENGTH = 80
 
 

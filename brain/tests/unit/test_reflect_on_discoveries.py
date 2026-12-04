@@ -15,7 +15,13 @@ from src.domain.language_model import (
     StructuredLanguageModel,
     StructuredReply,
 )
-from src.domain.reflection import Reflection, ReflectionSchedule, ReflectionUnavailableError
+from src.domain.reflection import (
+    Reflection,
+    ReflectionSchedule,
+    ReflectionStorageError,
+    ReflectionUnavailableError,
+)
+from tests.fakes.recorded_spans import RecordedSpans
 
 TODAY = date(2026, 12, 4)
 SAVED_FILE_NAMES = ["lobos.md", "abelhas.md", "formigas.md"]
@@ -95,6 +101,7 @@ def reflecting(
     model: StructuredLanguageModel,
     journal: InMemoryJournal,
     archive: InMemoryArchive | None = None,
+    spans: RecordedSpans | None = None,
 ) -> ReflectOnDiscoveries:
     return ReflectOnDiscoveries(
         archive=archive or InMemoryArchive(SAVED_FILE_NAMES),
@@ -103,6 +110,7 @@ def reflecting(
         language_model=model,
         instructions="Reflect.",
         today=lambda: TODAY,
+        tracer=spans.tracer if spans is not None else None,
     )
 
 
@@ -204,3 +212,37 @@ def test_an_offline_model_leaves_the_mark_in_place(journal: InMemoryJournal) -> 
 def test_an_answer_out_of_shape_means_no_reflection(journal: InMemoryJournal) -> None:
     with pytest.raises(ReflectionUnavailableError):
         reflecting(OutOfShapeStructuredModel(), journal).reflect()
+
+
+class FullDiskJournal(InMemoryJournal):
+    def save(self, reflections: Sequence[Reflection], considered_up_to: str) -> list[str]:
+        raise ReflectionStorageError("disk full")
+
+
+def test_without_stopping_an_offline_model_means_no_reflection(
+    journal: InMemoryJournal,
+) -> None:
+    assert reflecting(OfflineStructuredModel(), journal).reflect_without_stopping() == []
+
+
+def test_without_stopping_a_full_disk_means_no_reflection() -> None:
+    model = AnsweringStructuredModel(GROUP_INSIGHT)
+
+    assert reflecting(model, FullDiskJournal()).reflect_without_stopping() == []
+
+
+def test_records_the_reflection_as_its_own_span(journal: InMemoryJournal) -> None:
+    spans = RecordedSpans()
+
+    reflecting(AnsweringStructuredModel(GROUP_INSIGHT), journal, spans=spans).reflect()
+
+    assert spans.names() == ["reflection"]
+
+
+def test_leaves_no_span_while_it_is_not_yet_time() -> None:
+    spans = RecordedSpans()
+    journal = InMemoryJournal(last_considered="lobos.md")
+
+    reflecting(AnsweringStructuredModel(GROUP_INSIGHT), journal, spans=spans).reflect()
+
+    assert spans.names() == []

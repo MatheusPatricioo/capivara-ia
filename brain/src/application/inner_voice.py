@@ -10,6 +10,7 @@ from src.domain.discovery import (
     DiscoveryHeadline,
     DiscoveryStorageError,
 )
+from src.domain.reflection import REFLECTION_LABEL, is_reflection
 from src.domain.world_suggestion import WorldSuggestion, WorldSuggestionArchive
 
 DISCOVERIES_PLACEHOLDER = "{discoveries}"
@@ -187,6 +188,9 @@ class InnerVoice:
 
     @staticmethod
     def _format_related(discovery: Discovery) -> str:
-        """One line per discovery: a summary with paragraphs is joined into one line."""
+        """One line per discovery: a summary with paragraphs is joined into one line.
+        A reflection of hers is told apart, so she knows it is her own idea."""
         summary = " ".join(discovery.summary.split())
+        if is_reflection(discovery):
+            return f"- {REFLECTION_LABEL}: {summary}"
         return f"- {discovery.title}: {summary}"
