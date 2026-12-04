@@ -17,6 +17,8 @@ build/
 
 # Capybara output (local only)
 /discoveries/
+# Studio's light copies, filmstrips and previews (rebuilt when missing)
+/.studio-cache/
 logs/
 
 # Personal notes (local only)
