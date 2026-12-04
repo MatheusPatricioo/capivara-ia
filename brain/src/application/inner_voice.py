@@ -53,6 +53,9 @@ class InnerVoice:
 
     With world_now, the time of day and the weather come right after her feelings, so she
     knows what she is seeing (at night the dark sky is already above her).
+
+    With emergencies, what is urgent in her world comes last, after the invitation: the
+    end of the message is what the model follows best, and an emergency comes first.
     """
 
     def __init__(
@@ -70,6 +73,7 @@ class InnerVoice:
         feelings: Callable[[], str] | None = None,
         replies: Callable[[], str] | None = None,
         world_now: Callable[[], str] | None = None,
+        emergencies: Callable[[], str] | None = None,
     ) -> None:
         self._invitation = invitation
         self._catalog = catalog
@@ -84,12 +88,13 @@ class InnerVoice:
         self._feelings = feelings
         self._replies = replies
         self._world_now = world_now
+        self._emergencies = emergencies
         self._offered: tuple[PointOfAttention, ...] = ()
 
     def compose(self) -> str:
         """Memory and earlier suggestions first, then related discoveries, her creator's replies
-        to her letters, how she feels, the time and weather, what she noticed, and the
-        invitation last.
+        to her letters, how she feels, the time and weather, what she noticed, the
+        invitation, and anything urgent at the very end.
 
         The end of the message is the part the model follows best.
         """
@@ -104,6 +109,7 @@ class InnerVoice:
             self._world_now() if self._world_now is not None else "",
             self._noticed(suggestions),
             self._invitation,
+            self._emergencies() if self._emergencies is not None else "",
         ]
         return "\n\n".join(part for part in parts if part)
 

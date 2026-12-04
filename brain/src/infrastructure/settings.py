@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     world_server_host: str = "127.0.0.1"
     world_server_port: int = Field(default=8765, gt=0, lt=65536)
     autonomous_cycle_interval_seconds: float = Field(default=120.0, gt=0)
+    # While something urgent happens in her world, cycles follow each other this fast.
+    emergency_cycle_interval_seconds: float = Field(default=5.0, gt=0)
     max_tokens_per_hour: int = Field(default=60000, gt=0)
     max_remembered_discoveries: int = Field(default=20, gt=0)
     attention_capacity: int = Field(default=5, gt=0)
