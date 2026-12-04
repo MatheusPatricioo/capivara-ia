@@ -47,10 +47,18 @@ const FLOWER_SCALE_JITTER: float = 0.12
 		_rebuild()
 
 var _built_nodes: Array[Node] = []
+## One group per flower model, holding that model's drawers (one per mesh of the model).
+var _flower_drawer_groups: Array[Array] = []
 
 
 func _ready() -> void:
 	_rebuild()
+
+
+## The flower drawers grouped by model. Inside a group, instance i of every drawer is the
+## same flower, so FlowerFire can char one flower at a time.
+func flower_drawer_groups() -> Array[Array]:
+	return _flower_drawer_groups
 
 
 func _rebuild() -> void:
@@ -126,10 +134,13 @@ func _add_flowers() -> void:
 			var model_index: int = random.randi_range(0, usable_models.size() - 1)
 			copies_per_model[model_index].append(Transform3D(flower_basis, flower_position))
 	for model_index: int in usable_models.size():
-		for drawer: MultiMeshInstance3D in MultiMeshCopies.add_to(self, usable_models[model_index], copies_per_model[model_index]):
+		var model_drawers: Array[MultiMeshInstance3D] = MultiMeshCopies.add_to(self, usable_models[model_index], copies_per_model[model_index])
+		for drawer: MultiMeshInstance3D in model_drawers:
 			# Small flowers: their shadow is barely visible and costs a draw call per shadow split.
 			drawer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_built_nodes.append(drawer)
+		if not model_drawers.is_empty():
+			_flower_drawer_groups.append(model_drawers)
 
 
 func _keep(node: Node) -> void:
@@ -141,3 +152,4 @@ func _clear() -> void:
 	for built_node: Node in _built_nodes:
 		built_node.queue_free()
 	_built_nodes.clear()
+	_flower_drawer_groups.clear()

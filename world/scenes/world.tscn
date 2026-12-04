@@ -17,6 +17,11 @@
 [ext_resource type="Script" uid="uid://ddwx2l1m22h0l" path="res://scripts/chat/creator_chat_box.gd" id="creator_chat_box"]
 [ext_resource type="PackedScene" path="res://scenes/props/fireflies.tscn" id="fireflies"]
 [ext_resource type="Script" uid="uid://g3qbbps3p0nj" path="res://scripts/props/flower_bed.gd" id="flower_bed"]
+[ext_resource type="Script" path="res://scripts/interaction_point.gd" id="interaction_point"]
+[ext_resource type="Script" path="res://scripts/props/flower_fire.gd" id="flower_fire"]
+[ext_resource type="PackedScene" path="res://scenes/props/bucket.tscn" id="bucket"]
+[ext_resource type="Script" path="res://scripts/bucket_carrier.gd" id="bucket_carrier"]
+[ext_resource type="Script" path="res://scripts/props/fire_drill_keys.gd" id="fire_drill_keys"]
 [ext_resource type="PackedScene" uid="uid://ckq8b6fcxsk6v" path="res://assets/nature/Models/GLTF format/flower_purpleA.glb" id="kit_flower_purpleA"]
 [ext_resource type="PackedScene" uid="uid://c5jhkksakfn43" path="res://assets/nature/Models/GLTF format/flower_purpleB.glb" id="kit_flower_purpleB"]
 [ext_resource type="PackedScene" uid="uid://c0f3o1ulotjcu" path="res://assets/nature/Models/GLTF format/flower_purpleC.glb" id="kit_flower_purpleC"]
@@ -255,10 +260,20 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.11967622, 0)
 [node name="Camera3D" type="Camera3D" parent="Capybara" unique_id=1340388870]
 transform = Transform3D(1, 0, 0, 0, 0.8660254, 0.5, 0, -0.5, 0.8660254, 0, 5, 8.660254)
 
+[node name="BucketCarrier" type="Node" parent="Capybara" unique_id=1220381745 node_paths=PackedStringArray("bucket", "flower_fire")]
+script = ExtResource("bucket_carrier")
+bucket = NodePath("../../Bucket")
+flower_fire = NodePath("../../Nature/Inside/Garden/RedBed/FlowerFire")
+
 [node name="Nature" type="Node3D" parent="." unique_id=1789617569 groups=["navigation_source"]]
 
 [node name="Pond" parent="Nature" unique_id=502439295 instance=ExtResource("43_pond")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -3.6, 0, 3.4)
+
+[node name="BankPoint" type="Marker3D" parent="Nature/Pond" unique_id=1302557914]
+position = Vector3(0, 0, 2.05)
+script = ExtResource("interaction_point")
+point_id = &"pond_bank"
 
 [node name="Inside" type="Node3D" parent="Nature" unique_id=1758854555]
 
@@ -367,6 +382,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9, 0, 3.5)
 script = ExtResource("flower_bed")
 flower_models = Array[PackedScene]([ExtResource("kit_flower_redA"), ExtResource("kit_flower_redB"), ExtResource("kit_flower_redC")])
 random_seed = 31
+
+[node name="FlowerBedPoint" type="Marker3D" parent="Nature/Inside/Garden/RedBed" unique_id=1406722918]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0, 0)
+script = ExtResource("interaction_point")
+point_id = &"flower_bed"
+
+[node name="FlowerFire" type="Node3D" parent="Nature/Inside/Garden/RedBed" unique_id=1873350262]
+script = ExtResource("flower_fire")
 
 [node name="YellowBed" type="Node3D" parent="Nature/Inside/Garden" unique_id=1051798943]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.1, 0, 3.5)
@@ -1115,6 +1138,14 @@ script = ExtResource("reels_mode")
 clip_director = NodePath("../ClipDirector")
 clip_camera = NodePath("../ClipCamera")
 speech_balloon = NodePath("../Capybara/SpeechBalloon")
+
+[node name="Bucket" parent="." unique_id=1590473816 instance=ExtResource("bucket")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.9, 0, 3.6)
+
+[node name="FireDrillKeys" type="Node" parent="." unique_id=742913058 node_paths=PackedStringArray("flower_fire", "bucket_carrier")]
+script = ExtResource("fire_drill_keys")
+flower_fire = NodePath("../Nature/Inside/Garden/RedBed/FlowerFire")
+bucket_carrier = NodePath("../Capybara/BucketCarrier")
 
 [connection signal="clicked" from="Workspace/Desk" to="ComputerScreen" method="open"]
 [connection signal="clicked" from="Workspace/WritingDesk" to="WritingDeskViewer" method="open"]

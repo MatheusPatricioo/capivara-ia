@@ -102,6 +102,22 @@ setx GODOT_PATH "C:\caminho\para\Godot_v4.x-stable_win64.exe"   # só na primeir
 
 O guia completo, com Linux/macOS, o `libpq` no Windows, a voz e os testes, está em [Como rodar](docs/como-rodar.md).
 
+## Incêndio no canteiro
+
+Uma cena pronta para Reels: o canteiro de flores vermelhas, o mais perto do lago, pega fogo e a capivara apaga com um balde.
+
+- **Fogo** (`FlowerFire`, filho do canteiro): começa numa flor e passa para uma vizinha a cada 4 s. Uma flor em chamas que não recebe água em 20 s fica carbonizada, toda preta e murcha. Uma flor regada fica salva e não pega fogo de novo. O fogo acaba quando nenhuma flor está queimando. Os números ficam em `@export`, no Inspector.
+- **Balde** (`Bucket`): fica ao lado do lago. Ela pega o balde pela alça, com a boca, e enche na beira do lago, abaixando a cabeça. Um balde cheio apaga 4 flores, e o nível da água baixa a cada flor.
+- **Ações** (`BucketCarrier`, na capivara): `pick_up_bucket()`, `fill_bucket()`, `throw_water()` e `put_bucket_back()`. `throw_water()` anda até a flor em chamas mais próxima, joga água nela e repete até o balde esvaziar. Enquanto ela segura o balde, o cérebro e o passeio não a levam para outro lugar.
+
+| Tecla | O que faz |
+|---|---|
+| `F` | Acende o fogo no canteiro |
+| `H` | Restaura todas as flores e apaga o fogo |
+| `B` | Teste do fluxo: pega o balde, enche, rega as flores em chamas uma a uma enquanto houver fogo e devolve o balde |
+
+As teclas funcionam com ou sem o modo Reels, mas não enquanto você digita no chat.
+
 ## Documentação
 
 | Documento | Conteúdo |
