@@ -8,6 +8,7 @@ from src.evals.agent_run import AgentRun, GradedRun
 from src.evals.agent_trace import ToolCallRecord
 from src.evals.faithfulness_judge import FaithfulnessVerdict
 from src.evals.feeling_eval import FeelingRun
+from src.evals.reflection_eval import ReflectionRun, ReflectionSummary
 from src.evals.retrieval_metrics import (
     DecisionOutcome,
     mean_reciprocal_rank,
@@ -35,6 +36,7 @@ def render_report(
     graded_runs: Sequence[GradedRun],
     feeling_runs: Sequence[FeelingRun] = (),
     reviewer_runs: Sequence[ReviewerRun] = (),
+    reflection_runs: Sequence[ReflectionRun] = (),
 ) -> str:
     sections = [
         f"# {header.title}",
@@ -51,7 +53,46 @@ def render_report(
         sections.append(_feelings_section(feeling_runs))
     if reviewer_runs:
         sections.append(_reviewer_section(reviewer_runs))
+    if reflection_runs:
+        sections.append(_reflection_section(reflection_runs))
     return "\n\n".join(sections) + "\n"
+
+
+def _reflection_section(runs: Sequence[ReflectionRun]) -> str:
+    summary = ReflectionSummary.of(runs)
+    faithfulness = "—" if summary.mean_faithfulness is None else f"{summary.mean_faithfulness:.0%}"
+    metrics = [
+        (
+            "Casos com pelo menos uma reflexão",
+            _share(summary.runs_with_reflection, summary.runs_total),
+        ),
+        (
+            "Reflexões que ligam 2+ descobertas",
+            _share(summary.connecting, summary.reflections_total),
+        ),
+        ("Reflexões em português", _share(summary.in_portuguese, summary.reflections_total)),
+        ("Afirmações com citação nas descobertas (média)", faithfulness),
+        ("Sem reflexão (falha do modelo)", _share(sum(run.failed for run in runs), len(runs))),
+    ]
+    lines = ["## Reflexão", "", "| Métrica | Valor |", "|---|---|"]
+    lines += [f"| {label} | {value} |" for label, value in metrics]
+    lines += ["", "Reflexões escritas:", ""]
+    lines += [
+        f"- {run.case.name} ({', '.join(item.reflection.based_on)}): {item.reflection.insight}"
+        for run in runs
+        for item in run.judged
+    ]
+    unsupported = [
+        (run.case.name, claim)
+        for run in runs
+        for item in run.judged
+        if item.verdict is not None
+        for claim in item.verdict.unsupported_claims
+    ]
+    if unsupported:
+        lines += ["", "Afirmações sem citação (generalização ou invenção?):", ""]
+        lines += [f"- {name}: {claim}" for name, claim in unsupported]
+    return "\n".join(lines)
 
 
 def _reviewer_section(runs: Sequence[ReviewerRun]) -> str:
