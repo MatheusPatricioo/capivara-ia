@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
+from src.domain.discovery import Discovery
+
 
 class InvalidReflectionError(ValueError):
     """Raised when a reflection or its schedule would make no sense."""
@@ -16,6 +18,10 @@ class InvalidReflectionError(ValueError):
 
 class ReflectionUnavailableError(Exception):
     """Raised when she could not reflect this time (model offline, answer out of shape...)."""
+
+
+class ReflectionStorageError(Exception):
+    """Raised when reflections cannot be stored or the mark cannot be read."""
 
 
 @dataclass(frozen=True)
@@ -67,9 +73,38 @@ class ReflectionJournal(Protocol):
         """File name of the newest discovery already reflected on, or None if never."""
         ...
 
-    def save(self, reflections: Sequence[Reflection], considered_up_to: str) -> None:
-        """Stores the reflections (maybe none) and moves the mark to considered_up_to."""
+    def save(self, reflections: Sequence[Reflection], considered_up_to: str) -> list[str]:
+        """Stores the reflections (maybe none), moves the mark to considered_up_to and
+        returns the name each reflection was saved under, in the same order."""
         ...
+
+
+REFLECTION_TOPIC = "reflexão"
+"""The topic that marks a reflection among the discoveries in the long-term memory."""
+MAX_REFLECTION_TITLE_LENGTH = 80
+
+
+def reflection_as_discovery(reflection: Reflection) -> Discovery:
+    """The reflection in the shape the long-term memory stores, so the same hybrid search
+    and rerank find it. Its sources are the discoveries it came from."""
+    return Discovery(
+        title=_shortened(reflection.insight),
+        topic=REFLECTION_TOPIC,
+        summary=reflection.insight,
+        sources=reflection.based_on,
+        discovered_on=reflection.reflected_on,
+    )
+
+
+def is_reflection(discovery: Discovery) -> bool:
+    """Whether something brought back from memory is one of her reflections."""
+    return discovery.topic == REFLECTION_TOPIC
+
+
+def _shortened(text: str) -> str:
+    if len(text) <= MAX_REFLECTION_TITLE_LENGTH:
+        return text
+    return text[:MAX_REFLECTION_TITLE_LENGTH].rsplit(" ", 1)[0] + "…"
 
 
 def _saved_after(saved_file_names: Sequence[str], last_considered: str | None) -> list[str]:

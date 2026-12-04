@@ -54,9 +54,10 @@ class InMemoryJournal:
     def last_considered(self) -> str | None:
         return self.mark
 
-    def save(self, reflections: Sequence[Reflection], considered_up_to: str) -> None:
+    def save(self, reflections: Sequence[Reflection], considered_up_to: str) -> list[str]:
         self.saved.extend(reflections)
         self.mark = considered_up_to
+        return [f"reflexao-{number}.md" for number in range(len(reflections))]
 
 
 class AnsweringStructuredModel:
