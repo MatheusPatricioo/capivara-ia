@@ -7,10 +7,15 @@ means. The answer cites the discoveries it came from, so it can always be traced
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Protocol
 
 
 class InvalidReflectionError(ValueError):
     """Raised when a reflection or its schedule would make no sense."""
+
+
+class ReflectionUnavailableError(Exception):
+    """Raised when she could not reflect this time (model offline, answer out of shape...)."""
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,18 @@ class ReflectionSchedule:
         if len(new_names) < self.every_discoveries:
             return []
         return new_names
+
+
+class ReflectionJournal(Protocol):
+    """Where reflections are kept, with how far into the discoveries she already looked."""
+
+    def last_considered(self) -> str | None:
+        """File name of the newest discovery already reflected on, or None if never."""
+        ...
+
+    def save(self, reflections: Sequence[Reflection], considered_up_to: str) -> None:
+        """Stores the reflections (maybe none) and moves the mark to considered_up_to."""
+        ...
 
 
 def _saved_after(saved_file_names: Sequence[str], last_considered: str | None) -> list[str]:
