@@ -11,6 +11,7 @@ from src.application.autonomous_loop import AutonomousLoop
 from src.application.conversation import Conversation
 from src.application.diary_keeper import DiaryKeeper
 from src.application.emergency_inbox import EmergencyInbox
+from src.application.emergency_voice import EmergencyVoice
 from src.application.feelings_voice import FeelingsVoice
 from src.application.heart import Heart
 from src.application.inner_voice import InnerVoice
@@ -76,6 +77,7 @@ from src.long_term_memory import open_long_term_memory
 SYSTEM_PROMPT_NAME = "capybara"
 TOOL_RESULT_REMINDER_NAME = "tool_result_reminder"
 WORLD_NOW_NAME = "world_now"
+EMERGENCY_TEMPLATE_NAME = "emergency"
 INNER_VOICE_NAME = "autonomous_cycle"
 MEMORY_TEMPLATE_NAME = "known_discoveries"
 NOTICED_TEMPLATE_NAME = "noticed_things"
@@ -205,6 +207,7 @@ def build_inner_voice(
     heart: Heart | None = None,
     replies: Callable[[], str] | None = None,
     world_now: Callable[[], str] | None = None,
+    emergencies: Callable[[], str] | None = None,
 ) -> InnerVoice:
     feelings = (
         FeelingsVoice(
@@ -229,6 +232,7 @@ def build_inner_voice(
         feelings=feelings.compose if feelings is not None else None,
         replies=replies,
         world_now=world_now,
+        emergencies=emergencies,
     )
 
 
@@ -363,7 +367,9 @@ def main() -> None:
     tool_result_reminder = load_prompt(TOOL_RESULT_REMINDER_NAME)
     heart = build_heart(settings)
     world_events = WorldEventRouter(on_noticed=attention_listener(attention_inbox, heart))
-    emergency_inbox = EmergencyInbox(Emergencies())
+    emergency_inbox = EmergencyInbox(
+        Emergencies(), urgent_interval_seconds=settings.emergency_cycle_interval_seconds
+    )
     listen_to_emergencies(world_events, emergency_inbox)
     # Registered before the server opens: the world sends its voice mode as soon as it connects.
     voice_mode = VoiceModeSwitch()
@@ -414,6 +420,9 @@ def main() -> None:
             heart,
             replies=letters.reply_reader.compose if letters is not None else None,
             world_now=world_now,
+            emergencies=EmergencyVoice(
+                emergency_inbox, load_prompt(EMERGENCY_TEMPLATE_NAME)
+            ).compose,
         )
 
         presence = creator_presence(settings)
@@ -455,6 +464,7 @@ def main() -> None:
             pace=pace,
             wait_for_turn=presence.wait_while_talking,
             is_asleep=rest_keeper.is_asleep,
+            sleep=emergency_inbox.wait,
         )
         print(
             f"A capivara está viva. Abra o mundo no Godot (ws://{settings.world_server_host}:"
