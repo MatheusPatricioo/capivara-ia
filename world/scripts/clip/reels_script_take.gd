@@ -4,9 +4,9 @@ extends Node
 ## A take guided by a script, in Reels mode: the "Roteiro" button (or T) reads roteiro.txt
 ## at the project root (edited in PhpStorm, read again on every press), counts down 3, 2, 1,
 ## asks Reels mode to record and makes the capybara follow the steps (TakeScriptPlayer).
-## A teleprompter beside the picture shows the step now and the next one, so her creator
-## knows what to narrate; it is not in the video. After the last step the recording stops
-## by itself and goes on as any take (captions, review, post). Pressing again stops it all.
+## A panel beside the picture shows the current step and the next one; it is not part of
+## the recording. After the last step the recording stops by itself. Pressing again stops
+## it all.
 ##
 ## Outside a script take, nothing changes: she lives as always.
 
@@ -50,7 +50,7 @@ var _is_recording_take: bool = false
 var _take_number: int = 0
 
 
-## button: placed by Reels mode in its column; prompter_top: where the teleprompter goes.
+## button: placed by Reels mode in its column; prompter_top: where the step panel goes.
 func setup(button: Button, prompter_top: float, recorder: ReelsRecorder, balloon: CapybaraSpeechBalloon, screen_cut: ReelsScreenCut) -> void:
 	_screen_cut = screen_cut
 	_button = button
@@ -155,7 +155,7 @@ func _on_player_finished(completed: bool) -> void:
 	await get_tree().create_timer(END_HOLD_SECONDS).timeout
 	if take_number != _take_number:
 		return
-	_finish("Roteiro gravado! A legenda começa em seguida.")
+	_finish("Roteiro concluído!")
 
 
 func _finish(message: String) -> void:

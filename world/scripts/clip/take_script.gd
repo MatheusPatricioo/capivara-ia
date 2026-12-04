@@ -11,7 +11,7 @@ extends RefCounted
 ##     emote: curiosidade        pops a feeling's symbol above her head
 ##     falar: Olha só que lindo! shows the words in her speech balloon
 ##     pesquisar: vaga-lumes     walks to the computer and shows she is researching it
-##     tela: desenhos, 6         walks to the computer and the video cuts to its screen,
+##     tela: desenhos, 6         walks to the computer and the picture switches to its screen,
 ##                               on that tab (historico, descobertas, desenhos, sugestoes),
 ##                               for some seconds (5 when left out)
 ##
@@ -74,7 +74,7 @@ class Step:
 	var tab_index: int = -1
 	## For falar and pesquisar: the words; for emote: the feeling.
 	var text: String = ""
-	## The line as her creator wrote it, for the teleprompter.
+	## The line as her creator wrote it, for the step panel.
 	var written: String = ""
 
 

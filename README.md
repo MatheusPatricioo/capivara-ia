@@ -104,7 +104,7 @@ O guia completo, com Linux/macOS, o `libpq` no Windows, a voz e os testes, está
 
 ## Incêndio no canteiro
 
-Uma cena pronta para Reels: o canteiro de flores vermelhas, o mais perto do lago, pega fogo e a capivara apaga com um balde.
+O canteiro de flores vermelhas, o mais perto do lago, pode pegar fogo, e a capivara apaga com um balde de água do lago.
 
 - **Fogo** (`FlowerFire`, filho do canteiro): começa numa flor e passa para uma vizinha a cada 4 s. Uma flor em chamas que não recebe água em 20 s fica carbonizada, toda preta e murcha. Uma flor regada fica salva e não pega fogo de novo. O fogo acaba quando nenhuma flor está queimando. Os números ficam em `@export`, no Inspector.
 - **Balde** (`Bucket`): fica ao lado do lago. Ela pega o balde pela alça, com a boca, e enche na beira do lago, abaixando a cabeça. Um balde cheio apaga 4 flores, e o nível da água baixa a cada flor.
