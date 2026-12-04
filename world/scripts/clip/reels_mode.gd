@@ -24,7 +24,7 @@ extends CanvasLayer
 ## follows its steps while it records, and only then.
 ##
 ## The "Importar vídeo" button (while nothing is recorded) brings in a video recorded
-## elsewhere (ReelsImportPanel), with a narration recorded apart and music if wanted: the
+## elsewhere (ReelsTimelineEditor), with a narration recorded apart and music if wanted: the
 ## studio makes a take of it and captions it, and it goes to the same review.
 ##
 ## It is a thing of the world, like the camera: the brain knows nothing about it. It does
@@ -126,7 +126,7 @@ var _is_tightening: bool = false
 var _restart_button: Button
 ## Shares the restart button's place: it shows while nothing is being recorded.
 var _import_button: Button
-var _import_panel: ReelsImportPanel
+var _import_editor: ReelsTimelineEditor
 ## Set when Recomeçar threw the take away: a new one starts once it is gone.
 var _is_restart_wanted: bool = false
 
@@ -140,7 +140,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if KeyboardFocus.is_typing(get_viewport()) or _review.is_open() or _import_panel.is_open():
+	if KeyboardFocus.is_typing(get_viewport()) or _review.is_open() or _import_editor.is_open():
 		return
 	if event.is_action_pressed(TOGGLE_ACTION):
 		toggle()
@@ -355,16 +355,16 @@ func _build_recording() -> void:
 
 
 func _build_import() -> void:
-	_import_panel = ReelsImportPanel.new()
-	_import_panel.import_requested.connect(_on_import_requested)
-	add_child(_import_panel)
+	_import_editor = ReelsTimelineEditor.new()
+	_import_editor.import_requested.connect(_on_import_requested)
+	add_child(_import_editor)
 	_import_button = _side_button(RESTART_BUTTON_TOP)
 	_import_button.text = IMPORT_TEXT
 	_import_button.tooltip_text = "Um vídeo que você já gravou, com a narração e a música, se quiser"
 	_import_button.add_theme_stylebox_override("normal", _button_style(BUTTON_COLOR))
 	_import_button.add_theme_stylebox_override("hover", _button_style(BUTTON_HOVER_COLOR))
 	_import_button.add_theme_stylebox_override("pressed", _button_style(BUTTON_HOVER_COLOR))
-	_import_button.pressed.connect(_import_panel.open)
+	_import_button.pressed.connect(_import_editor.open)
 	_import_button.hide()
 	add_child(_import_button)
 
@@ -377,12 +377,12 @@ func _update_import_button() -> void:
 	_import_button.visible = _is_on and not _recorder.is_recording() and not _recorder.is_saving()
 
 
-func _on_import_requested(video_path: String, voice_path: String, sound: ReelsSoundChoice) -> void:
+func _on_import_requested(choice: ReelsImportChoice) -> void:
 	if _editor.is_editing():
 		_show_edit_status(IMPORT_BUSY_TEXT, EDIT_MESSAGE_SECONDS)
 		return
-	print("Reels import: %s (narration: %s)" % [video_path, voice_path if not voice_path.is_empty() else "the video's own sound"])
-	_editor.import_take(video_path, voice_path, sound)
+	print("Reels import: %s" % " ".join(choice.to_arguments()))
+	_editor.import_take(choice)
 	_show_edit_status(IMPORTING_TEXT, 0.0)
 
 

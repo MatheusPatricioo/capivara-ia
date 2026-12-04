@@ -6,7 +6,7 @@ extends CanvasLayer
 ## brain, which writes them in her voice) wait in editable fields. "Postar" approves the
 ## post as edited, "Descartar" closes without posting. Nothing here posts by itself.
 ## The ruler under the video (TrimRuler) chooses how much of the start and the end to cut;
-## the preview loops over what stays.
+## the preview loops over what stays. A click on the video pauses it, another plays it.
 ##
 ## The form has two tabs: "Post" (what goes with the video on Instagram) and "Edição" (the
 ## video's captions and its sound: the music and the volume of each sound). "Aplicar
@@ -65,6 +65,10 @@ const DISABLED_TEXT_ALPHA: float = 0.35
 const TIGHT_SUFFIX: String = "-curto"
 const APPLY_FAILED_TEMPLATE: String = "Não consegui aplicar a legenda: %s"
 const SAVE_FAILED_TEXT: String = "Não consegui salvar a legenda.srt."
+const LIVE_MIX_TEXT: String = "Ouvindo o novo som ao vivo (aproximado: sem o abaixar da música sob a voz nem o volume final). Aperte Aplicar para gravar no vídeo."
+const LIVE_MIX_UNPLAYABLE_TEXT: String = "Não consigo tocar essa música aqui antes de aplicar (só wav, ogg e mp3); os volumes você ouve ao vivo. Aperte Aplicar para gravar no vídeo."
+## The preview video's own sound, muted while the live mix plays.
+const MUTED_DB: float = -80.0
 const TITLE_FONT_SIZE: int = 22
 const FONT_SIZE: int = 15
 const BACKDROP_COLOR: Color = Color(0.0, 0.0, 0.0, 0.72)
@@ -88,7 +92,10 @@ const FAILURE_REASONS: Dictionary = {
 
 var _take: EditedTake
 var _title: Label
-var _video: VideoStreamPlayer
+var _video: PausableVideo
+## The new volumes, heard at once (the video's own sound is the mix already rendered).
+var _live_mix: ReelsLiveMix
+var _music_editor: ReelsReviewMusic
 var _ruler: TrimRuler
 var _cut_label: Label
 var _caption_field: TextEdit
@@ -183,6 +190,7 @@ func show_recaption_failed(reason: String) -> void:
 
 
 func _close() -> void:
+	_stop_live_mix()
 	_video.stop()
 	_video.stream = null
 	_caption_field.release_focus()
@@ -201,7 +209,7 @@ func _play(review_video_path: String) -> void:
 	var stream: VideoStreamTheora = VideoStreamTheora.new()
 	stream.file = _preview_copy_of(review_video_path)
 	_video.stream = stream
-	_video.play()
+	_video.play_from_start()
 	_ruler.reset(_video.get_stream_length())
 	_show_cut()
 
@@ -224,6 +232,8 @@ func _preview_copy_of(review_video_path: String) -> String:
 func _process(_delta: float) -> void:
 	if _is_applying and visible:
 		_show_applying_progress()
+	_live_mix.follow(_video.stream_position, visible and _video.is_playing() and not _video.paused)
+	_music_editor.set_playhead(_video.stream_position)
 	if not visible or not _video.is_playing():
 		return
 	var position: float = _video.stream_position
@@ -287,6 +297,9 @@ func _load_video_captions(take: EditedTake) -> void:
 	for block: CaptionFile.Block in _caption_blocks:
 		_caption_rows.add_child(_caption_row(block))
 	_sound.load_take(take.folder_path() + ".mp4")
+	_stop_live_mix()
+	_live_mix.load_take(take.folder_path() + ".mp4")
+	_music_editor.load_take(take.folder_path() + ".mp4", _video.get_stream_length())
 	_apply_button.disabled = true
 	_captions_scroll.scroll_vertical = 0
 
@@ -319,7 +332,8 @@ func _on_apply_pressed() -> void:
 	if not _save_video_captions():
 		return
 	_start_busy(APPLYING_TEMPLATE)
-	captions_edited.emit(_take, _sound.choice() if _sound.has_changes() else null)
+	var has_sound_changes: bool = _sound.has_changes() or _music_editor.has_changes()
+	captions_edited.emit(_take, _sound_choice() if has_sound_changes else null)
 
 
 ## Fixes not applied yet go along: the shortened take carries the take's legenda.srt.
@@ -353,6 +367,7 @@ func _start_busy(template: String) -> void:
 	for edit: LineEdit in _caption_edits:
 		edit.editable = false
 	_sound.set_enabled(false)
+	_music_editor.set_enabled(false)
 	_show_applying_progress()
 
 
@@ -376,6 +391,7 @@ func _finish_applying(message: String) -> void:
 	for edit: LineEdit in _caption_edits:
 		edit.editable = true
 	_sound.set_enabled(true)
+	_music_editor.set_enabled(true)
 	_status.text = message
 
 
@@ -425,12 +441,14 @@ func _build() -> void:
 	preview.add_theme_constant_override("separation", 8)
 	columns.add_child(preview)
 
-	_video = VideoStreamPlayer.new()
+	_video = PausableVideo.new()
 	_video.expand = true
 	# Its own 9:16 width, whatever the ruler's label needs.
 	_video.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_video.finished.connect(_video.play)
 	preview.add_child(_video)
+	_live_mix = ReelsLiveMix.new()
+	add_child(_live_mix)
 
 	_ruler = TrimRuler.new()
 	_ruler.handle_moved.connect(_on_handle_moved)
@@ -532,9 +550,48 @@ func _build_edit_tab() -> VBoxContainer:
 	_captions_scroll.add_child(_caption_rows)
 	tab.add_child(_label(SOUND_TITLE, FONT_SIZE, HINT_COLOR))
 	_sound = ReelsSoundControls.new()
-	_sound.changed.connect(func() -> void: _apply_button.disabled = _is_applying)
+	_sound.changed.connect(_on_sound_changed)
 	tab.add_child(_sound)
+	_music_editor = ReelsReviewMusic.new()
+	_music_editor.changed.connect(_on_sound_changed)
+	_music_editor.playhead_moved.connect(func(seconds: float) -> void: _video.stream_position = seconds)
+	tab.add_child(_music_editor)
 	return tab
+
+
+## A volume or the music changed: hear it at once, over the muted preview. Back to the
+## rendered sound when everything is as it was.
+func _on_sound_changed() -> void:
+	_apply_button.disabled = _is_applying
+	_music_editor.follow(_sound.choice())
+	if not _sound.has_changes() and not _music_editor.has_changes():
+		_stop_live_mix()
+		if _status.text in [LIVE_MIX_TEXT, LIVE_MIX_UNPLAYABLE_TEXT]:
+			_status.text = ""
+		return
+	var choice: ReelsSoundChoice = _sound_choice()
+	_live_mix.use(choice)
+	var song_copy_path: String = _music_editor.playable_path()
+	if not song_copy_path.is_empty():
+		var piece: Vector3 = _music_editor.piece()
+		_live_mix.use_music_piece(song_copy_path, piece.x, piece.y, piece.z)
+	_video.volume_db = MUTED_DB
+	var is_unplayable: bool = song_copy_path.is_empty() and _live_mix.cannot_play(choice)
+	_status.text = LIVE_MIX_UNPLAYABLE_TEXT if is_unplayable else LIVE_MIX_TEXT
+
+
+## The volumes and the music chosen, with the piece of the song when it was moved (or a
+## new song was cut).
+func _sound_choice() -> ReelsSoundChoice:
+	var choice: ReelsSoundChoice = _sound.choice()
+	choice.has_music_cut = _music_editor.has_changes()
+	choice.music_cut = _music_editor.piece()
+	return choice
+
+
+func _stop_live_mix() -> void:
+	_live_mix.stop()
+	_video.volume_db = 0.0
 
 
 ## 9:16, as tall as the window allows.

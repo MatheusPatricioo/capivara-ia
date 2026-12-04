@@ -13,6 +13,10 @@ class StudioSettings(BaseSettings):
 
     # The same folder the world (Reels button) and record_clip.ps1 save clips to.
     clips_dir: Path = Path("D:/clipes")
+    # Light copies, filmstrips and previews, made again when missing. Inside the project
+    # (on the same disk as it, and ignored by Git), never in the system's temporary folder,
+    # which is on C.
+    studio_cache_dir: Path = PROJECT_ROOT / ".studio-cache"
     # ffmpeg.exe and ffplay.exe; by default, the ones on the PATH.
     ffmpeg_path: str = "ffmpeg"
     ffplay_path: str = "ffplay"

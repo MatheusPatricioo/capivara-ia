@@ -19,6 +19,10 @@ var voice_percent: int = DEFAULT_VOICE_PERCENT
 ## The video's own sound, or the game's for a take recorded in the world.
 var scene_percent: int = DEFAULT_SCENE_PERCENT
 var music_percent: int = DEFAULT_MUSIC_PERCENT
+## Only for a take already made (studio.edit_reels): play this piece of the song, x its
+## start and y its end in the song, z where it comes in on the take.
+var has_music_cut: bool = false
+var music_cut: Vector3 = Vector3.ZERO
 
 
 ## The options of python -m studio.edit_reels (and of studio.import_reels, which never
@@ -33,4 +37,10 @@ func to_arguments() -> PackedStringArray:
 		arguments.append_array(["--musica", music_path])
 	elif removes_music:
 		arguments.append("--sem-musica")
+	if has_music_cut and not removes_music:
+		arguments.append_array([
+			"--musica-de", "%.3f" % music_cut.x,
+			"--musica-ate", "%.3f" % music_cut.y,
+			"--musica-em", "%.3f" % music_cut.z,
+		])
 	return arguments
