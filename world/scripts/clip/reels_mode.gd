@@ -219,7 +219,7 @@ func _on_edit_cancelled(take_path: String) -> void:
 
 ## The script take asks to start or stop recording.
 func _on_script_recording_requested(is_wanted: bool) -> void:
-	# A script take is made to be narrated: the microphone goes live with it.
+	# A script take turns the microphone on with it.
 	if is_wanted:
 		_microphone.set_capturing(true)
 	if is_wanted != _recorder.is_recording():
