@@ -41,6 +41,9 @@ const FEET_IN_MODEL: Array[Vector3] = [
 var mood_droop_degrees: float = 0.0
 ## Multiplies the breathing speed: slower when calm or sad, faster when agitated.
 var mood_breathing_scale: float = 1.0
+## Extra forward tilt while she works at her feet, in degrees, like lowering her head to dip
+## the bucket in the pond. Apart from the mood's, so neither undoes the other. Set by BucketCarrier.
+var errand_droop_degrees: float = 0.0
 
 var _step_phase: float = 0.0
 var _idle_time: float = 0.0
@@ -81,7 +84,7 @@ func _process(delta: float) -> void:
 ## abs(sin) gives two bumps per cycle: one for each diagonal pair of legs touching the ground.
 func _animate_body(gait_strength: float) -> void:
 	rotation.z = deg_to_rad(weight_shift_degrees) * sin(_step_phase) * gait_strength
-	rotation.x = -deg_to_rad(forward_lean_degrees * gait_strength + mood_droop_degrees)
+	rotation.x = -deg_to_rad(forward_lean_degrees * gait_strength + mood_droop_degrees + errand_droop_degrees)
 	var bob: float = absf(sin(_step_phase)) * step_bob_height * gait_strength
 	position.y = _body_base_position.y + bob + _height_keeping_feet_down()
 

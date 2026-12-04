@@ -33,8 +33,8 @@ enum ControlMode { AUTONOMOUS, MANUAL }
 
 var control_mode: ControlMode = ControlMode.AUTONOMOUS
 var _is_walking_to_destination: bool = false
-## True while a take's script (TakeScriptPlayer) moves her: the brain's errands, her home,
-## listening and strolling stand aside until it ends.
+## True while a take's script (TakeScriptPlayer) or a bucket errand (BucketCarrier) moves
+## her: the brain's errands, her home, listening and strolling stand aside until it ends.
 var is_scripted: bool = false
 var _current_speed_scale: float = 1.0
 ## 1.0 in the game; filming_pace while she is filmed.
@@ -86,12 +86,18 @@ func go_to_point(point_id: StringName, speed_scale: float = 1.0) -> bool:
 	if point == null:
 		push_warning("Unknown interaction point: %s" % point_id)
 		return false
-	walk_to(point.global_position, speed_scale)
-	_point_position = point.global_position
-	_look_target = point.look_target()
-	_is_going_to_point = true
+	go_to_position(point.global_position, point.look_target(), speed_scale)
 	_target_point = point
 	return true
+
+
+## Like go_to_point(), for a place that is not an interaction point: she walks right up to
+## stand_position and turns to face look_target, as the flower she waters next.
+func go_to_position(stand_position: Vector3, look_target: Vector3, speed_scale: float = 1.0) -> void:
+	walk_to(stand_position, speed_scale)
+	_point_position = stand_position
+	_look_target = look_target
+	_is_going_to_point = true
 
 
 ## Stops where she is, dropping any walk in progress, and keeps facing the given point,

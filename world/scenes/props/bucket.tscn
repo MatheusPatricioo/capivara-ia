@@ -1,0 +1,125 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/bucket.gd" id="1_bucket"]
+[ext_resource type="Script" path="res://scripts/interaction_point.gd" id="2_interaction_point"]
+
+; A small tin bucket with a wooden grip on its handle, built from simple shapes.
+; The Pail moves with the capybara; the root and its ArrivalPoint stay on the ground.
+; The Pivot sits at the rim, so pouring tips the pail around its mouth.
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tin"]
+albedo_color = Color(0.56, 0.64, 0.7, 1)
+metallic = 0.45
+roughness = 0.45
+cull_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rim"]
+albedo_color = Color(0.42, 0.49, 0.55, 1)
+metallic = 0.5
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_band"]
+albedo_color = Color(0.86, 0.33, 0.25, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
+albedo_color = Color(0.62, 0.42, 0.24, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_water"]
+albedo_color = Color(0.3, 0.6, 0.9, 1)
+roughness = 0.1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_shell"]
+material = SubResource("StandardMaterial3D_tin")
+top_radius = 0.12
+bottom_radius = 0.095
+height = 0.17
+radial_segments = 10
+rings = 1
+cap_top = false
+
+[sub_resource type="TorusMesh" id="TorusMesh_rim"]
+material = SubResource("StandardMaterial3D_rim")
+inner_radius = 0.112
+outer_radius = 0.132
+rings = 10
+ring_segments = 4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_band"]
+material = SubResource("StandardMaterial3D_band")
+top_radius = 0.112
+bottom_radius = 0.108
+height = 0.03
+radial_segments = 10
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_water"]
+material = SubResource("StandardMaterial3D_water")
+top_radius = 0.113
+bottom_radius = 0.113
+height = 0.01
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_handle_side"]
+material = SubResource("StandardMaterial3D_rim")
+size = Vector3(0.012, 0.085, 0.012)
+
+[sub_resource type="BoxMesh" id="BoxMesh_handle_bar"]
+material = SubResource("StandardMaterial3D_rim")
+size = Vector3(0.25, 0.012, 0.012)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_grip"]
+material = SubResource("StandardMaterial3D_wood")
+top_radius = 0.016
+bottom_radius = 0.016
+height = 0.09
+radial_segments = 6
+rings = 1
+
+[node name="Bucket" type="Node3D"]
+script = ExtResource("1_bucket")
+
+[node name="Pail" type="Node3D" parent="."]
+
+[node name="Pivot" type="Node3D" parent="Pail"]
+position = Vector3(0, 0.17, 0)
+
+[node name="Shell" type="MeshInstance3D" parent="Pail/Pivot"]
+position = Vector3(0, -0.085, 0)
+mesh = SubResource("CylinderMesh_shell")
+
+[node name="Rim" type="MeshInstance3D" parent="Pail/Pivot"]
+mesh = SubResource("TorusMesh_rim")
+
+[node name="Band" type="MeshInstance3D" parent="Pail/Pivot"]
+position = Vector3(0, -0.07, 0)
+mesh = SubResource("CylinderMesh_band")
+
+[node name="Water" type="MeshInstance3D" parent="Pail/Pivot"]
+position = Vector3(0, -0.03, 0)
+mesh = SubResource("CylinderMesh_water")
+
+[node name="HandleLeft" type="MeshInstance3D" parent="Pail/Pivot"]
+position = Vector3(-0.122, 0.04, 0)
+mesh = SubResource("BoxMesh_handle_side")
+
+[node name="HandleRight" type="MeshInstance3D" parent="Pail/Pivot"]
+position = Vector3(0.122, 0.04, 0)
+mesh = SubResource("BoxMesh_handle_side")
+
+[node name="HandleBar" type="MeshInstance3D" parent="Pail/Pivot"]
+position = Vector3(0, 0.08, 0)
+mesh = SubResource("BoxMesh_handle_bar")
+
+[node name="Grip" type="MeshInstance3D" parent="Pail/Pivot"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0.08, 0)
+mesh = SubResource("CylinderMesh_grip")
+
+[node name="ArrivalPoint" type="Marker3D" parent="."]
+position = Vector3(0, 0, 0.6)
+script = ExtResource("2_interaction_point")
+point_id = &"bucket"

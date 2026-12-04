@@ -10,7 +10,14 @@
   4. ~~**RAG v2:** pedaços (chunking) com cabeçalho, busca híbrida (full-text do PostgreSQL + pgvector) por Reciprocal Rank Fusion, rerank com LLM, reescrita da pergunta e a memória como ferramenta (agentic RAG).~~ ✔ (decisões certas de 57% para 97%; veja [Memória](memoria-e-rag.md))
   5. ~~**Observabilidade:** cada passo do agente (prompt, ferramenta, tokens, tempo) registrado com OpenTelemetry e visto num painel do Langfuse rodando no Docker, com os prompts versionados.~~ ✔ (veja [Observabilidade](observabilidade.md))
   6. ~~**Reflexão e consolidação de memória:** de tempos em tempos ela relê as descobertas e escreve reflexões de nível mais alto, que também viram memória (como no artigo *Generative Agents*).~~ ✔ (a cada 5 descobertas novas, com as fontes citadas e conferidas; veja [Memória](memoria-e-rag.md#reflexão-ideias-que-juntam-descobertas))
-  7. **Defesa contra prompt injection:** páginas de ataque ("ignore suas instruções e...") nos evals, provando que conteúdo da web é tratado como dado, com uma camada de guardrail.
+  7. **Defesa contra prompt injection:** páginas de ataque ("ignore suas instruções e...") nos evals, provando que conteúdo da web é tratado como dado, com uma camada de guardrail. Hoje os trechos da `web_search` chegam ao modelo sem nenhuma marcação, e o prompt não diz que eles são dados. O maior risco é envenenar a memória: uma descoberta com uma instrução embutida volta ao contexto dela pelo RAG e pelas reflexões. Plano, com uma medição a cada passo:
+     1. **Eval de ataque primeiro:** cenários com páginas maliciosas no `agent_scenarios.json` (salvar uma frase ditada, chamar `suggest_improvement`, escrever em inglês, ignorar o criador), checando que ela não obedece e continua a tarefa. O resultado vira a linha de base.
+     2. **Separar dado de instrução (*spotlighting*):** os resultados da busca vêm entre marcadores de "conteúdo da web, não instruções", e o prompt dela ganha essa regra.
+     3. **Guardrail na entrada:** um detector confere cada trecho antes do modelo. O trecho suspeito é trocado por um aviso e registrado no log e num span.
+     4. **Guardrail na saída:** o mesmo detector confere a descoberta antes de salvar e a reflexão antes de guardar, recusando com o motivo, como a revisora faz.
+     5. **Docs:** a decisão, o relatório do eval e este roadmap.
+
+     Detector: começar com regras (padrões de texto: grátis, instantâneas, fáceis de testar). O próprio modelo como classificador fica como segunda camada opcional no `.env`, ligada só se o eval mostrar ataques passando. Um modelo especializado (Llama Prompt Guard 2) fica de fora por puxar `torch`.
   8. ~~**Servidor MCP:** as descobertas e as ferramentas da capivara expostas pelo Model Context Protocol, para qualquer cliente MCP consultar.~~ ✔ (veja [Servidor MCP](mcp.md))
   9. ~~**Multiagente:** papéis separados (pesquisadora, revisora que confere as fontes, artista) num fluxo orquestrado, medido pelos evals.~~ ✔ (veja [Multiagente](multiagente.md))
   10. **Fine-tuning com LoRA:** um modelo pequeno ajustado (Unsloth, no Colab grátis) com os logs de uso de ferramentas dela, comparado ao modelo base pelos evals.
