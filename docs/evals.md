@@ -32,5 +32,6 @@ python -m src.run_evals                          # tudo, cada cenário 3 vezes (
 python -m src.run_evals --suite retrieval        # só o RAG (segundos)
 python -m src.run_evals --repeats 5 --label nome-da-mudanca
 python -m src.run_evals --suite reviewer         # só a revisora de fontes
+python -m src.run_evals --suite reflection       # só as reflexões (ver memoria-e-rag.md)
 python -m src.run_evals --suite agent --revisora off   # o agente sem a revisora
 ```

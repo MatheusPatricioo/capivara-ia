@@ -9,6 +9,7 @@ capybara's real memory is never touched.
     python -m src.run_evals --suite retrieval     # only the RAG metrics (fast)
     python -m src.run_evals --suite agent --repeats 5 --label tool-calling
     python -m src.run_evals --suite feelings      # does what she writes match how she feels?
+    python -m src.run_evals --suite reflection    # do her reflections connect and hold up?
 """
 
 import argparse
@@ -37,6 +38,7 @@ from src.evals.faithfulness_judge import FaithfulnessJudge
 from src.evals.feeling_eval import FeelingPrompts, FeelingRun, run_feeling_scenario
 from src.evals.feeling_judge import ToneJudge
 from src.evals.feeling_scenarios import FeelingScenarioSet
+from src.evals.reflection_eval import ReflectionCaseSet, ReflectionRun, run_reflection_case
 from src.evals.retrieval_eval import RetrievalDataset
 from src.evals.retrieval_variants import (
     CachedRewriter,
@@ -73,8 +75,10 @@ JUDGE_PROMPT_NAME = "judge_faithfulness"
 EVAL_DATABASE_SUFFIX = "eval"
 RECALL_LIMIT = 5
 DEFAULT_REPEATS = 3
-SUITES = ("all", "retrieval", "agent", "feelings", "reviewer")
+SUITES = ("all", "retrieval", "agent", "feelings", "reviewer", "reflection")
 REVIEWER_CASES = EVALS_DIR / "datasets" / "reviewer_cases.json"
+REFLECTION_CASES = EVALS_DIR / "datasets" / "reflection_cases.json"
+REFLECTION_PROMPT_NAME = "reflection"
 FEELING_SCENARIOS = EVALS_DIR / "datasets" / "feeling_scenarios.json"
 TONE_JUDGE_PROMPT_NAME = "judge_feeling_tone"
 FEELING_DIARY_PROMPT_NAME = "feeling_diary"
@@ -127,11 +131,18 @@ def main(arguments: Sequence[str] | None = None) -> None:
             if options.suite in ("all", "reviewer")
             else []
         )
+        reflection_runs = (
+            _run_reflection(settings, http_client, options.repeats, options.scenario)
+            if options.suite in ("all", "reflection")
+            else []
+        )
     title = f"Evals {date.today().isoformat()}" + (f" — {options.label}" if options.label else "")
     header = ReportHeader(
         title, settings.ollama_model, settings.ollama_embedding_model, options.repeats
     )
-    report = render_report(header, retrieval, graded_runs, feeling_runs, reviewer_runs)
+    report = render_report(
+        header, retrieval, graded_runs, feeling_runs, reviewer_runs, reflection_runs
+    )
     report_file = _write_report(report, options.label)
     print(report)
     print(f"Relatório salvo em {report_file}")
@@ -270,6 +281,29 @@ def _run_reviewer(
         for attempt in range(1, repeats + 1):
             print(f"Revisora: {case.name} ({attempt}/{repeats})...", flush=True)
             runs.append(run_reviewer_case(case, reviewer, settings.reviewer_min_supported_share))
+    return runs
+
+
+def _run_reflection(
+    settings: Settings, http_client: httpx.Client, repeats: int, only_case: str | None
+) -> list[ReflectionRun]:
+    language_model = OllamaLanguageModel(
+        client=http_client,
+        model=settings.ollama_model,
+        generation_options=settings.ollama_generation_options(),
+    )
+    judge = FaithfulnessJudge(language_model, load_prompt(JUDGE_PROMPT_NAME, EVAL_PROMPTS_DIR))
+    instructions = load_prompt(REFLECTION_PROMPT_NAME)
+    cases = [
+        case
+        for case in ReflectionCaseSet.load(REFLECTION_CASES).cases
+        if only_case is None or case.name == only_case
+    ]
+    runs: list[ReflectionRun] = []
+    for case in cases:
+        for attempt in range(1, repeats + 1):
+            print(f"Reflexão: {case.name} ({attempt}/{repeats})...", flush=True)
+            runs.append(run_reflection_case(case, language_model, instructions, judge))
     return runs
 
 

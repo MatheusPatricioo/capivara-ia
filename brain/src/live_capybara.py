@@ -19,6 +19,7 @@ from src.application.night_owl import NightOwl
 from src.application.post_writer import PostWriter
 from src.application.rain_shelter import RainShelter
 from src.application.reels_post_publisher import ReelsPostPublisher
+from src.application.reflect_on_discoveries import ReflectOnDiscoveries
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
 from src.application.rest_keeper import HomeboundBody, RestKeeper
@@ -38,6 +39,7 @@ from src.capybara_chat import (
 from src.capybara_diary import build_diary_keeper
 from src.capybara_heart import build_heart
 from src.capybara_letters import CapybaraLetters, build_letters
+from src.capybara_reflection import build_reflection
 from src.capybara_sky import build_world_sky, describe_sky
 from src.capybara_tools import TOOL_RESULT_REMINDER_OVERRIDES, build_capybara_tools
 from src.domain.attention import Attention
@@ -248,17 +250,21 @@ def before_each_cycle(
 
 
 def after_each_cycle(
-    inner_voice: InnerVoice, letters: CapybaraLetters | None
+    inner_voice: InnerVoice,
+    letters: CapybaraLetters | None,
+    reflection: ReflectOnDiscoveries | None,
 ) -> Callable[[], None]:
-    """After a cycle that finished: she lets go of what she noticed and of the replies she read."""
-    if letters is None:
-        return inner_voice.release_offered
+    """After a cycle that finished: she lets go of what she noticed and of the replies she
+    read, then, when enough new discoveries piled up, reflects on them."""
 
-    def release_everything() -> None:
+    def release_and_reflect() -> None:
         inner_voice.release_offered()
-        letters.after_cycle()
+        if letters is not None:
+            letters.after_cycle()
+        if reflection is not None:
+            reflection.reflect_without_stopping()
 
-    return release_everything
+    return release_and_reflect
 
 
 def think_aloud_and_write(diary_keeper: DiaryKeeper) -> Callable[[str], None]:
@@ -425,7 +431,9 @@ def main() -> None:
             inner_voice.compose,
             settings.autonomous_cycle_interval_seconds,
             on_thought=think_aloud_and_write(build_diary_keeper(settings, world_server, heart)),
-            on_cycle_finished=after_each_cycle(inner_voice, letters),
+            on_cycle_finished=after_each_cycle(
+                inner_voice, letters, build_reflection(settings, memory, language_model)
+            ),
             before_cycle=before_each_cycle(self_care, letters),
             pace=pace,
             wait_for_turn=presence.wait_while_talking,

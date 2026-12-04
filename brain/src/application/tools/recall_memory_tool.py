@@ -10,6 +10,7 @@ from src.application.tools.tool_arguments import (
 )
 from src.domain.discovery_memory import DiscoveryMemory, DiscoveryMemoryError, RememberedDiscovery
 from src.domain.language_model import ToolDefinition
+from src.domain.reflection import REFLECTION_LABEL, is_reflection
 from src.domain.tool import ToolError
 
 DEFAULT_RESULT_COUNT = 3
@@ -79,4 +80,6 @@ class RecallMemoryTool:
 def _format(position: int, remembered_discovery: RememberedDiscovery) -> str:
     discovery = remembered_discovery.discovery
     summary = " ".join(discovery.summary.split())
+    if is_reflection(discovery):
+        return f"{position}. {REFLECTION_LABEL}\n{summary}"
     return f"{position}. {discovery.title} (tema: {discovery.topic})\n{summary}"

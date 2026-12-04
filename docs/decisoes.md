@@ -180,3 +180,10 @@ As principais escolhas do projeto, cada uma com o contexto, as alternativas cons
 - **Alternativas:** o gerenciamento de prompts do Langfuse, com o cérebro buscando cada prompt no painel; os prompts como arquivos no git, com uma impressão digital de cada um.
 - **Escolha:** os prompts continuam em `brain/prompts/`. Na partida, cada arquivo ganha uma impressão digital (12 caracteres do SHA-256 do texto, sem diferença de fim de linha), e todas juntas formam a versão dos prompts. Ela vai em todo span (`langfuse.version`) e no resource, uma por prompt.
 - **Por quê:** o cérebro não passa a depender da rede para saber quem ela é, os prompts continuam revisados e testados junto com o código, e o git guarda o texto de cada versão. No Langfuse, filtrar pela versão mostra o antes e o depois de uma mudança de prompt.
+
+## Reflexões na mesma memória das descobertas, marcadas pelo tema
+
+- **Contexto:** no passo 6 do roadmap, ela passou a escrever reflexões (ideias que juntam várias descobertas, como no artigo *Generative Agents*). Elas precisam ser achadas pela memória de longo prazo, como as descobertas.
+- **Alternativas:** uma tabela e uma busca só para reflexões; uma coluna nova `kind` na tabela `discoveries`; guardar na mesma tabela, com o tema `reflexão` como marca.
+- **Escolha:** a mesma tabela, com o tema `reflexão` e o nome `reflexoes/<arquivo>.md`. O arquivo Markdown em `reflexoes/` continua sendo a fonte da verdade, e a memória é um índice por cima dele, como nas descobertas. A ferramenta `recall_memory` e a lembrança automática do ciclo mostram a reflexão como "Uma reflexão sua".
+- **Por quê:** a busca híbrida, o RRF e o rerank já funcionam com elas sem nenhuma mudança. Uma coluna nova exigiria uma migração, e os scripts de `brain/database/init/` só rodam num banco novo. O custo é que uma reflexão pode disputar lugar com um fato na busca. Se isso aparecer nos evals, a coluna `kind` vira o próximo passo.

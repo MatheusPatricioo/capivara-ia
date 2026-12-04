@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "name": "animais-em-grupo",
+      "discoveries": [
+        {
+          "title": "Os lobos caçam em matilha",
+          "topic": "animais",
+          "summary": "Os lobos vivem em matilhas de cinco a dez animais. Eles caçam juntos e conseguem derrubar presas muito maiores que um lobo sozinho, como alces."
+        },
+        {
+          "title": "A dança das abelhas",
+          "topic": "insetos",
+          "summary": "As abelhas operárias fazem uma dança em forma de oito dentro da colmeia para contar às outras onde estão as flores. A direção da dança indica o ângulo em relação ao Sol."
+        },
+        {
+          "title": "Formigas fazem pontes com o próprio corpo",
+          "topic": "insetos",
+          "summary": "As formigas-de-correição se agarram umas às outras e formam pontes vivas para a colônia atravessar buracos no caminho."
+        }
+      ]
+    },
+    {
+      "name": "plantas-e-sol",
+      "discoveries": [
+        {
+          "title": "O girassol segue o Sol quando é jovem",
+          "topic": "plantas",
+          "summary": "Os girassóis jovens viram a cabeça de leste para oeste durante o dia, acompanhando o Sol, e voltam para o leste à noite."
+        },
+        {
+          "title": "Por que as folhas do carvalho ficam alaranjadas",
+          "topic": "árvores",
+          "summary": "No outono, com menos luz do Sol, o carvalho para de produzir clorofila, o pigmento verde que capta a luz. Aí aparecem os carotenoides, amarelos e alaranjados."
+        },
+        {
+          "title": "A vitória-régia abre a flor à noite",
+          "topic": "plantas aquáticas",
+          "summary": "A flor da vitória-régia abre ao anoitecer, branca e perfumada, e no dia seguinte fica rosada. As folhas grandes boiam para captar o máximo de luz do Sol."
+        }
+      ]
+    },
+    {
+      "name": "vida-na-agua",
+      "discoveries": [
+        {
+          "title": "Capivaras nadam muito bem",
+          "topic": "capivaras",
+          "summary": "As capivaras têm membranas entre os dedos e conseguem ficar até cinco minutos debaixo d'água. Elas mergulham para fugir de predadores."
+        },
+        {
+          "title": "Lontras dormem de mãos dadas",
+          "topic": "animais",
+          "summary": "As lontras-marinhas dormem boiando de costas e seguram as patas umas das outras para a correnteza não separar o grupo."
+        },
+        {
+          "title": "O peixe-boi come plantas aquáticas",
+          "topic": "animais",
+          "summary": "O peixe-boi da Amazônia passa até oito horas por dia comendo plantas aquáticas e pode ficar vinte minutos sem subir para respirar."
+        }
+      ]
+    },
+    {
+      "name": "assuntos-sem-ligacao",
+      "discoveries": [
+        {
+          "title": "As fases da Lua",
+          "topic": "astronomia",
+          "summary": "A Lua não tem luz própria: ela reflete a luz do Sol. Conforme gira em volta da Terra, vemos partes diferentes do lado iluminado, num ciclo de cerca de 29 dias."
+        },
+        {
+          "title": "Como o pão cresce",
+          "topic": "culinária",
+          "summary": "O fermento é feito de leveduras que comem o açúcar da massa e soltam gás carbônico. O gás fica preso na massa e faz o pão crescer."
+        },
+        {
+          "title": "Por que o céu é azul",
+          "topic": "física",
+          "summary": "A luz do Sol tem todas as cores. Ao passar pelo ar, a luz azul se espalha muito mais que a vermelha, e por isso o céu parece azul durante o dia."
+        }
+      ]
+    }
+  ]
+}

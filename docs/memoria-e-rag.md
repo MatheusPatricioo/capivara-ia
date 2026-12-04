@@ -31,3 +31,29 @@ Resultado nas 30 perguntas do eval ([relatório](../brain/evals/reports/2026-11-
 | **Híbrida + rerank, sem reescrita (padrão)** | 0,88 | 0,93 | **97%** | **0** |
 
 As variantes sem rerank usam o melhor limite de similaridade achado no próprio conjunto, o que as favorece, e mesmo assim ficam bem abaixo. Os prefixos sozinhos até pioram o recall@1: só rendem junto com os pedaços e a busca híbrida. No eval do agente, a nova versão passou em tudo em 76% das execuções, dentro da faixa do baseline (68% a 84%).
+
+## Reflexão: ideias que juntam descobertas
+
+Como no artigo *Generative Agents*, de tempos em tempos ela relê as descobertas novas e se pergunta o que elas querem dizer juntas. A resposta é uma **reflexão**: uma ideia de nível mais alto, que cita as descobertas de onde saiu.
+
+**Como funciona:**
+
+1. Depois de um ciclo concluído, se já houver `REFLECTION_EVERY_DISCOVERIES` descobertas novas (padrão 5) desde a última reflexão, ela relê até as 10 mais recentes.
+2. O modelo recebe as descobertas numeradas (`[1]`, `[2]`...) e responde de 1 a 3 reflexões num JSON Schema, cada uma com os números das descobertas que cita. O código converte os números em nomes de arquivo e descarta citações que não existem: uma reflexão sem fonte real é jogada fora.
+3. Cada reflexão vira um arquivo em `reflexoes/`, na pasta de descobertas, e entra na mesma memória de longo prazo, marcada pelo tema `reflexão` (veja a [decisão](decisoes.md)). A busca híbrida e o rerank acham as reflexões como acham as descobertas, e ela vê o resultado como "Uma reflexão sua".
+4. Um marcador (`reflexoes/ultima-descoberta-considerada.txt`) guarda até onde ela já refletiu. Se o modelo falhar, o marcador não anda, e as mesmas descobertas são tentadas no próximo ciclo.
+
+Liga e desliga com `REFLECTION_ENABLED`, e o prompt fica em `brain/prompts/reflection.md`. Cada reflexão é um span `reflection` no Langfuse.
+
+**Medido** com `python -m src.run_evals --suite reflection`, em 4 grupos de 3 descobertas, 3 vezes cada ([relatório](../brain/evals/reports/2026-12-04-reflection.md)):
+
+| Métrica | Valor |
+|---|---|
+| Casos com pelo menos uma reflexão | 12/12 |
+| Reflexões que ligam 2+ descobertas | 12/12 |
+| Reflexões em português | 12/12 |
+| Afirmações com citação nas descobertas (juiz) | 69% |
+
+- **O primeiro resultado foi 0/12.** O modelo respondia `{"reflections": []}` todas as vezes: o JSON Schema vira a gramática do Ollama, e a lista vazia era a resposta válida mais curta. Com `minItems: 1`, ela passou a refletir em todos os casos.
+- **O 69% é um piso.** O juiz traduz as afirmações para o inglês e às vezes erra (traduziu "girassóis" como "giraffes"). Uma generalização, como "esses animais adaptaram a natação para propósitos diferentes", também não tem citação literal sem estar inventada.
+- **Limite conhecido:** no grupo sem ligação (Lua, pão, céu azul), ela força uma ideia vaga ("as coisas funcionam de maneiras surpreendentes"), em vez de falar só da que mais chamou atenção. Ela também escreve sempre uma reflexão só, nunca duas ou três.
