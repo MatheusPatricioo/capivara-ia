@@ -6,6 +6,8 @@ from src.infrastructure.world_messages import (
     ConversationEndedMessage,
     CreatorSaidMessage,
     CreatorTalkingMessage,
+    EmergencyEndedMessage,
+    EmergencyStartedMessage,
     LetterOpenedMessage,
     LetterRepliedMessage,
     NoticedMessage,
@@ -31,6 +33,8 @@ class WorldEventRouter:
         self._on_voice_mode: Callable[[VoiceMode], None] | None = None
         self._on_creator_talking: Callable[[bool], None] | None = None
         self._on_conversation_ended: Callable[[], None] | None = None
+        self._on_emergency_started: Callable[[str, str], None] | None = None
+        self._on_emergency_ended: Callable[[str, int, int], None] | None = None
 
     def when_letter_opened(self, handler: Callable[[str], None]) -> None:
         self._on_letter_opened = handler
@@ -53,6 +57,14 @@ class WorldEventRouter:
     def when_conversation_ended(self, handler: Callable[[], None]) -> None:
         self._on_conversation_ended = handler
 
+    def when_emergency_started(self, handler: Callable[[str, str], None]) -> None:
+        """The handler gets the kind of emergency and its description."""
+        self._on_emergency_started = handler
+
+    def when_emergency_ended(self, handler: Callable[[str, int, int], None]) -> None:
+        """The handler gets the kind, how many things were lost and how many were at stake."""
+        self._on_emergency_ended = handler
+
     def route(self, event: WorldEvent) -> None:
         match event:
             case NoticedMessage():
@@ -69,6 +81,10 @@ class WorldEventRouter:
                 self._creator_talking(event.talking)
             case ConversationEndedMessage():
                 self._conversation_ended()
+            case EmergencyStartedMessage():
+                self._emergency_started(event)
+            case EmergencyEndedMessage():
+                self._emergency_ended(event)
 
     def _letter_opened(self, file_name: str) -> None:
         if self._on_letter_opened is None:
@@ -105,3 +121,15 @@ class WorldEventRouter:
             logger.warning("Her creator ended a conversation, but nobody was talking with him")
             return
         self._on_conversation_ended()
+
+    def _emergency_started(self, event: EmergencyStartedMessage) -> None:
+        if self._on_emergency_started is None:
+            logger.warning("An emergency started, but nobody handles it: %s", event.kind)
+            return
+        self._on_emergency_started(event.kind, event.description)
+
+    def _emergency_ended(self, event: EmergencyEndedMessage) -> None:
+        if self._on_emergency_ended is None:
+            logger.warning("An emergency ended, but nobody handles it: %s", event.kind)
+            return
+        self._on_emergency_ended(event.kind, event.lost, event.at_stake)

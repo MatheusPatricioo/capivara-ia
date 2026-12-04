@@ -130,6 +130,24 @@ func report_noticed(thing_id: StringName, description: String) -> void:
 	_socket.send_text(JSON.stringify(event))
 
 
+## Tells the brain something urgent started in her world, like the flower bed on fire.
+## Dropped while the brain is offline: there is nobody to ask her to act.
+func report_emergency_started(kind: StringName, description: String) -> void:
+	if not _is_connected:
+		return
+	var event: Dictionary = {"type": "emergency_started", "kind": String(kind), "description": description}
+	_socket.send_text(JSON.stringify(event))
+
+
+## Tells the brain the emergency is over: lost of the at_stake things were lost (burned
+## flowers of the whole bed).
+func report_emergency_ended(kind: StringName, lost: int, at_stake: int) -> void:
+	if not _is_connected:
+		return
+	var event: Dictionary = {"type": "emergency_ended", "kind": String(kind), "lost": lost, "at_stake": at_stake}
+	_socket.send_text(JSON.stringify(event))
+
+
 ## Tells the brain her creator opened a letter, so it marks the letter as read. Dropped while
 ## the brain is offline: the letter stays unread and is reported again next time.
 func report_letter_opened(file_name: String) -> void:

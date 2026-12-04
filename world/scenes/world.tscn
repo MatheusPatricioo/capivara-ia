@@ -22,6 +22,7 @@
 [ext_resource type="PackedScene" path="res://scenes/props/bucket.tscn" id="bucket"]
 [ext_resource type="Script" path="res://scripts/bucket_carrier.gd" id="bucket_carrier"]
 [ext_resource type="Script" path="res://scripts/props/fire_drill_keys.gd" id="fire_drill_keys"]
+[ext_resource type="Script" path="res://scripts/props/flower_fire_reporter.gd" id="flower_fire_reporter"]
 [ext_resource type="PackedScene" uid="uid://ckq8b6fcxsk6v" path="res://assets/nature/Models/GLTF format/flower_purpleA.glb" id="kit_flower_purpleA"]
 [ext_resource type="PackedScene" uid="uid://c5jhkksakfn43" path="res://assets/nature/Models/GLTF format/flower_purpleB.glb" id="kit_flower_purpleB"]
 [ext_resource type="PackedScene" uid="uid://c0f3o1ulotjcu" path="res://assets/nature/Models/GLTF format/flower_purpleC.glb" id="kit_flower_purpleC"]
@@ -1146,6 +1147,10 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.9, 0, 3.6)
 script = ExtResource("fire_drill_keys")
 flower_fire = NodePath("../Nature/Inside/Garden/RedBed/FlowerFire")
 bucket_carrier = NodePath("../Capybara/BucketCarrier")
+
+[node name="FlowerFireReporter" type="Node" parent="." node_paths=PackedStringArray("flower_fire")]
+script = ExtResource("flower_fire_reporter")
+flower_fire = NodePath("../Nature/Inside/Garden/RedBed/FlowerFire")
 
 [connection signal="clicked" from="Workspace/Desk" to="ComputerScreen" method="open"]
 [connection signal="clicked" from="Workspace/WritingDesk" to="WritingDeskViewer" method="open"]

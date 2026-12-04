@@ -10,6 +10,7 @@ from src.application.attention_inbox import AttentionInbox
 from src.application.autonomous_loop import AutonomousLoop
 from src.application.conversation import Conversation
 from src.application.diary_keeper import DiaryKeeper
+from src.application.emergency_inbox import EmergencyInbox
 from src.application.feelings_voice import FeelingsVoice
 from src.application.heart import Heart
 from src.application.inner_voice import InnerVoice
@@ -45,6 +46,7 @@ from src.capybara_tools import TOOL_RESULT_REMINDER_OVERRIDES, build_capybara_to
 from src.domain.attention import Attention
 from src.domain.body import Body
 from src.domain.discovery_memory import DiscoveryMemory
+from src.domain.emergency import Emergencies
 from src.domain.feelings.appraisal import EmotionalEvent, EventKind
 from src.domain.feelings.behavior import cycle_pace
 from src.domain.language_model import StructuredLanguageModel
@@ -128,6 +130,19 @@ def build_attention_inbox(settings: Settings) -> AttentionInbox:
             rest_seconds=settings.attention_rest_minutes * SECONDS_PER_MINUTE,
         )
     )
+
+
+def listen_to_emergencies(world_events: WorldEventRouter, inbox: EmergencyInbox) -> None:
+    """Emergencies reported by the world land in the inbox, for the loop to read."""
+
+    def on_started(kind: str, description: str) -> None:
+        inbox.start(kind, description)
+
+    def on_ended(kind: str, lost: int, at_stake: int) -> None:
+        inbox.end(kind)
+
+    world_events.when_emergency_started(on_started)
+    world_events.when_emergency_ended(on_ended)
 
 
 def announce_awake(world_server: WorldServer) -> Callable[[], None]:
@@ -348,6 +363,8 @@ def main() -> None:
     tool_result_reminder = load_prompt(TOOL_RESULT_REMINDER_NAME)
     heart = build_heart(settings)
     world_events = WorldEventRouter(on_noticed=attention_listener(attention_inbox, heart))
+    emergency_inbox = EmergencyInbox(Emergencies())
+    listen_to_emergencies(world_events, emergency_inbox)
     # Registered before the server opens: the world sends its voice mode as soon as it connects.
     voice_mode = VoiceModeSwitch()
     world_events.when_voice_mode_changed(voice_mode.switch_to)

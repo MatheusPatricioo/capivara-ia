@@ -6,7 +6,15 @@ events back, like "the capybara passed close to something"; it never decides any
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    Field,
+    NonNegativeInt,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 
 from src.application.diary_mood_words import day_mood_word, entry_mood_word
 from src.application.world_sky import SkyView
@@ -190,6 +198,30 @@ class NoticedMessage(BaseModel):
     description: ThingDescription
 
 
+class EmergencyStartedMessage(BaseModel):
+    """Sent by the world when something urgent starts, like her flower bed catching fire."""
+
+    type: Literal["emergency_started"] = "emergency_started"
+    kind: ThingId
+    description: ThingDescription
+
+
+class EmergencyEndedMessage(BaseModel):
+    """Sent by the world when an emergency is over: lost of the at_stake things were lost,
+    like 2 burned flowers of a bed of 12. Both are 0 when nothing could be lost."""
+
+    type: Literal["emergency_ended"] = "emergency_ended"
+    kind: ThingId
+    lost: NonNegativeInt = 0
+    at_stake: NonNegativeInt = 0
+
+    @model_validator(mode="after")
+    def _lost_fits_what_was_at_stake(self) -> "EmergencyEndedMessage":
+        if self.lost > self.at_stake:
+            raise ValueError(f"lost {self.lost} of only {self.at_stake} at stake")
+        return self
+
+
 MAX_LETTER_FILE_NAME_LENGTH = 120
 
 LetterFileName = Annotated[
@@ -264,6 +296,8 @@ WorldEvent = (
     | VoiceModeMessage
     | CreatorTalkingMessage
     | ConversationEndedMessage
+    | EmergencyStartedMessage
+    | EmergencyEndedMessage
 )
 _WORLD_EVENT_ADAPTER: TypeAdapter[WorldEvent] = TypeAdapter(
     Annotated[WorldEvent, Field(discriminator="type")]

@@ -63,6 +63,71 @@
       "title": "CreatorTalkingMessage",
       "type": "object"
     },
+    "EmergencyEndedMessage": {
+      "description": "Sent by the world when an emergency is over: lost of the at_stake things were lost,\nlike 2 burned flowers of a bed of 12. Both are 0 when nothing could be lost.",
+      "properties": {
+        "type": {
+          "const": "emergency_ended",
+          "default": "emergency_ended",
+          "title": "Type",
+          "type": "string"
+        },
+        "kind": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "lost": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Lost",
+          "type": "integer"
+        },
+        "at_stake": {
+          "default": 0,
+          "minimum": 0,
+          "title": "At Stake",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "kind"
+      ],
+      "title": "EmergencyEndedMessage",
+      "type": "object"
+    },
+    "EmergencyStartedMessage": {
+      "description": "Sent by the world when something urgent starts, like her flower bed catching fire.",
+      "properties": {
+        "type": {
+          "const": "emergency_started",
+          "default": "emergency_started",
+          "title": "Type",
+          "type": "string"
+        },
+        "kind": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "description"
+      ],
+      "title": "EmergencyStartedMessage",
+      "type": "object"
+    },
     "GetDiscoveryRequest": {
       "properties": {
         "type": {
@@ -398,6 +463,8 @@
       "conversation_ended": "#/$defs/ConversationEndedMessage",
       "creator_said": "#/$defs/CreatorSaidMessage",
       "creator_talking": "#/$defs/CreatorTalkingMessage",
+      "emergency_ended": "#/$defs/EmergencyEndedMessage",
+      "emergency_started": "#/$defs/EmergencyStartedMessage",
       "get_discovery": "#/$defs/GetDiscoveryRequest",
       "get_drawing": "#/$defs/GetDrawingRequest",
       "get_search_history": "#/$defs/GetSearchHistoryRequest",
@@ -433,6 +500,12 @@
     },
     {
       "$ref": "#/$defs/ConversationEndedMessage"
+    },
+    {
+      "$ref": "#/$defs/EmergencyStartedMessage"
+    },
+    {
+      "$ref": "#/$defs/EmergencyEndedMessage"
     },
     {
       "$ref": "#/$defs/ListDiscoveriesRequest"

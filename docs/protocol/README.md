@@ -9,6 +9,15 @@ Os dois arquivos desta pasta são o contrato, em [JSON Schema](https://json-sche
 | `world-to-brain.schema.json` | O que o cliente pode mandar: **eventos** (avisos sem resposta, como `noticed` e `creator_said`) e **pedidos** (como `list_drawings`). |
 | `brain-to-world.schema.json` | O que o cérebro manda: **ordens para o corpo** (como `go_to`, `feelings` e `speech`, para todos os clientes) e **respostas** aos pedidos (só para quem perguntou). |
 
+## Urgências
+
+O cliente avisa quando começa algo urgente no mundo dela (`emergency_started`) e quando acaba (`emergency_ended`). O `kind` identifica a urgência, e só o cérebro decide o que ela faz a respeito. No fim, `lost` diz quantas coisas se perderam e `at_stake`, quantas estavam em risco. Os dois são 0 quando nada podia se perder, e `lost` nunca passa de `at_stake`.
+
+```json
+{"type": "emergency_started", "kind": "flower_fire", "description": "o canteiro de flores vermelhas, perto do lago, está pegando fogo"}
+{"type": "emergency_ended", "kind": "flower_fire", "lost": 2, "at_stake": 12}
+```
+
 ## Pedidos e respostas
 
 Um pedido leva um `request_id` escolhido pelo cliente (letras, números, `_` e `-`, até 64 caracteres). O cérebro sempre responde com o mesmo `request_id`: com a resposta esperada ou com `request_failed`, cujo `reason` é `not_found`, `unreadable`, `invalid_request` ou `unavailable` (o pedido precisa do modelo dela, que está desligado ou carregando). As respostas podem chegar fora de ordem: um pedido lento não segura os outros.
