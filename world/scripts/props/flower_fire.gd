@@ -12,6 +12,8 @@ signal fire_started
 signal flower_burned(burned_count: int)
 signal flower_saved(flower_index: int)
 signal fire_put_out(saved_count: int, burned_count: int)
+## reset() put out a fire that was still burning, bringing every flower back.
+signal fire_reset
 
 enum State { HEALTHY, BURNING, PUT_OUT }
 enum FlowerState { HEALTHY, BURNING, SAVED, CHARRED }
@@ -156,6 +158,7 @@ func throw_water_on(flower_index: int) -> bool:
 
 ## Puts any fire out without smoke and brings every flower back.
 func reset() -> void:
+	var was_burning: bool = _state == State.BURNING
 	_smoke.emitting = false
 	_put_out_puff.emitting = false
 	_light.visible = false
@@ -165,6 +168,8 @@ func reset() -> void:
 		_restore(flower)
 	_burned_count = 0
 	_state = State.HEALTHY
+	if was_burning:
+		fire_reset.emit()
 
 
 func _process(delta: float) -> void:
