@@ -32,12 +32,19 @@ REFLECTION_SCHEMA: dict[str, object] = {
     "properties": {
         "reflections": {
             "type": "array",
+            # Without minItems, qwen2.5:7b answered an empty list in 12 of 12 eval runs:
+            # the schema becomes Ollama's grammar, and [] was the shortest valid answer.
+            "minItems": 1,
             "maxItems": MAX_REFLECTIONS,
             "items": {
                 "type": "object",
                 "properties": {
                     "insight": {"type": "string"},
-                    "based_on": {"type": "array", "items": {"type": "integer"}},
+                    "based_on": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "integer"},
+                    },
                 },
                 "required": ["insight", "based_on"],
             },
