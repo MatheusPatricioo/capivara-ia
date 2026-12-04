@@ -17,23 +17,34 @@ const RESEARCH_SECONDS: float = 5.0
 const RESEARCH_TEMPLATE: String = "Pesquisando sobre %s…"
 ## A determined walk, like the brain's errands.
 const WALK_SPEED_SCALE: float = 1.3
+const RUN_SPEED_SCALE: float = 2.8
+const LIE_DOWN_SECONDS: float = 1.6
+const GET_UP_SECONDS: float = 1.0
 
 var _capybara: Capybara
 var _wander: CapybaraWander
 var _home: CapybaraHome
 var _emote: CapybaraEmote
+var _body_animation: CapybaraBodyAnimation
+var _bucket_carrier: BucketCarrier
 var _balloon: CapybaraSpeechBalloon
 var _screen_cut: ReelsScreenCut
+var _paper_cut: ReelsPaperCut
+var _sad_pose: CapybaraSadPose
 var _is_playing: bool = false
 ## Each play gets a number: the steps of a stopped play see it changed and quit.
 var _play_number: int = 0
 
 
-func setup(home: CapybaraHome, balloon: CapybaraSpeechBalloon, screen_cut: ReelsScreenCut) -> void:
+func setup(home: CapybaraHome, balloon: CapybaraSpeechBalloon, screen_cut: ReelsScreenCut, paper_cut: ReelsPaperCut) -> void:
 	_screen_cut = screen_cut
+	_paper_cut = paper_cut
 	_home = home
 	_capybara = home.get_parent() as Capybara
 	_wander = _capybara.get_node("Wander") as CapybaraWander
+	_body_animation = _capybara.get_node("Body") as CapybaraBodyAnimation
+	_sad_pose = _capybara.get_node("Body/SadPose") as CapybaraSadPose
+	_bucket_carrier = _capybara.get_node("BucketCarrier") as BucketCarrier
 	_emote = _child_of_type(_capybara)
 	_balloon = balloon
 
@@ -65,6 +76,9 @@ func stop() -> void:
 		return
 	_play_number += 1
 	_screen_cut.cut_back()
+	_paper_cut.cut_back()
+	_body_animation.ease_lying(0.0, GET_UP_SECONDS)
+	_sad_pose.leave()
 	_give_back_control()
 	finished.emit(false)
 
@@ -73,6 +87,8 @@ func _perform(step: TakeScript.Step, play_number: int) -> void:
 	match step.command:
 		"ir":
 			await _walk_to(step.place_id, play_number)
+		"correr":
+			await _walk_to(step.place_id, play_number, RUN_SPEED_SCALE)
 		"esperar":
 			await _wait(step.seconds, play_number)
 		"passear":
@@ -93,6 +109,22 @@ func _perform(step: TakeScript.Step, play_number: int) -> void:
 			await _walk_to(step.place_id, play_number)
 			_balloon.say(RESEARCH_TEMPLATE % step.text)
 			await _wait(RESEARCH_SECONDS, play_number)
+		"girar":
+			await _wait(_capybara.spin(step.turns), play_number)
+		"fogo":
+			_light_or_reset_fire(step.text)
+		"balde":
+			await _run_bucket_errand(step.text)
+		"deitar":
+			await _lie_down(step.seconds, play_number)
+		"chorar":
+			await _cry(step.seconds, play_number)
+		"anotar":
+			await _walk_to(step.place_id, play_number)
+			if play_number != _play_number:
+				return
+			await _wait(_paper_cut.show_note(step.text), play_number)
+			_paper_cut.cut_back()
 
 
 static func _has_screen_step(take_script: TakeScript) -> bool:
@@ -102,8 +134,48 @@ static func _has_screen_step(take_script: TakeScript) -> bool:
 	return false
 
 
-func _walk_to(place_id: StringName, play_number: int) -> void:
-	if not _capybara.go_to_point(place_id, WALK_SPEED_SCALE):
+func _light_or_reset_fire(action: String) -> void:
+	if action == "ignite":
+		_bucket_carrier.flower_fire.ignite()
+	else:
+		_bucket_carrier.flower_fire.reset()
+
+
+## The bucket's own actions walk her and cannot be cut halfway: a stop is felt after them.
+func _run_bucket_errand(action: String) -> void:
+	match action:
+		"pick_up":
+			await _bucket_carrier.pick_up_bucket()
+		"fill":
+			await _bucket_carrier.fill_bucket()
+		"put_out":
+			await _bucket_carrier.put_out_fire()
+		"put_back":
+			await _bucket_carrier.put_bucket_back()
+
+
+## Lies down slowly on her side, stays for seconds, then gets up.
+func _lie_down(seconds: float, play_number: int) -> void:
+	_body_animation.ease_lying(1.0, LIE_DOWN_SECONDS)
+	await _wait(LIE_DOWN_SECONDS + seconds, play_number)
+	if play_number != _play_number:
+		return
+	_body_animation.ease_lying(0.0, GET_UP_SECONDS)
+	await _wait(GET_UP_SECONDS, play_number)
+
+
+## Her sad pose (lying down, with tears) for seconds, then she gets up.
+func _cry(seconds: float, play_number: int) -> void:
+	_sad_pose.enter()
+	await _wait(_sad_pose.lie_down_seconds + seconds, play_number)
+	if play_number != _play_number:
+		return
+	_sad_pose.leave()
+	await _wait(_sad_pose.get_up_seconds, play_number)
+
+
+func _walk_to(place_id: StringName, play_number: int, speed_scale: float = WALK_SPEED_SCALE) -> void:
+	if not _capybara.go_to_point(place_id, speed_scale):
 		return
 	var arrival: Array[bool] = [false]
 	var on_arrival: Callable = func() -> void: arrival[0] = true
@@ -140,6 +212,8 @@ func _take_control() -> void:
 	_capybara.is_scripted = true
 	_wander.hold()
 	_home.come_out_for_script()
+	# Her own sadness may have laid her down: from now on only the script decides.
+	_sad_pose.leave()
 
 
 func _give_back_control() -> void:

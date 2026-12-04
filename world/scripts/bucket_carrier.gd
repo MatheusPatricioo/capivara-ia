@@ -106,6 +106,18 @@ func throw_water() -> bool:
 	return has_watered
 
 
+## Waters burning flowers until the fire is out, going back to the pond to fill the pail
+## whenever it empties while flowers still burn. The bucket must already be in her mouth.
+## Returns true when the fire is out.
+func put_out_fire() -> bool:
+	while flower_fire.is_burning():
+		if bucket.state() == Bucket.State.CARRIED_EMPTY and not await fill_bucket():
+			return false
+		if not await throw_water():
+			return false
+	return true
+
+
 ## Back on its spot even when the walk gets stuck, so the bucket never stays in her mouth.
 func put_bucket_back() -> bool:
 	if _is_acting or not bucket.is_carried():

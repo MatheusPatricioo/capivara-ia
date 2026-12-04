@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/capybara_speech_balloon.gd" id="9_capybara_speech_balloon"]
 [ext_resource type="Script" path="res://scripts/capybara_voice.gd" id="10_capybara_voice"]
 [ext_resource type="Script" path="res://scripts/capybara_home.gd" id="11_capybara_home"]
+[ext_resource type="Script" path="res://scripts/capybara_sad_pose.gd" id="12_capybara_sad_pose"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_capybara"]
 radius = 0.4
@@ -72,3 +73,6 @@ script = ExtResource("3_capybara_body_animation")
 position = Vector3(0, 0.2766, 0)
 rotation = Vector3(0, 1.5707964, 0)
 scale = Vector3(0.8, 0.8, 0.8)
+
+[node name="SadPose" type="Node3D" parent="Body"]
+script = ExtResource("12_capybara_sad_pose")

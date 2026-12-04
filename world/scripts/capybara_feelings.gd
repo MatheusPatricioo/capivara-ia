@@ -3,6 +3,9 @@ extends Node
 
 ## Lets the capybara's feelings show in her body: how fast she walks, how long she rests,
 ## her posture and her breathing. The brain decides what she feels; this only shows it.
+## A strong sadness lays her down in her sad pose (CapybaraSadPose) whenever she is
+## standing still; she gets up when the sadness eases or when she has to go somewhere.
+## During a take's script (Capybara.is_scripted) the script alone decides the pose.
 
 ## Walking speed multiplier when she is as low as she gets (sad, apathetic).
 @export var low_pace: float = 0.65
@@ -16,20 +19,43 @@ extends Node
 @export var max_droop_degrees: float = 9.0
 ## Seconds for the posture to change, so a new feeling sinks in instead of snapping.
 @export var transition_seconds: float = 2.5
+## From this intensity of sadness on (0 to 1), standing still lays her in her sad pose.
+@export_range(0.0, 1.0) var sad_pose_intensity: float = 0.8
+## Slower than this, in m/s, she counts as standing still.
+@export var still_speed: float = 0.05
 
 var _posture_tween: Tween
+var _is_deeply_sad: bool = false
 
 @onready var _wander: CapybaraWander = $"../Wander" as CapybaraWander
 @onready var _body_animation: CapybaraBodyAnimation = $"../Body" as CapybaraBodyAnimation
+@onready var _capybara: Capybara = get_parent() as Capybara
+@onready var _sad_pose: CapybaraSadPose = $"../Body/SadPose" as CapybaraSadPose
 
 
 func _ready() -> void:
 	Brain.feelings_changed.connect(_on_feelings_changed)
 
 
+func _process(_delta: float) -> void:
+	if _capybara.is_scripted:
+		return
+	var wants_sad_pose: bool = _is_deeply_sad and _is_standing_still()
+	if wants_sad_pose:
+		_sad_pose.enter()
+	else:
+		_sad_pose.leave()
+
+
+func _is_standing_still() -> bool:
+	var speed: float = Vector2(_capybara.velocity.x, _capybara.velocity.z).length()
+	return not _capybara.is_walking() and speed < still_speed
+
+
 func _on_feelings_changed(
-	_emotion: StringName, _intensity: float, valence: float, arousal: float
+	emotion: StringName, intensity: float, valence: float, arousal: float
 ) -> void:
+	_is_deeply_sad = emotion == &"sadness" and intensity >= sad_pose_intensity
 	var liveliness: float = _liveliness(valence, arousal)
 	if liveliness >= 0.0:
 		_wander.mood_pace = lerpf(1.0, lively_pace, liveliness)

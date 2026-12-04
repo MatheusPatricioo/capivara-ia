@@ -42,6 +42,7 @@ var _prompter_top: float = 0.0
 var _recorder: ReelsRecorder
 var _balloon: CapybaraSpeechBalloon
 var _screen_cut: ReelsScreenCut
+var _paper_cut: ReelsPaperCut
 var _player: TakeScriptPlayer
 var _take_script: TakeScript
 var _phase: Phase = Phase.IDLE
@@ -51,8 +52,9 @@ var _take_number: int = 0
 
 
 ## button: placed by Reels mode in its column; prompter_top: where the step panel goes.
-func setup(button: Button, prompter_top: float, recorder: ReelsRecorder, balloon: CapybaraSpeechBalloon, screen_cut: ReelsScreenCut) -> void:
+func setup(button: Button, prompter_top: float, recorder: ReelsRecorder, balloon: CapybaraSpeechBalloon, screen_cut: ReelsScreenCut, paper_cut: ReelsPaperCut) -> void:
 	_screen_cut = screen_cut
+	_paper_cut = paper_cut
 	_button = button
 	_button.text = BUTTON_TEXT
 	_button.pressed.connect(toggle)
@@ -191,7 +193,7 @@ func _ensure_player() -> bool:
 		return false
 	_player = TakeScriptPlayer.new()
 	add_child(_player)
-	_player.setup(home, _balloon, _screen_cut)
+	_player.setup(home, _balloon, _screen_cut, _paper_cut)
 	_player.step_started.connect(_on_step_started)
 	_player.finished.connect(_on_player_finished)
 	return true

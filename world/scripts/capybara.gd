@@ -30,6 +30,8 @@ enum ControlMode { AUTONOMOUS, MANUAL }
 ## Fraction of her walking speed kept while the clip camera films: on video, close up, the
 ## game's pace looks rushed.
 @export_range(0.2, 1.0) var filming_pace: float = 0.6
+## How fast she spins in place (spin()), in turns per second.
+@export var spin_turns_per_second: float = 1.6
 
 var control_mode: ControlMode = ControlMode.AUTONOMOUS
 var _is_walking_to_destination: bool = false
@@ -47,6 +49,10 @@ var _target_point: InteractionPoint = null
 var _is_taking_final_step: bool = false
 var _final_step_seconds_left: float = 0.0
 var _is_facing_look_target: bool = false
+## What is left of a spin(), in radians; while above zero only the spin turns her body.
+var _spin_radians_left: float = 0.0
+## While above zero she does not walk yet, as when she is still getting up.
+var _movement_hold_seconds: float = 0.0
 
 @onready var _body: Node3D = $Body
 @onready var _navigation_agent: NavigationAgent3D = $NavigationAgent3D
@@ -112,6 +118,32 @@ func stop_and_face(target: Vector3) -> void:
 	_is_facing_look_target = true
 
 
+## Stops any walk and spins in place for that many whole turns, so she ends facing where
+## she faced. Returns how many seconds it takes.
+func spin(turns: int) -> float:
+	_is_walking_to_destination = false
+	_is_going_to_point = false
+	_is_taking_final_step = false
+	_target_point = null
+	_spin_radians_left = TAU * turns
+	return turns / spin_turns_per_second
+
+
+func is_spinning() -> bool:
+	return _spin_radians_left > 0.0
+
+
+## True while she follows a path or takes the last step to a point.
+func is_walking() -> bool:
+	return _is_walking_to_destination or _is_taking_final_step
+
+
+## Keeps her in place for seconds: a walk asked meanwhile starts only after, as when she
+## must get up first.
+func hold_movement(seconds: float) -> void:
+	_movement_hold_seconds = maxf(_movement_hold_seconds, seconds)
+
+
 ## The interaction point with this id, or null when the world has none.
 func find_interaction_point(point_id: StringName) -> InteractionPoint:
 	for node: Node in get_tree().get_nodes_in_group(InteractionPoint.GROUP):
@@ -122,10 +154,13 @@ func find_interaction_point(point_id: StringName) -> InteractionPoint:
 
 
 func _physics_process(delta: float) -> void:
+	_movement_hold_seconds = maxf(_movement_hold_seconds - delta, 0.0)
 	_apply_gravity(delta)
 	var desired_velocity: Vector3 = _manual_velocity() if control_mode == ControlMode.MANUAL else _navigation_velocity()
 	_accelerate_towards(desired_velocity, delta)
-	if _is_facing_look_target:
+	if is_spinning():
+		_spin_body(delta)
+	elif _is_facing_look_target:
 		_turn_body_towards(_look_target - global_position, delta)
 	else:
 		_turn_body_towards_movement(delta)
@@ -157,6 +192,8 @@ func _manual_velocity() -> Vector3:
 
 
 func _navigation_velocity() -> Vector3:
+	if _movement_hold_seconds > 0.0:
+		return Vector3.ZERO
 	if _is_taking_final_step:
 		return _flat_direction_to(_point_position) * final_step_speed
 	if not _is_walking_to_destination or _navigation_agent.is_navigation_finished():
@@ -246,6 +283,12 @@ func _turn_body_towards_movement(delta: float) -> void:
 func facing_direction() -> Vector3:
 	var front: Vector3 = -_body.global_basis.z
 	return Vector3(front.x, 0.0, front.z).normalized()
+
+
+func _spin_body(delta: float) -> void:
+	var step: float = minf(TAU * spin_turns_per_second * delta, _spin_radians_left)
+	_body.rotation.y = wrapf(_body.rotation.y + step, -PI, PI)
+	_spin_radians_left -= step
 
 
 ## Turns the body smoothly so its front (-Z) points along the given direction.
