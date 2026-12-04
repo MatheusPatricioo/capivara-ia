@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/props/clickable_area.gd" id="4_clickable_area"]
 [ext_resource type="Script" path="res://scripts/props/night_light.gd" id="5_night_light"]
 [ext_resource type="Script" path="res://scripts/props/clickable_prop.gd" id="6_clickable_prop"]
+[ext_resource type="Script" path="res://scripts/interaction_point.gd" id="7_interaction_point"]
 
 ; Her writing desk: a small table with drawers, a pile of books (her diary among them),
 ; a letter being written and a lamp that turns on at night. Clicking it opens her letters
@@ -53,6 +54,11 @@ night_energy = 0.9
 [node name="TableCollision" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.195, 0)
 shape = SubResource("BoxShape3D_table")
+
+[node name="ArrivalPoint" type="Marker3D" parent="."]
+position = Vector3(0, 0, 0.42)
+script = ExtResource("7_interaction_point")
+point_id = &"writing_desk"
 
 [node name="ClickArea" type="Area3D" parent="."]
 script = ExtResource("4_clickable_area")

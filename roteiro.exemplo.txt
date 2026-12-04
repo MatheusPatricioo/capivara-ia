@@ -2,7 +2,9 @@
 # Copie para roteiro.txt (na mesma pasta), edite, aperte R e depois T (ou o botão Roteiro).
 # Um passo por linha, no formato "comando: valor". Linhas com # são comentários.
 #
-#   ir: <lugar>                computador, lago, comedouro, casa, correio, coreto
+#   ir: <lugar>                computador, lago, comedouro, casa, correio, coreto,
+#                              escrivaninha, canteiro (ou flores)
+#   correr: <lugar>            como o ir, bem mais rápido
 #   esperar: <segundos>        fica parada (ex: 3 ou 2,5)
 #   passear: <segundos>        anda livre pelo jardim
 #   emote: <sentimento>        alegria, curiosidade, entusiasmo, surpresa, orgulho, carinho,
@@ -12,33 +14,57 @@
 #   tela: <aba>, <segundos>    vai até o computador e mostra a tela nessa aba
 #                              (historico, descobertas, desenhos, sugestoes) pelos
 #                              segundos dados (5 se omitido)
+#   girar: <voltas>            dá voltas rápidas no mesmo lugar (de 1 a 10)
+#   fogo: <ação>               acender (põe fogo no canteiro) ou resetar (restaura as flores)
+#   balde: <ação>              pegar (pega o balde), encher (enche no lago), apagar (rega as
+#                              flores em chamas e volta ao lago até o fogo acabar),
+#                              largar (devolve o balde ao lugar)
+#   deitar: <segundos>         deita de lado devagar, respirando devagar, e depois levanta
+#   chorar: <segundos>         deita de lado com lágrimas escorrendo do olho, e depois levanta
+#   anotar: <texto>            vai até a escrivaninha e mostra o texto num papel, aparecendo
+#                              aos poucos (não grava nada no diário)
 #
 # Depois da contagem 3, 2, 1, ela segue os passos em ordem e para sozinha no fim.
 
 # Deslocamento entre os lugares
+fogo: resetar
 ir: lago
 esperar: 1
-ir: comedouro
+correr: comedouro
 esperar: 1
 ir: casa
 esperar: 1
 
-# Andar livre
+# Andar livre e girar
 passear: 5
+girar: 3
 
 # Sentimentos
 emote: alegria
 esperar: 1,5
 emote: curiosidade
 esperar: 1,5
-emote: sono
-esperar: 1,5
 
 # Balão de fala
 falar: Testando o balão de fala.
 esperar: 2
 
+# Deitar e chorar
+deitar: 4
+chorar: 6
+
 # Computador
 pesquisar: vaga-lumes
 tela: descobertas, 4
 tela: desenhos
+
+# Papel
+anotar: Testando o papel da escrivaninha.
+
+# Fogo e balde
+fogo: acender
+esperar: 2
+balde: pegar
+balde: encher
+balde: apagar
+balde: largar

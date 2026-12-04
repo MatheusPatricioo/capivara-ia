@@ -36,6 +36,15 @@ const FEET_IN_MODEL: Array[Vector3] = [
 ## How much the body grows on each breath, as a fraction of its size.
 @export var breathing_amount: float = 0.02
 
+@export_group("Lying")
+## How far she rolls onto her side when fully lying down, in degrees.
+@export var lying_roll_degrees: float = 78.0
+## Multiplies the breathing speed when fully lying down: slower, like resting.
+@export var lying_breathing_scale: float = 0.45
+## Extra height when fully lying down, so her round side rests on the floor instead of
+## sinking into it, in meters.
+@export var lying_lift: float = 0.03
+
 ## Extra forward tilt from her mood, in degrees: positive droops her head (sad),
 ## negative lifts it (happy). Set by CapybaraFeelings.
 var mood_droop_degrees: float = 0.0
@@ -44,9 +53,13 @@ var mood_breathing_scale: float = 1.0
 ## Extra forward tilt while she works at her feet, in degrees, like lowering her head to dip
 ## the bucket in the pond. Apart from the mood's, so neither undoes the other. Set by BucketCarrier.
 var errand_droop_degrees: float = 0.0
+## 0 standing, 1 lying on her side. Eased between the two by ease_lying().
+var lying_amount: float = 0.0
 
 var _step_phase: float = 0.0
-var _idle_time: float = 0.0
+## Advanced by the current breathing speed each frame, so the breath stays smooth while
+## the speed changes (mood, lying down).
+var _breath_phase: float = 0.0
 var _body_base_position: Vector3
 var _model_base_position: Vector3
 var _model_base_scale: Vector3
@@ -55,6 +68,7 @@ var _feet: Array[Vector3] = []
 ## From the model's origin down to its soles, in this node's space.
 var _model_height_above_soles: float = 0.0
 var _walk_material: ShaderMaterial
+var _lying_tween: Tween
 
 @onready var _capybara: CharacterBody3D = get_parent() as CharacterBody3D
 @onready var _model: Node3D = $Model
@@ -70,11 +84,21 @@ func _ready() -> void:
 	_walk_material = _make_walk_material()
 
 
+## Lies down (target 1) or gets up (target 0) slowly, over seconds. A new call takes over
+## from one still going, from wherever the body is.
+func ease_lying(target: float, seconds: float) -> void:
+	if _lying_tween != null:
+		_lying_tween.kill()
+	_lying_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_lying_tween.tween_property(self, "lying_amount", target, seconds)
+
+
 func _process(delta: float) -> void:
 	var speed: float = Vector2(_capybara.velocity.x, _capybara.velocity.z).length()
 	var gait_strength: float = clampf(speed / full_gait_speed, 0.0, 1.0)
 	_step_phase = fmod(_step_phase + speed / stride_length * TAU * delta, TAU)
-	_idle_time += delta
+	var breathing_scale: float = mood_breathing_scale * lerpf(1.0, lying_breathing_scale, lying_amount)
+	_breath_phase = fmod(_breath_phase + breathing_speed * breathing_scale * delta, TAU)
 	_animate_body(gait_strength)
 	_animate_breathing(gait_strength)
 	_walk_material.set_shader_parameter("step_phase", _step_phase)
@@ -83,10 +107,11 @@ func _process(delta: float) -> void:
 
 ## abs(sin) gives two bumps per cycle: one for each diagonal pair of legs touching the ground.
 func _animate_body(gait_strength: float) -> void:
-	rotation.z = deg_to_rad(weight_shift_degrees) * sin(_step_phase) * gait_strength
+	var weight_shift: float = deg_to_rad(weight_shift_degrees) * sin(_step_phase) * gait_strength
+	rotation.z = weight_shift + deg_to_rad(lying_roll_degrees) * lying_amount
 	rotation.x = -deg_to_rad(forward_lean_degrees * gait_strength + mood_droop_degrees + errand_droop_degrees)
 	var bob: float = absf(sin(_step_phase)) * step_bob_height * gait_strength
-	position.y = _body_base_position.y + bob + _height_keeping_feet_down()
+	position.y = _body_base_position.y + bob + _height_keeping_feet_down() + lying_lift * lying_amount
 
 
 ## Tilting turns the body around its middle, so some feet sink into the floor and others
@@ -104,7 +129,7 @@ func _height_keeping_feet_down() -> float:
 ## model grows from its soles: it moves up by what the growing would push the feet down.
 func _animate_breathing(gait_strength: float) -> void:
 	var breath: float = (
-		sin(_idle_time * breathing_speed * mood_breathing_scale)
+		sin(_breath_phase)
 		* breathing_amount
 		* (1.0 - gait_strength)
 	)
