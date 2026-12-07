@@ -1,6 +1,7 @@
 """Builds the capybara's tools. Shared by the chat and by the autonomous (live) mode."""
 
 import logging
+from collections.abc import Callable
 
 import httpx
 from ddgs import DDGS
@@ -14,6 +15,7 @@ from src.application.llm_source_reviewer import LlmSourceReviewer
 from src.application.remembering_discovery_repository import RememberingDiscoveryRepository
 from src.application.repeated_suggestions import RepeatedSuggestions
 from src.application.review_gate import ReviewGate
+from src.application.solve_problem import SolveProblem, ThoughtKeeper
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.embodied_tool import EmbodiedTool
 from src.application.tools.feeling_tool import Feeler, FeelingTool, always, search_feeling
@@ -28,6 +30,7 @@ from src.domain.discovery import DiscoveryRepository
 from src.domain.discovery_memory import DiscoveryMemory
 from src.domain.feelings.appraisal import EventKind
 from src.domain.language_model import StructuredLanguageModel
+from src.domain.problem_solving import ResourceUser, WorldInventory
 from src.domain.tool import Tool
 from src.domain.web_search import WebSearcher
 from src.infrastructure.duckduckgo_web_searcher import DuckDuckGoWebSearcher
@@ -73,8 +76,13 @@ def build_capybara_tools(
     body: Body | None = None,
     memory: DiscoveryMemory | None = None,
     heart: Feeler | None = None,
+    report_problem: Callable[[], Tool] | None = None,
 ) -> list[Tool]:
     """Creates fresh tools for one conversation. With a body, each tool walks to its place.
+
+    With report_problem (it builds a fresh ReportProblemTool), she can tell about a problem
+    and solve it with her world. That tool is not walked to the computer: solving the
+    problem decides where she goes.
 
     The doodle for a discovery is chosen with retrieve and rerank: http_client reaches
     Ollama's embedding model (retrieve) and language_model picks among them (rerank).
@@ -122,10 +130,40 @@ def build_capybara_tools(
     if memory is not None and settings.memory_recall_tool:
         # Agentic RAG: she decides when to look into her treasure, like a web search.
         tools.append(RecallMemoryTool(memory, settings.memory_recall_min_similarity))
-    if body is None:
-        return tools
-    # Searching, saving and remembering all happen at the computer, where her files live.
-    return [EmbodiedTool(tool, body, Place.COMPUTER) for tool in tools]
+    if body is not None:
+        # Searching, saving and remembering all happen at the computer, where her files live.
+        tools = [EmbodiedTool(tool, body, Place.COMPUTER) for tool in tools]
+    if report_problem is not None:
+        tools.append(report_problem())
+    return tools
+
+
+def build_problem_solver(
+    settings: Settings,
+    http_client: httpx.Client,
+    inventory: WorldInventory,
+    resource_user: ResourceUser,
+    thought_keeper: ThoughtKeeper,
+) -> SolveProblem:
+    """Uses what her world has, or writes the problem in her diary and asks for it."""
+    suggestions = MarkdownSuggestionRepository(settings.discoveries_dir)
+    return SolveProblem(
+        inventory,
+        resource_user,
+        thought_keeper,
+        suggestions,
+        _build_repeated_suggestions(settings, http_client, suggestions),
+    )
+
+
+def _build_repeated_suggestions(
+    settings: Settings, http_client: httpx.Client, suggestions: MarkdownSuggestionRepository
+) -> RepeatedSuggestions:
+    return RepeatedSuggestions(
+        suggestions,
+        OllamaTextEmbedder(http_client, settings.ollama_embedding_model),
+        settings.suggestion_repeat_min_similarity,
+    )
 
 
 def _build_suggest_improvement_tool(
@@ -134,11 +172,7 @@ def _build_suggest_improvement_tool(
     suggestions = MarkdownSuggestionRepository(settings.discoveries_dir)
     return SuggestImprovementTool(
         suggestions,
-        RepeatedSuggestions(
-            suggestions,
-            OllamaTextEmbedder(http_client, settings.ollama_embedding_model),
-            settings.suggestion_repeat_min_similarity,
-        ),
+        _build_repeated_suggestions(settings, http_client, suggestions),
         saved_discoveries,
     )
 

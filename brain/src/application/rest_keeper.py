@@ -6,6 +6,7 @@ from src.application.night_owl import NightOwl
 from src.application.rain_shelter import RainShelter
 from src.application.world_sky import SkyView
 from src.domain.body import Body, Place
+from src.domain.problem_solving import ResourceUser, WorldResource
 from src.domain.rest import Rest, Shelter, rest_for
 
 logger = logging.getLogger(__name__)
@@ -99,3 +100,19 @@ class HomeboundBody:
             logger.info("Staying home (%s) instead of going to %s", rest, place)
             return
         self._body.go_to(place)
+
+
+class HomeboundResourceUser:
+    """The same rule as HomeboundBody for the things she uses to solve a problem: while she
+    rests, the order is dropped (and logged) instead of taking her out of the house."""
+
+    def __init__(self, resource_user: ResourceUser, rest: Callable[[], Rest]) -> None:
+        self._resource_user = resource_user
+        self._rest = rest
+
+    def use(self, resource: WorldResource) -> None:
+        rest = self._rest()
+        if not rest.lets_her_out:
+            logger.info("Staying home (%s) instead of using %s", rest, resource.thing_id)
+            return
+        self._resource_user.use(resource)

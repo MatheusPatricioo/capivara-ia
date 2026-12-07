@@ -4,9 +4,10 @@ import pytest
 
 from src.application.night_owl import NightOwl
 from src.application.rain_shelter import RainShelter
-from src.application.rest_keeper import HomeboundBody, RestKeeper
+from src.application.rest_keeper import HomeboundBody, HomeboundResourceUser, RestKeeper
 from src.application.world_sky import SkyView
 from src.domain.body import Place
+from src.domain.problem_solving import WorldResource
 from src.domain.rest import Rest, Shelter
 from src.domain.weather import Sky, Weather
 from src.domain.world_clock import WorldTime
@@ -158,3 +159,33 @@ def test_the_body_goes_out_while_she_stays_up_at_night(body: RecordingBody) -> N
     HomeboundBody(body, lambda: Rest.NIGHT_OWL).go_to(Place.COMPUTER)
 
     assert body.places == [Place.COMPUTER]
+
+
+GAZEBO = WorldResource(thing_id="gazebo", meets=frozenset({"shade"}))
+
+
+class RecordingResourceUser:
+    def __init__(self) -> None:
+        self.used: list[WorldResource] = []
+
+    def use(self, resource: WorldResource) -> None:
+        self.used.append(resource)
+
+
+@pytest.fixture
+def resource_user() -> RecordingResourceUser:
+    return RecordingResourceUser()
+
+
+def test_she_uses_a_resource_while_she_is_awake(resource_user: RecordingResourceUser) -> None:
+    HomeboundResourceUser(resource_user, lambda: Rest.AWAKE).use(GAZEBO)
+
+    assert resource_user.used == [GAZEBO]
+
+
+def test_she_does_not_leave_the_house_to_use_a_resource_while_she_sleeps(
+    resource_user: RecordingResourceUser,
+) -> None:
+    HomeboundResourceUser(resource_user, lambda: Rest.SLEEPING).use(GAZEBO)
+
+    assert resource_user.used == []

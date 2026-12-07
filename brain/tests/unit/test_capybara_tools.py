@@ -3,9 +3,12 @@ from pathlib import Path
 import httpx
 import pytest
 
+from src.application.solve_problem import ProblemOutcome
+from src.application.tools.report_problem_tool import ReportProblemTool
 from src.capybara_tools import build_capybara_tools
 from src.domain.body import Place
 from src.domain.language_model import ChatMessage, StructuredReply
+from src.domain.problem_solving import Problem, WorldResource
 from src.domain.tool import ToolError
 from src.infrastructure.settings import Settings
 from tests.fakes.in_memory_discovery_memory import InMemoryDiscoveryMemory, WordCountEmbedder
@@ -123,3 +126,48 @@ def test_with_a_heart_she_keeps_the_same_tools(
         "save_discovery",
         "suggest_improvement",
     ]
+
+
+class NoInventory:
+    def resources(self) -> list[WorldResource]:
+        return []
+
+
+class NeverCalledSolver:
+    def solve(self, problem: Problem, wish: str) -> ProblemOutcome:
+        raise AssertionError("the solver should not be reached with empty arguments")
+
+
+def a_report_problem_tool() -> ReportProblemTool:
+    return ReportProblemTool(NeverCalledSolver(), NoInventory())
+
+
+def test_with_problem_solving_she_can_also_report_a_problem(
+    settings: Settings, http_client: httpx.Client
+) -> None:
+    tools = build_capybara_tools(
+        settings,
+        NeverAskedStructuredLanguageModel(),
+        http_client,
+        report_problem=a_report_problem_tool,
+    )
+
+    assert tools[-1].definition.name == "report_problem"
+
+
+def test_does_not_go_to_the_computer_to_report_a_problem(
+    settings: Settings, http_client: httpx.Client
+) -> None:
+    body = RecordingBody()
+    tools = build_capybara_tools(
+        settings,
+        NeverAskedStructuredLanguageModel(),
+        http_client,
+        body=body,
+        report_problem=a_report_problem_tool,
+    )
+
+    with pytest.raises(ToolError):
+        tools[-1].run({})
+
+    assert body.visited_places == []

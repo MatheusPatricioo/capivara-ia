@@ -22,9 +22,10 @@ from src.application.reels_post_publisher import ReelsPostPublisher
 from src.application.reflect_on_discoveries import ReflectOnDiscoveries
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
-from src.application.rest_keeper import HomeboundBody, RestKeeper
+from src.application.rest_keeper import HomeboundBody, HomeboundResourceUser, RestKeeper
 from src.application.self_care import SelfCare
 from src.application.token_budget import HourlyTokenBudget
+from src.application.tools.report_problem_tool import ReportProblemTool
 from src.application.voice_mode_switch import VoiceModeSwitch
 from src.application.world_now import WorldNow
 from src.capybara_chat import (
@@ -41,7 +42,11 @@ from src.capybara_heart import build_heart
 from src.capybara_letters import CapybaraLetters, build_letters
 from src.capybara_reflection import build_reflection
 from src.capybara_sky import build_world_sky, describe_sky
-from src.capybara_tools import TOOL_RESULT_REMINDER_OVERRIDES, build_capybara_tools
+from src.capybara_tools import (
+    TOOL_RESULT_REMINDER_OVERRIDES,
+    build_capybara_tools,
+    build_problem_solver,
+)
 from src.domain.attention import Attention
 from src.domain.body import Body
 from src.domain.discovery_memory import DiscoveryMemory
@@ -381,6 +386,14 @@ def main() -> None:
         )
         # Her tools, letters and self-care move this body: it stays home while she rests.
         home_body = HomeboundBody(body, rest_keeper.now)
+        diary_keeper = build_diary_keeper(settings, world_server, heart)
+        problem_solver = build_problem_solver(
+            settings,
+            http_client,
+            world_inventory,
+            HomeboundResourceUser(body, rest_keeper.now),
+            diary_keeper,
+        )
         language_model = build_language_model(
             settings, http_client, budget, on_awake=announce_awake(world_server)
         )
@@ -420,7 +433,13 @@ def main() -> None:
                 language_model,
                 system_prompt,
                 tools=build_capybara_tools(
-                    settings, language_model, http_client, home_body, memory, heart
+                    settings,
+                    language_model,
+                    http_client,
+                    home_body,
+                    memory,
+                    heart,
+                    report_problem=lambda: ReportProblemTool(problem_solver, world_inventory),
                 ),
                 max_steps=settings.max_tool_steps,
                 tool_result_reminder=tool_result_reminder,
@@ -434,7 +453,7 @@ def main() -> None:
             budget,
             inner_voice.compose,
             settings.autonomous_cycle_interval_seconds,
-            on_thought=think_aloud_and_write(build_diary_keeper(settings, world_server, heart)),
+            on_thought=think_aloud_and_write(diary_keeper),
             on_cycle_finished=after_each_cycle(
                 inner_voice, letters, build_reflection(settings, memory, language_model)
             ),
