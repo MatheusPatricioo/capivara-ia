@@ -11,6 +11,7 @@ from src.infrastructure.world_messages import (
     NoticedMessage,
     VoiceModeMessage,
     WorldEvent,
+    WorldInventoryMessage,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,11 @@ class WorldEventRouter:
         self._on_voice_mode: Callable[[VoiceMode], None] | None = None
         self._on_creator_talking: Callable[[bool], None] | None = None
         self._on_conversation_ended: Callable[[], None] | None = None
+        self._on_inventory: Callable[[WorldInventoryMessage], None] | None = None
+
+    def when_inventory_received(self, handler: Callable[[WorldInventoryMessage], None]) -> None:
+        """The handler gets every thing in the world and the needs each one meets."""
+        self._on_inventory = handler
 
     def when_letter_opened(self, handler: Callable[[str], None]) -> None:
         self._on_letter_opened = handler
@@ -57,6 +63,8 @@ class WorldEventRouter:
         match event:
             case NoticedMessage():
                 self._on_noticed(event)
+            case WorldInventoryMessage():
+                self._inventory_received(event)
             case LetterOpenedMessage():
                 self._letter_opened(event.letter)
             case LetterRepliedMessage():
@@ -69,6 +77,12 @@ class WorldEventRouter:
                 self._creator_talking(event.talking)
             case ConversationEndedMessage():
                 self._conversation_ended()
+
+    def _inventory_received(self, inventory: WorldInventoryMessage) -> None:
+        if self._on_inventory is None:
+            logger.warning("The world sent its inventory, but nobody keeps it")
+            return
+        self._on_inventory(inventory)
 
     def _letter_opened(self, file_name: str) -> None:
         if self._on_letter_opened is None:

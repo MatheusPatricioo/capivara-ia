@@ -157,6 +157,39 @@
       "title": "GetSearchHistoryRequest",
       "type": "object"
     },
+    "InventoryThing": {
+      "description": "A thing in the world and the needs it meets, like the pond meeting \"thirst\".",
+      "properties": {
+        "thing": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Thing",
+          "type": "string"
+        },
+        "meets": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Meets",
+          "type": "array"
+        },
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "thing",
+        "meets"
+      ],
+      "title": "InventoryThing",
+      "type": "object"
+    },
     "LetterOpenedMessage": {
       "description": "Sent by the world when her creator opens a letter in the mailbox.",
       "properties": {
@@ -391,6 +424,31 @@
       ],
       "title": "VoiceModeMessage",
       "type": "object"
+    },
+    "WorldInventoryMessage": {
+      "description": "Sent by the world when it connects: the things she can use and what each is good for.",
+      "properties": {
+        "type": {
+          "const": "world_inventory",
+          "default": "world_inventory",
+          "title": "Type",
+          "type": "string"
+        },
+        "things": {
+          "items": {
+            "$ref": "#/$defs/InventoryThing"
+          },
+          "maxItems": 100,
+          "title": "Things",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "things"
+      ],
+      "title": "WorldInventoryMessage",
+      "type": "object"
     }
   },
   "discriminator": {
@@ -408,13 +466,17 @@
       "noticed": "#/$defs/NoticedMessage",
       "publish_post": "#/$defs/PublishPostRequest",
       "suggest_post": "#/$defs/SuggestPostRequest",
-      "voice_mode": "#/$defs/VoiceModeMessage"
+      "voice_mode": "#/$defs/VoiceModeMessage",
+      "world_inventory": "#/$defs/WorldInventoryMessage"
     },
     "propertyName": "type"
   },
   "oneOf": [
     {
       "$ref": "#/$defs/NoticedMessage"
+    },
+    {
+      "$ref": "#/$defs/WorldInventoryMessage"
     },
     {
       "$ref": "#/$defs/LetterOpenedMessage"

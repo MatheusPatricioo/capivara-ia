@@ -5,6 +5,7 @@ from pathlib import Path
 from src.domain.world_suggestion import (
     InvalidSuggestionError,
     SavedSuggestion,
+    SuggestionOrigin,
     SuggestionStatus,
     SuggestionStorageError,
     WorldSuggestion,
@@ -21,6 +22,7 @@ FILE_EXTENSION = ".md"
 TITLE_PREFIX = "# "
 DATE_PREFIX = "- **Data:** "
 INSPIRED_BY_PREFIX = "- **Inspirada em:** "
+PROBLEM_PREFIX = "- **Nasceu do problema:** "
 STATUS_PREFIX = "- **Situação:** "
 WORLD_THING_PREFIX = "- **No mundo:** "
 REASON_HEADING = "## Por que eu quero"
@@ -110,7 +112,7 @@ def _to_markdown(suggestion: WorldSuggestion) -> str:
     return (
         f"{TITLE_PREFIX}{suggestion.request}\n\n"
         f"{DATE_PREFIX}{suggestion.suggested_on.isoformat()}\n"
-        f"{INSPIRED_BY_PREFIX}{suggestion.inspired_by}\n"
+        f"{_origin_prefix(suggestion.origin)}{suggestion.inspired_by}\n"
         f"{STATUS_PREFIX}{suggestion.status.value}\n"
         f"{world_thing_line}\n"
         f"{REASON_HEADING}\n\n"
@@ -121,16 +123,25 @@ def _to_markdown(suggestion: WorldSuggestion) -> str:
 def _from_markdown(lines: list[str]) -> WorldSuggestion:
     """Reads back what _to_markdown wrote. Raises ValueError or InvalidSuggestionError.
 
-    A file without a "Situação" line (written before the status existed) is pending.
+    A file without a "Situação" line (written before the status existed) is pending, and
+    one without a "Nasceu do problema" line came from a discovery.
     """
+    problem = first_value_after(PROBLEM_PREFIX, lines)
     return WorldSuggestion(
         request=first_value_after(TITLE_PREFIX, lines),
         reason="\n".join(section_lines(REASON_HEADING, lines)).strip(),
-        inspired_by=first_value_after(INSPIRED_BY_PREFIX, lines),
+        inspired_by=problem or first_value_after(INSPIRED_BY_PREFIX, lines),
         suggested_on=date.fromisoformat(first_value_after(DATE_PREFIX, lines)),
         status=_status(first_value_after(STATUS_PREFIX, lines)),
         world_thing_id=first_value_after(WORLD_THING_PREFIX, lines),
+        origin=SuggestionOrigin.PROBLEM if problem else SuggestionOrigin.DISCOVERY,
     )
+
+
+def _origin_prefix(origin: SuggestionOrigin) -> str:
+    if origin is SuggestionOrigin.PROBLEM:
+        return PROBLEM_PREFIX
+    return INSPIRED_BY_PREFIX
 
 
 def _status(status_text: str) -> SuggestionStatus:
