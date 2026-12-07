@@ -51,6 +51,7 @@ from src.domain.language_model import StructuredLanguageModel
 from src.domain.rest import Rest
 from src.infrastructure.instagram_reels_publisher import InstagramReelsPublisher
 from src.infrastructure.jsonl_search_log import SEARCH_LOG_RELATIVE_PATH, JsonlSearchLog
+from src.infrastructure.latest_world_inventory import LatestWorldInventory
 from src.infrastructure.logging_setup import configure_logging
 from src.infrastructure.markdown_discovery_repository import MarkdownDiscoveryRepository
 from src.infrastructure.markdown_suggestion_repository import MarkdownSuggestionRepository
@@ -351,6 +352,9 @@ def main() -> None:
     # Registered before the server opens: the world sends its voice mode as soon as it connects.
     voice_mode = VoiceModeSwitch()
     world_events.when_voice_mode_changed(voice_mode.switch_to)
+    # Same reason: the world sends what she can use in it as soon as it connects.
+    world_inventory = LatestWorldInventory()
+    world_events.when_inventory_received(world_inventory.update)
     world_requests = build_saved_things_answerer(settings)
     with (
         tracing_to_langfuse(settings),

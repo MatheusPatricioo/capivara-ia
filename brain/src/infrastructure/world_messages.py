@@ -190,6 +190,25 @@ class NoticedMessage(BaseModel):
     description: ThingDescription
 
 
+MAX_INVENTORY_THINGS = 100
+MAX_NEEDS_PER_THING = 10
+
+
+class InventoryThing(BaseModel):
+    """A thing in the world and the needs it meets, like the pond meeting "thirst"."""
+
+    thing: ThingId
+    meets: list[ThingId] = Field(min_length=1, max_length=MAX_NEEDS_PER_THING)
+    available: bool = True
+
+
+class WorldInventoryMessage(BaseModel):
+    """Sent by the world when it connects: the things she can use and what each is good for."""
+
+    type: Literal["world_inventory"] = "world_inventory"
+    things: list[InventoryThing] = Field(max_length=MAX_INVENTORY_THINGS)
+
+
 MAX_LETTER_FILE_NAME_LENGTH = 120
 
 LetterFileName = Annotated[
@@ -258,6 +277,7 @@ class ConversationEndedMessage(BaseModel):
 
 WorldEvent = (
     NoticedMessage
+    | WorldInventoryMessage
     | LetterOpenedMessage
     | LetterRepliedMessage
     | CreatorSaidMessage

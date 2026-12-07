@@ -197,6 +197,14 @@ func send_request(request: Dictionary) -> String:
 	return request_id
 
 
+## What she can use in the world and what each thing is good for, sent on every connection
+## so a restarted brain knows it again.
+func _send_world_inventory() -> void:
+	if not _is_connected:
+		return
+	_socket.send_text(JSON.stringify(WorldInventory.message_for(get_tree())))
+
+
 func _send_voice_mode() -> void:
 	if not _is_connected:
 		return
@@ -281,6 +289,7 @@ func _set_connected(is_connected: bool) -> void:
 	print("Brain %s (%s)" % ["connected" if is_connected else "disconnected", _url])
 	if is_connected:
 		_send_voice_mode()
+		_send_world_inventory()
 	else:
 		_set_awake(false)
 		_set_rest(REST_AWAKE)

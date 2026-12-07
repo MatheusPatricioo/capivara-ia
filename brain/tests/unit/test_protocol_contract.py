@@ -26,6 +26,7 @@ from src.infrastructure.world_messages import (
     FeelingsMessage,
     GoToMessage,
     HeardMessage,
+    InventoryThing,
     LetterMessage,
     LetterOpenedMessage,
     LetterRepliedMessage,
@@ -37,6 +38,7 @@ from src.infrastructure.world_messages import (
     SpeechAudio,
     SpeechMessage,
     VoiceModeMessage,
+    WorldInventoryMessage,
 )
 from src.infrastructure.world_requests import (
     DiscoveryListReply,
@@ -134,6 +136,12 @@ BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
 
 WORLD_TO_BRAIN_SAMPLES: list[BaseModel] = [
     NoticedMessage(thing="water_lily", description="uma vitória-régia"),
+    WorldInventoryMessage(
+        things=[
+            InventoryThing(thing="pond", meets=["thirst", "cooling_off"]),
+            InventoryThing(thing="food_bowl", meets=["hunger"], available=False),
+        ]
+    ),
     LetterOpenedMessage(letter="2026-11-25-saudade.md"),
     LetterRepliedMessage(letter="2026-11-25-saudade.md", text="Também senti saudade."),
     CreatorSaidMessage(text="Oi, capivara!"),
