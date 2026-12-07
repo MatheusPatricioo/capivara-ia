@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Protocol
 
 from src.domain.world_suggestion import WORLD_THING_ID_PATTERN
 
@@ -67,10 +68,20 @@ class WorldResource:
         return self.is_available and problem.need in self.meets
 
 
-def find_resource_for(
-    problem: Problem, resources: Iterable[WorldResource]
-) -> WorldResource | None:
+def find_resource_for(problem: Problem, resources: Iterable[WorldResource]) -> WorldResource | None:
     """The first available resource that meets the problem's need, or None when the world
     has nothing for it yet (that is when she writes it down and asks for an improvement).
     """
     return next((resource for resource in resources if resource.solves(problem)), None)
+
+
+class WorldInventory(Protocol):
+    def resources(self) -> list[WorldResource]:
+        """Every thing in her world right now, with the needs it meets."""
+        ...
+
+
+class ResourceUser(Protocol):
+    def use(self, resource: WorldResource) -> None:
+        """Her body goes to the resource and uses it. The brain decides, the body shows it."""
+        ...
