@@ -23,22 +23,39 @@ class SuggestionStatus(Enum):
     BUILT = "construída"
 
 
+class SuggestionOrigin(Enum):
+    """Where the idea came from: something she learned, or a problem her world could not solve."""
+
+    DISCOVERY = "descoberta"
+    PROBLEM = "problema"
+
+
+MISSING_ORIGIN_MESSAGES = {
+    SuggestionOrigin.DISCOVERY: "needs the discovery that inspired it",
+    SuggestionOrigin.PROBLEM: "needs the problem it came from",
+}
+
+
 @dataclass(frozen=True)
 class WorldSuggestion:
-    """Something the capybara would like to have in her world, inspired by what she learned.
+    """Something the capybara would like to have in her world.
 
-    She only suggests: the developer reads the suggestions and builds the ones that make
-    sense in the Godot world, then marks them as built. Nothing here changes the world.
+    The idea comes from what she learned (a discovery) or from a problem she had and found
+    nothing in her world to solve it. She only suggests: the developer reads the
+    suggestions and builds the ones that make sense in the Godot world, then marks them as
+    built. Nothing here changes the world.
     """
 
     request: str
     reason: str
     inspired_by: str
-    """Title of the discovery that gave her the idea."""
+    """Where the idea came from: the discovery title, or the problem in her words."""
     suggested_on: date
     status: SuggestionStatus = SuggestionStatus.PENDING
     world_thing_id: str = ""
     """Id of the thing built in the world for it (optional), so she can recognize it there."""
+    origin: SuggestionOrigin = SuggestionOrigin.DISCOVERY
+    """Discovery by default, so the suggestions written before problems existed still read."""
 
     def __post_init__(self) -> None:
         if not self.request.strip():
@@ -51,7 +68,7 @@ class WorldSuggestion:
             raise InvalidSuggestionError(f"the suggestion '{self.request}' needs a reason")
         if not self.inspired_by.strip():
             raise InvalidSuggestionError(
-                f"the suggestion '{self.request}' needs the discovery that inspired it"
+                f"the suggestion '{self.request}' {MISSING_ORIGIN_MESSAGES[self.origin]}"
             )
         if self.world_thing_id and not WORLD_THING_ID_PATTERN.fullmatch(self.world_thing_id):
             raise InvalidSuggestionError(

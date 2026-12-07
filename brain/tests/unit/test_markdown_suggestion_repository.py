@@ -7,6 +7,7 @@ import pytest
 from src.domain.world_suggestion import (
     InvalidSuggestionError,
     SavedSuggestion,
+    SuggestionOrigin,
     SuggestionStatus,
     SuggestionStorageError,
     WorldSuggestion,
@@ -20,6 +21,14 @@ SUGGESTION = WorldSuggestion(
     suggested_on=date(2026, 11, 24),
 )
 EXPECTED_FILE_NAME = "2026-11-24-um-laguinho-com-vitorias-regias.md"
+PROBLEM_SUGGESTION = WorldSuggestion(
+    request="Uma fogueira perto da casinha",
+    reason="Fiquei com frio de noite e não achei nada pra me esquentar.",
+    inspired_by="Estou com frio e não tem onde me esquentar",
+    suggested_on=date(2026, 12, 6),
+    origin=SuggestionOrigin.PROBLEM,
+)
+PROBLEM_FILE_NAME = "2026-12-06-uma-fogueira-perto-da-casinha.md"
 
 
 @pytest.fixture
@@ -119,6 +128,32 @@ def test_reads_back_a_reason_with_several_paragraphs(
     repository.save(long_reason)
 
     assert repository.saved_suggestions()[0].suggestion == long_reason
+
+
+def test_writes_the_problem_a_suggestion_came_from(
+    repository: MarkdownSuggestionRepository, suggestions_dir: Path
+) -> None:
+    repository.save(PROBLEM_SUGGESTION)
+
+    content = (suggestions_dir / PROBLEM_FILE_NAME).read_text(encoding="utf-8")
+    assert "- **Nasceu do problema:** Estou com frio e não tem onde me esquentar\n" in content
+
+
+def test_does_not_write_a_problem_suggestion_as_inspired_by_a_discovery(
+    repository: MarkdownSuggestionRepository, suggestions_dir: Path
+) -> None:
+    repository.save(PROBLEM_SUGGESTION)
+
+    content = (suggestions_dir / PROBLEM_FILE_NAME).read_text(encoding="utf-8")
+    assert "Inspirada em" not in content
+
+
+def test_reads_back_a_suggestion_that_came_from_a_problem(
+    repository: MarkdownSuggestionRepository,
+) -> None:
+    repository.save(PROBLEM_SUGGESTION)
+
+    assert repository.saved_suggestions()[0].suggestion == PROBLEM_SUGGESTION
 
 
 def test_lists_the_suggestions_the_oldest_first(

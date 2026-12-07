@@ -6,6 +6,7 @@ import pytest
 from src.domain.world_suggestion import (
     MAX_REQUEST_LENGTH,
     InvalidSuggestionError,
+    SuggestionOrigin,
     SuggestionStatus,
     WorldSuggestion,
 )
@@ -46,6 +47,25 @@ def test_rejects_a_blank_reason() -> None:
 def test_rejects_a_suggestion_without_the_discovery_that_inspired_it() -> None:
     with pytest.raises(InvalidSuggestionError, match="discovery that inspired it"):
         replace(SUGGESTION, inspired_by=" ")
+
+
+def test_comes_from_a_discovery_when_no_origin_is_given() -> None:
+    assert SUGGESTION.origin is SuggestionOrigin.DISCOVERY
+
+
+def test_keeps_a_suggestion_that_came_from_a_problem() -> None:
+    from_a_problem = replace(
+        SUGGESTION,
+        inspired_by="Estou com frio e não tem onde me esquentar",
+        origin=SuggestionOrigin.PROBLEM,
+    )
+
+    assert from_a_problem.origin is SuggestionOrigin.PROBLEM
+
+
+def test_rejects_a_problem_suggestion_without_the_problem_it_came_from() -> None:
+    with pytest.raises(InvalidSuggestionError, match="problem it came from"):
+        replace(SUGGESTION, inspired_by=" ", origin=SuggestionOrigin.PROBLEM)
 
 
 def test_a_new_suggestion_is_pending() -> None:
