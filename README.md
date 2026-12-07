@@ -138,7 +138,8 @@ As teclas funcionam com ou sem o modo Reels, mas não enquanto você digita no c
 ## Status
 
 🚧 Em desenvolvimento ativo. O que já funciona e os próximos passos estão em [Roadmap e status](docs/roadmap.md).
- link do projeto no instagram: https://www.instagram.com/capivarinha.exe/
+ 
+  link do projeto no instagram: https://www.instagram.com/capivarinha.exe/
 
 ## Créditos
 
