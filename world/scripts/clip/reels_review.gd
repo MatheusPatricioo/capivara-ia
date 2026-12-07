@@ -82,6 +82,7 @@ const DISCARD_HOVER_COLOR: Color = Color(0.4, 0.32, 0.26)
 const TITLE_TEMPLATE: String = "Revisar o post · %s"
 const ASKING_TEXT: String = "A capivara está escrevendo a legenda…"
 const SUGGESTED_TEXT: String = "Sugestão da capivara: edite à vontade antes de postar."
+const KEPT_TEXT: String = "A legenda que já estava no campo foi mantida."
 const NOT_SUGGESTED_TEMPLATE: String = "A capivara não conseguiu sugerir (%s). Escreva você."
 const CHECK_WARNING_TEXT: String = "Atenção: a conferência achou um quadro com a legenda fora do lugar. Veja a pasta verificacao."
 const FAILURE_REASONS: Dictionary = {
@@ -144,7 +145,9 @@ func open(take: EditedTake) -> void:
 	_play(take.review_video_path)
 	_load_video_captions(take)
 	_tighten_button.disabled = _is_tight(take)
+	_post_button.disabled = false
 	show()
+	_caption_field.grab_focus()
 	_ask_for_suggestion(take, _open_count)
 
 
@@ -260,30 +263,31 @@ static func _seconds_text(seconds: float) -> String:
 	return ("%.1f" % seconds).replace(".", ",")
 
 
+## The form stays usable while her suggestion is on its way: her model can be slow, or
+## never answer. The suggestion only fills the fields that are still empty.
 func _ask_for_suggestion(take: EditedTake, open_number: int) -> void:
-	_set_form_enabled(false)
 	_status.text = ASKING_TEXT
 	var request: Dictionary = {"type": "suggest_post", "narration": take.narration()}
 	var reply: Dictionary = await BrainQuestion.ask(request, SUGGESTION_TIMEOUT_SECONDS)
 	if open_number != _open_count or not visible:
 		return
 	if str(reply.get("type", "")) == "post_suggestion":
-		_caption_field.text = str(reply.get("caption", ""))
-		_hashtags_field.text = " ".join(PackedStringArray(reply.get("hashtags", [])))
-		_status.text = SUGGESTED_TEXT
+		_status.text = SUGGESTED_TEXT if _fill_empty_fields(reply) else KEPT_TEXT
 	else:
 		var reason: String = str(reply.get("reason", ""))
 		_status.text = NOT_SUGGESTED_TEMPLATE % FAILURE_REASONS.get(reason, reason)
 	if not take.passed:
 		_status.text += "\n" + CHECK_WARNING_TEXT
-	_set_form_enabled(true)
-	_caption_field.grab_focus()
 
 
-func _set_form_enabled(is_enabled: bool) -> void:
-	_caption_field.editable = is_enabled
-	_hashtags_field.editable = is_enabled
-	_post_button.disabled = not is_enabled or _is_applying
+## True when the caption was empty and got her suggestion.
+func _fill_empty_fields(suggestion: Dictionary) -> bool:
+	if _hashtags_field.text.strip_edges().is_empty():
+		_hashtags_field.text = " ".join(PackedStringArray(suggestion.get("hashtags", [])))
+	if not _caption_field.text.strip_edges().is_empty():
+		return false
+	_caption_field.text = str(suggestion.get("caption", ""))
+	return true
 
 
 ## One field per caption block, with the time it shows up in the video.
@@ -387,7 +391,7 @@ func _finish_applying(message: String) -> void:
 	_is_applying = false
 	_discard_button.disabled = false
 	_tighten_button.disabled = _is_tight(_take)
-	_post_button.disabled = not _caption_field.editable
+	_post_button.disabled = false
 	for edit: LineEdit in _caption_edits:
 		edit.editable = true
 	_sound.set_enabled(true)
