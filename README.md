@@ -53,6 +53,9 @@ flowchart LR
   L -. "OTLP" .-> LF
 ```
 
+<p align="center">
+    <img src="docs/media/capivarinha-dataflow-v2.gif" alt="Como a capivara pensa: fluxo de dados do cérebro" width="720">
+</p>
 O projeto tem três partes:
 
 | Parte | Tecnologia | Responsabilidade |
