@@ -1,0 +1,177 @@
+# Arquitetura
+
+Visão geral da arquitetura da capivara: como o mundo 3D, o cérebro, a memória, as ferramentas e a observabilidade se relacionam. Para rodar o projeto, veja [como-rodar.md](como-rodar.md).
+
+## Visão geral
+
+O projeto tem três partes:
+
+- **Mundo** (Godot 4): renderiza o mundo 3D e anima a capivara. Não tem lógica de IA.
+- **Cérebro** (Python 3.12): roda o loop do agente — decide o que fazer, chama ferramentas e conversa com o LLM.
+- **Memória** (Markdown + PostgreSQL/pgvector): guarda o que a capivara aprendeu — arquivos para pessoas lerem e um índice semântico para ela lembrar.
+
+Mundo e cérebro conversam por **WebSocket**, com mensagens JSON validadas. O contrato está em [`protocol/`](protocol/) (JSON Schema gerado a partir dos modelos Pydantic). Tudo roda localmente e de graça: o LLM e os embeddings usam o Ollama da própria máquina, e a observabilidade (Langfuse) é opcional e local.
+
+## Componentes
+
+### Mundo — Godot 4 (`world/`)
+
+O cliente 3D em Godot 4 (GDScript): renderiza o mundo, o corpo da capivara (computador, cartas, céu) e executa as ações que o cérebro decide. Não contém lógica de IA: ele apenas mostra o estado do mundo e executa os comandos recebidos pelo WebSocket.
+
+### Cérebro — Python (`brain/`)
+
+O loop do agente, em Python 3.12, seguindo arquitetura em camadas (`domain` → `application` → `infrastructure`), para trocar provedores de LLM e ferramentas sem mexer nas regras do agente.
+
+- **Servidor WebSocket** (biblioteca `websockets`): recebe o estado do mundo e envia as ações decididas. As mensagens seguem o contrato de `docs/protocol/`.
+- **Tool calling nativo**: um único schema Pydantic descreve as ferramentas; o LLM (`qwen2.5:7b`) decide quando chamá-las.
+- **Interface `LanguageModel`** no domínio: o adaptador Ollama fica na infraestrutura e pode ser trocado sem tocar nas regras.
+- **Entradas**: `live_capybara.py` (modo ao vivo, com o mundo), `chat_with_capybara.py` (chat no terminal, com `--voz` para falar e ouvir), `capybara_mcp.py` (servidor MCP), `load_discoveries_into_memory.py` (carrega as descobertas na memória de longo prazo) e `run_evals.py` (avaliações).
+- **Voz local (opcional)**: Piper ou Kokoro para falar (TTS) e faster-whisper para ouvir (STT), offline.
+
+> Observação: o cérebro não usa FastAPI — o servidor é WebSocket puro (biblioteca `websockets`), conforme o `pyproject.toml` e o README.
+
+### LLM — Ollama (local)
+
+- **Chat e tool calling**: `qwen2.5:7b`.
+- **Embeddings**: `nomic-embed-text`.
+- **Internet**: busca com DuckDuckGo (Wikipédia de reserva) e tempo com Open-Meteo.
+
+### Memória e RAG
+
+Duas camadas ([memoria-e-rag.md](memoria-e-rag.md)):
+
+1. **Descobertas em Markdown** (com os desenhos em PNG): fonte da verdade, legível por pessoas. O cérebro salva cada descoberta como arquivo e carrega na memória com `python -m src.load_discoveries_into_memory`.
+2. **Memória de longo prazo em PostgreSQL + pgvector**: embeddings `nomic-embed-text` e busca full-text (`tsvector`) em português.
+
+O **RAG é híbrido**: busca por vetor + full-text, fusão com Reciprocal Rank Fusion (RRF) e rerank com LLM. A ferramenta `recall_memory` fica desligada por padrão.
+
+### Ferramentas MCP — servidor `capy-mcp`
+
+O conhecimento da capivara aberto a qualquer cliente do Model Context Protocol ([mcp.md](mcp.md)): `brain/run_mcp.py`, transporte **stdio**, **somente leitura** (nenhum cliente de fora escreve descobertas, diário ou cartas).
+
+Ferramentas:
+
+- `list_discoveries(limit=20)` — descobertas salvas, da mais nova para a mais antiga.
+- `read_discovery(file_name)` — uma descoberta inteira (título, tema, data, resumo e fontes).
+- `search_memory(query, limit=5)` — busca híbrida (vetor + full-text) na memória de longo prazo, com a similaridade.
+- `read_diary(days=7)` — os últimos dias do diário, com a hora de cada anotação.
+- `search_web(query, max_results=5)` — a busca dela (DuckDuckGo, com a Wikipédia de reserva).
+
+Também há um **recurso** por descoberta (`discovery://{arquivo}`) para clientes que anexam recursos ao contexto. Segurança: ferramentas marcadas `readOnlyHint`; a leitura fica presa à pasta de descobertas (recusa `..`, caminhos absolutos e bytes nulos); limites de quantidade por ferramenta. O servidor abre mesmo com o PostgreSQL desligado — só `search_memory` fica indisponível.
+
+### Observabilidade — Langfuse (opcional, local)
+
+Cada ciclo, chamada ao modelo e ferramenta vira um trace OpenTelemetry, enviado por OTLP para um Langfuse local em Docker ([observabilidade.md](observabilidade.md)). Desligado por padrão (`TRACING_ENABLED=true` no `brain/.env`).
+
+- **Traces**: `autonomous_cycle` (cada ciclo ao vivo) e `conversation_turn` (cada mensagem no chat do terminal).
+- **Versão dos prompts**: cada arquivo de `brain/prompts/` ganha uma impressão digital curta; todas juntas formam a versão dos prompts, que aparece em cada span — mudando um prompt, muda a versão, e dá para comparar antes/depois no Langfuse.
+- **Acesso**: `http://localhost:3000`. O Langfuse roda num compose próprio, separado do banco de memória, e só sobe quando o tracing está ligado.
+
+### Multiagente
+
+A escrita de cada descoberta passa por três papéis ([multiagente.md](multiagente.md)), com a orquestração em código (fluxo fixo), não por modelo:
+
+1. **Pesquisadora** (a capivara): pensa, busca na web, escreve a descoberta e chama `save_discovery`.
+2. **Revisora de fontes**: separa o resumo em afirmações e copia o trecho exato da fonte citada para cada uma; o código confere se a citação existe (ignorando maiúsculas, acentos e pontuação). Aprova quando pelo menos 60% das afirmações têm citação (`REVIEWER_MIN_SUPPORTED_SHARE`, padrão `0.6`); depois de 2 recusas (`REVIEWER_MAX_ROUNDS`), não salva.
+3. **Artista**: depois da aprovação, escolhe um rabisco do Quick, Draw! (por retrieve + rerank) e redesenha.
+
+Nos traces do Langfuse, os papéis aparecem como spans `capivara` (ciclo), `revisora` e `artista`. Nos evals, a revisora elevou as descobertas fiéis de 55% para 88% e as afirmações com citação de 85% para 98%.
+
+### Sistema emocional
+
+Emoções por appraisal que esfriam com o tempo, necessidades com histerese, saudade, diário e cartas para o criador (`capybara_heart.py`, `capybara_diary.py`, `capybara_letters.py`). Detalhes em [vida-emocional.md](vida-emocional.md).
+
+## Fluxo de dados e ciclo de decisão
+
+O ciclo do agente é **perceber → decidir → agir → aprender**:
+
+1. **Perceber**: o cérebro recebe o estado do mundo pelo WebSocket e o contexto (memória via RAG, diário, céu/tempo).
+2. **Decidir**: o LLM (`qwen2.5:7b`) escolhe a próxima ação, com tool calling (schema Pydantic único).
+3. **Agir**: executa as ferramentas (buscar na web, salvar descoberta, desenhar, falar) e envia as ações ao mundo (Godot) pelo WebSocket.
+4. **Aprender**: salva descobertas (Markdown + PNG) e registra na memória de longo prazo (PostgreSQL/pgvector); o próximo ciclo pode lembrar via RAG.
+
+Guardrails no código: limite de passos por ciclo e de tokens por hora; ferramentas presas à pasta de descobertas; busca repetida e fonte inventada são recusadas.
+
+## Estrutura do repositório
+
+```text
+capivara-ia/
+├── brain/                  # cérebro (Python 3.12)
+│   ├── src/
+│   │   ├── domain/         # regras do agente, interface LanguageModel
+│   │   ├── application/    # casos de uso e orquestração
+│   │   ├── infrastructure/ # adaptadores (Ollama, PostgreSQL, WebSocket, telemetry)
+│   │   ├── evals/          # avaliações (LLM-as-judge)
+│   │   ├── live_capybara.py, chat_with_capybara.py, capybara_mcp.py
+│   │   ├── load_discoveries_into_memory.py, long_term_memory.py
+│   │   └── capybara_heart.py, capybara_diary.py, capybara_letters.py
+│   ├── prompts/            # prompts do agente
+│   ├── evals/              # dados e resultados dos evals
+│   ├── doodles/            # amostra do Quick, Draw!
+│   ├── database/init/      # inicialização do banco
+│   ├── tests/              # testes (pytest)
+│   └── run_mcp.py          # servidor MCP (stdio)
+├── world/                  # mundo 3D (Godot 4, GDScript)
+├── docs/                   # documentação
+│   ├── como-rodar.md, memoria-e-rag.md, mcp.md, observabilidade.md
+│   ├── multiagente.md, evals.md, decisoes.md, vida-emocional.md
+│   ├── desenhos.md, roadmap.md, sugestoes.md
+│   └── protocol/           # contrato WebSocket (JSON Schema)
+├── tools/
+├── studio/
+├── observability/
+├── compose.yaml            # PostgreSQL (memória de longo prazo)
+├── compose.observability.yaml # Langfuse (opcional)
+├── start.ps1               # sobe tudo no Windows
+└── pyproject.toml
+```
+
+## Como rodar
+
+Pré-requisitos: Python 3.12+, Ollama, Docker Desktop e Godot 4 (para ver o mundo). Guia completo em [como-rodar.md](como-rodar.md).
+
+```powershell
+ollama pull qwen2.5:7b
+ollama pull nomic-embed-text
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install --group dev .
+Copy-Item brain\.env.example brain\.env
+.\start.ps1   # sobe Ollama, memória, cérebro e o mundo no Godot
+```
+
+Memória (sem o `start.ps1`):
+
+```bash
+docker compose --env-file brain/.env up -d
+python -m src.load_discoveries_into_memory
+```
+
+Chat e modo ao vivo:
+
+```bash
+python -m src.chat_with_capybara        # chat no terminal (--voz para falar e ouvir)
+python -m src.live_capybara             # modo ao vivo
+```
+
+Testes e qualidade:
+
+```bash
+pytest
+ruff check
+ruff format --check
+mypy brain/src
+```
+
+A CI (`.github/workflows/ci.yml`) roda os mesmos passos.
+
+## Documentação relacionada
+
+- [como-rodar.md](como-rodar.md) — instalação e execução
+- [memoria-e-rag.md](memoria-e-rag.md) — memória e RAG
+- [mcp.md](mcp.md) — servidor MCP
+- [observabilidade.md](observabilidade.md) — traces no Langfuse
+- [multiagente.md](multiagente.md) — pesquisadora, revisora e artista
+- [evals.md](evals.md) — avaliações
+- [decisoes.md](decisoes.md) — decisões técnicas
+- [protocol/](protocol/) — contrato WebSocket
