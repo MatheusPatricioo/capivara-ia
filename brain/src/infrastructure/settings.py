@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     # Agentic RAG: offer the recall_memory tool. Off by default: qwen2.5:7b never called it
     # in the evals, and the extra tool made it save fewer discoveries.
     memory_recall_tool: bool = False
+    # HTTP API over the RAG (python -m src.capybara_api, see docs/api.md). Only this
+    # machine by default; 0.0.0.0 opens it to the network, as inside a container.
+    api_host: str = "127.0.0.1"
+    api_port: int = Field(default=8000, gt=0, lt=65536)
     # Multi-agent: a source reviewer checks each discovery against the pages she cited
     # before it is saved (see docs/multiagente.md). A discovery passes when at least this
     # share of its factual claims has a real quote in the sources; after max rounds of

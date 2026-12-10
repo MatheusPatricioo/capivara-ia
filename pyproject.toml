@@ -5,6 +5,8 @@ description = "Autonomous AI agent with a virtual body: a capybara in a 3D world
 requires-python = ">=3.12"
 dependencies = [
     "ddgs",
+    # HTTP API over the RAG (python -m src.capybara_api, see docs/api.md).
+    "fastapi",
     "httpx",
     # The MCP server (python -m src.capybara_mcp): her knowledge for any MCP client.
     "mcp>=2.3,<3",
@@ -22,6 +24,7 @@ dependencies = [
     "psycopg-pool",
     "pydantic",
     "pydantic-settings",
+    "uvicorn",
     "websockets",
 ]
 
