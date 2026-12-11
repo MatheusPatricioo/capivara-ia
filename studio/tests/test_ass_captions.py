@@ -25,13 +25,13 @@ def test_uses_the_big_rounded_font(ass_text: str) -> None:
     assert style_line(ass_text).startswith(f"Style: TikTok,{FONT_NAME},{FONT_SIZE},")
 
 
-def test_centers_the_text_above_the_reels_band_and_away_from_tiktok_buttons(
+def test_centers_the_text_on_the_frame_above_the_reels_band_and_away_from_tiktok_buttons(
     ass_text: str,
 ) -> None:
     alignment_bottom_center = 2
-    margins = "92,182,710"
+    equal_side_margins = "182,182,710"
 
-    assert style_line(ass_text).endswith(f",{alignment_bottom_center},{margins},1")
+    assert style_line(ass_text).endswith(f",{alignment_bottom_center},{equal_side_margins},1")
 
 
 def test_has_one_event_for_each_word(ass_text: str) -> None:

@@ -6,7 +6,7 @@ the sizes and margins below are real pixels of the 1080x1920 frame.
 """
 
 from studio.captions import Word
-from studio.safe_area import FRAME_HEIGHT, FRAME_WIDTH, LEFT_MARGIN, REELS_BOTTOM_BAND, RIGHT_MARGIN
+from studio.safe_area import FRAME_HEIGHT, FRAME_WIDTH, REELS_BOTTOM_BAND, SIDE_MARGIN
 
 FONT_NAME = "Nunito Black"
 FONT_SIZE = 108
@@ -71,8 +71,7 @@ def _dialogue(start: float, end: float, text: str) -> str:
 
 def _header() -> str:
     margin_bottom = REELS_BOTTOM_BAND + BOTTOM_CLEARANCE
-    margin_left = LEFT_MARGIN + EDGE_CLEARANCE
-    margin_right = RIGHT_MARGIN + EDGE_CLEARANCE
+    side_margin = SIDE_MARGIN + EDGE_CLEARANCE
     return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {FRAME_WIDTH}
@@ -85,7 +84,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, \
 Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: {STYLE_NAME},{FONT_NAME},{FONT_SIZE},{WHITE},{WHITE},{DARK_OUTLINE},{SOFT_SHADOW},\
-0,0,0,0,100,100,0,0,1,{OUTLINE_PX},{SHADOW_PX},2,{margin_left},{margin_right},{margin_bottom},1
+0,0,0,0,100,100,0,0,1,{OUTLINE_PX},{SHADOW_PX},2,{side_margin},{side_margin},{margin_bottom},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
