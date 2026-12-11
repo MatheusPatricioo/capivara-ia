@@ -7,6 +7,10 @@ A memória tem duas camadas:
 
 Se o banco estiver desligado, nada quebra: a descoberta continua salva em Markdown, ela só não entra na memória (fica um aviso no log). Para colocar na memória as descobertas que já estavam na pasta, existe um comando próprio (veja [Ligar a memória](como-rodar.md#ligar-a-memória)).
 
+<p align="center">
+    <img src="media/capivarinha-rag.gif" alt="RAG: da pergunta à resposta com fonte" width="720">
+</p>
+
 **Como ela lembra (RAG):** no começo de cada ciclo do modo vivo, para cada coisa que ela notou no mundo (como "um carvalho enorme de folhas alaranjadas"), o pipeline decide se alguma descoberta do tesouro é sobre aquilo:
 
 1. **Busca híbrida:** os pedaços são buscados por significado e por palavras ao mesmo tempo, e as duas listas são juntadas por **Reciprocal Rank Fusion** (RRF). Embeddings e consultas usam os prefixos de tarefa do `nomic-embed-text` (`search_document:` e `search_query:`).
