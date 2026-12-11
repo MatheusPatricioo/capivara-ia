@@ -12,9 +12,9 @@ FRAME_HEIGHT = 1920
 
 REELS_TOP_BAND = 250
 REELS_BOTTOM_BAND = 670
-LEFT_MARGIN = 80
-# TikTok's like, comment and share buttons sit in the last ~150 px on the right.
-RIGHT_MARGIN = 170
+# TikTok's like, comment and share buttons sit in the last ~150 px on the right. The left
+# margin is the same, so the caption stays centered on the frame.
+SIDE_MARGIN = 170
 
 
 @dataclass(frozen=True)
@@ -34,8 +34,8 @@ class Box:
 
 
 CAPTION_SAFE_AREA = Box(
-    left=LEFT_MARGIN,
+    left=SIDE_MARGIN,
     top=REELS_TOP_BAND,
-    right=FRAME_WIDTH - RIGHT_MARGIN,
+    right=FRAME_WIDTH - SIDE_MARGIN,
     bottom=FRAME_HEIGHT - REELS_BOTTOM_BAND,
 )

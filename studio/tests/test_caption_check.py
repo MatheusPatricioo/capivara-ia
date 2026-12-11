@@ -47,6 +47,10 @@ def test_a_caption_under_the_tiktok_buttons_fails() -> None:
     assert not check_with(Box(200, 1100, 1000, 1200)).passed
 
 
+def test_a_caption_pulled_to_the_left_edge_fails() -> None:
+    assert not check_with(Box(100, 1100, 800, 1200)).passed
+
+
 def test_a_tiny_caption_fails() -> None:
     assert not check_with(Box(400, 1180, 600, 1200)).passed
 
