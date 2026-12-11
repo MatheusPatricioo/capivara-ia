@@ -1,4 +1,5 @@
 # Roteiro de teste de mecânicas.
+# Serve para testar uma mecânica nova: você escreve os passos e vê se ela executa cada um. Por exemplo, pegar o balde, encher no lago e apagar o fogo. A gravação é só o registro do teste, para rever depois.
 # Copie para roteiro.txt (na mesma pasta), edite, aperte R e depois T (ou o botão Roteiro).
 # Um passo por linha, no formato "comando: valor". Linhas com # são comentários.
 #

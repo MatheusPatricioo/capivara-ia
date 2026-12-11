@@ -24,7 +24,7 @@ Um pedido leva um `request_id` escolhido pelo cliente (letras, números, `_` e `
 {"type": "drawing", "request_id": "world-2", "id": "2026-11-23-sol.png", "title": "sol", "png_base64": "iVBORw0KGgo..."}
 ```
 
-O pedido `suggest_post` pede à capivara a legenda e as hashtags de um vídeo do Reels, a partir da narração do criador. Ela escreve com o modelo dela, então pode levar alguns segundos. Nada é publicado por aqui: o criador revisa e edita antes.
+O pedido `suggest_post` pede à capivara a legenda e as hashtags do próprio vídeo dela no Reels: ela escreve a partir do que aconteceu no take, contado na narração do criador. Ela escreve com o modelo dela, então pode levar alguns segundos. Nada é publicado por aqui: o criador revisa e edita antes de publicar.
 
 ```json
 {"type": "suggest_post", "request_id": "world-3", "narration": "olha só os vaga-lumes"}
