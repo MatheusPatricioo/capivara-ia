@@ -3,7 +3,8 @@ extends Control
 
 ## The Reels editor's timeline, as in a phone or desktop video editor: a ruler and three
 ## tracks on one clock. Videos are blocks showing their frames, one after the other;
-## dragging a block's edge cuts it. The narration's recordings are blocks too, one after the
+## dragging a block's edge cuts it, and dragging its middle moves it to another place on its
+## track (a line shows where it will go; the others close up behind it). The narration's recordings are blocks too, one after the
 ## other, showing their waveforms and cut the same way; the music shows its waveform;
 ## the music block's edges cut the song as a video's do, and dragging its middle slides
 ## the song under it (which part of it plays, the chorus say). Where
@@ -26,6 +27,9 @@ const SOUND_TRACK_HEIGHT: float = 44.0
 const TRACK_GAP: float = 8.0
 ## How close to a block's edge a press grabs the edge instead of the block.
 const EDGE_GRAB: float = 10.0
+## Pixels a press on a block's middle must travel before it moves the block: less is a
+## click (it selects the block and puts the cursor there).
+const MOVE_THRESHOLD: float = 6.0
 ## Never zoomed in further than this many seconds across, so a short take is not huge.
 const MIN_SECONDS_SHOWN: float = 10.0
 ## Room after the take's end, so its last edge can be grabbed.
@@ -45,8 +49,13 @@ const TEXT_COLOR: Color = Color(0.98, 0.95, 0.88)
 const HINT_COLOR: Color = Color(0.98, 0.95, 0.88, 0.6)
 const LABEL_SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.7)
 const STRIPE_SPACING: float = 10.0
+## While a block moves: its old place darkens, and a line shows where it will go.
+const MOVE_HOLE_COLOR: Color = Color(0.0, 0.0, 0.0, 0.55)
+const MOVE_MARKER_WIDTH: float = 3.0
 
-enum Drag { NONE, PLAYHEAD, CLIP_START, CLIP_END, MUSIC, MUSIC_START, MUSIC_END }
+## CLIP_PRESSED: a block's middle was pressed, not yet dragged far enough to move it.
+## CLIP_MOVE: the block follows the mouse and goes to its new place on release.
+enum Drag { NONE, PLAYHEAD, CLIP_START, CLIP_END, MUSIC, MUSIC_START, MUSIC_END, CLIP_PRESSED, CLIP_MOVE }
 
 var project: ReelsTimelineProject = ReelsTimelineProject.new()
 var playhead_seconds: float = 0.0:
@@ -74,6 +83,8 @@ var _drag_origin_delay: float = 0.0
 ## The scale when the drag began: the take's length changes while a block is cut, and the
 ## mouse must keep meaning the same seconds.
 var _drag_pixels_per_second: float = 1.0
+## Where the mouse is during a drag, to draw the moving block under it.
+var _drag_mouse_x: float = 0.0
 
 
 func _init() -> void:
@@ -164,6 +175,8 @@ func _draw() -> void:
 		for index: int in project.track(which).size():
 			_draw_clip(font, which, index)
 	_draw_missing(font)
+	if _drag == Drag.CLIP_MOVE:
+		_draw_moving_clip(font)
 	if project.narrations.is_empty():
 		_draw_label_on(font, "sem narração (o som do vídeo vira a narração) · + Narração", Vector2(_label_width() + 6.0, _narration_top() + 27.0), size.x)
 	_draw_music(font)
@@ -189,9 +202,11 @@ func _draw_track_label(font: Font, text: String, top: float, height: float) -> v
 
 
 ## A video shows its frames, a recording its waveform over blue: only the piece kept.
-func _draw_clip(font: Font, which: ReelsTimelineProject.Track, index: int) -> void:
+## offset_x moves the drawing sideways (the block being moved, under the mouse).
+func _draw_clip(font: Font, which: ReelsTimelineProject.Track, index: int, offset_x: float = 0.0) -> void:
 	var clip: ReelsTimelineProject.Clip = project.track(which)[index]
 	var rect: Rect2 = _clip_rect(which, index)
+	rect.position.x += offset_x
 	var is_video: bool = which == ReelsTimelineProject.Track.VIDEO
 	draw_rect(rect, ReelsUiStyle.BUTTON_COLOR if is_video else NARRATION_COLOR)
 	if clip.picture != null and clip.source_seconds > 0.0:
@@ -203,6 +218,20 @@ func _draw_clip(font: Font, which: ReelsTimelineProject.Track, index: int) -> vo
 	draw_rect(rect, SELECTED_COLOR if is_selected else VIDEO_BORDER_COLOR, false, 3.0 if is_selected else 1.5)
 	var name_text: String = "%d · %s" % [index + 1, _seconds_text(clip.seconds())]
 	_draw_label_on(font, name_text, rect.position + Vector2(6.0, 16.0), rect.size.x - 10.0)
+
+
+## The block being moved: its old place darkened, a line where it would go if dropped
+## now, and the block itself under the mouse.
+func _draw_moving_clip(font: Font) -> void:
+	draw_rect(_clip_rect(_drag_track, _drag_clip), MOVE_HOLE_COLOR)
+	_draw_clip(font, _drag_track, _drag_clip, _drag_mouse_x - _drag_origin_x)
+	# Over the moving block, which often covers the seam it would drop into.
+	var marker_x: float = _x_of(_drop_seconds(_drop_target_index()))
+	var top: float = _track_top(_drag_track)
+	var bottom: float = top + _track_height(_drag_track)
+	draw_line(Vector2(marker_x, top - 4.0), Vector2(marker_x, bottom + 4.0), SELECTED_COLOR, MOVE_MARKER_WIDTH)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(marker_x - 6.0, top - 8.0), Vector2(marker_x + 6.0, top - 8.0), Vector2(marker_x, top - 1.0)]), SELECTED_COLOR)
 
 
 func _draw_missing(font: Font) -> void:
@@ -289,15 +318,29 @@ func _start_drag(position: Vector2) -> void:
 	var clip_index: int = -1 if only_music else _clip_body_at(which, position)
 	if clip_index >= 0:
 		_select(which, clip_index)
+		_drag_track = which
+		_drag_clip = clip_index
+		_drag_mouse_x = position.x
+		_drag = Drag.CLIP_PRESSED
+		_move_playhead_to(_seconds_at(position.x))
+		return
 	_drag = Drag.PLAYHEAD
 	_move_playhead_to(_seconds_at(position.x))
 
 
 func _move_drag(x: float) -> void:
 	var moved_seconds: float = (x - _drag_origin_x) / _drag_pixels_per_second
+	_drag_mouse_x = x
 	match _drag:
 		Drag.PLAYHEAD:
 			_move_playhead_to(_seconds_at(x))
+		Drag.CLIP_PRESSED:
+			if absf(x - _drag_origin_x) >= MOVE_THRESHOLD:
+				_drag = Drag.CLIP_MOVE
+				mouse_default_cursor_shape = Control.CURSOR_DRAG
+				queue_redraw()
+		Drag.CLIP_MOVE:
+			queue_redraw()
 		Drag.CLIP_START:
 			project.trim_clip_start(_drag_track, _drag_clip, _drag_origin_value + moved_seconds)
 			_move_playhead_to(project.clip_start(_drag_track, _drag_clip))
@@ -319,10 +362,66 @@ func _move_drag(x: float) -> void:
 
 func _end_drag() -> void:
 	var was_editing: bool = _drag in [Drag.CLIP_START, Drag.CLIP_END, Drag.MUSIC, Drag.MUSIC_START, Drag.MUSIC_END]
+	if _drag == Drag.CLIP_MOVE:
+		was_editing = _drop_moving_clip()
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
 	_drag = Drag.NONE
 	_drag_clip = -1
+	queue_redraw()
 	if was_editing:
 		changed.emit()
+
+
+## Puts the moving block where it was dropped, selected, with the cursor at its start.
+## False when it went back to its own place.
+func _drop_moving_clip() -> bool:
+	var target_index: int = _drop_target_index()
+	if not project.move_clip(_drag_track, _drag_clip, target_index):
+		return false
+	_select(_drag_track, target_index)
+	_move_playhead_to(project.clip_start(_drag_track, target_index))
+	return true
+
+
+## Moves the selected block one place left (-1) or right (1) on its track: the keyboard's
+## way of moving a block. False when it is already at that end, or nothing is selected.
+func move_selected_clip(steps: int) -> bool:
+	if only_music or selected_clip < 0:
+		return false
+	var target_index: int = selected_clip + steps
+	if target_index < 0 or not project.move_clip(selected_track, selected_clip, target_index):
+		return false
+	_select(selected_track, target_index)
+	_move_playhead_to(project.clip_start(selected_track, target_index))
+	changed.emit()
+	return true
+
+
+## How far the moving block was dragged, in seconds of the take.
+func _moved_seconds() -> float:
+	return (_drag_mouse_x - _drag_origin_x) / _drag_pixels_per_second
+
+
+## The place the moving block would take if dropped now (see drop_index).
+func _drop_target_index() -> int:
+	var clip: ReelsTimelineProject.Clip = project.track(_drag_track)[_drag_clip]
+	var middle: float = project.clip_start(_drag_track, _drag_clip) + clip.seconds() / 2.0 + _moved_seconds()
+	return project.drop_index(_drag_track, _drag_clip, middle)
+
+
+## Where the line showing the drop goes, on the blocks as they are drawn now: at the seam
+## before the other block the moving one would take the place of, or after the last one.
+func _drop_seconds(target_index: int) -> float:
+	var others: Array[int] = []
+	for index: int in project.track(_drag_track).size():
+		if index != _drag_clip:
+			others.append(index)
+	if others.is_empty():
+		return project.clip_start(_drag_track, _drag_clip)
+	if target_index < others.size():
+		return project.clip_start(_drag_track, others[target_index])
+	var last_index: int = others[-1]
+	return project.clip_start(_drag_track, last_index) + project.track(_drag_track)[last_index].seconds()
 
 
 func _move_playhead_to(seconds: float) -> void:

@@ -145,6 +145,35 @@ func remove_clip(which: Track, index: int) -> void:
 		pieces.remove_at(index)
 
 
+## Takes the piece at from_index out and puts it back so it ends up at to_index; the
+## pieces after it follow, still one after the other. False when nothing moves.
+func move_clip(which: Track, from_index: int, to_index: int) -> bool:
+	var pieces: Array[Clip] = track(which)
+	if from_index < 0 or from_index >= pieces.size():
+		return false
+	var target_index: int = clampi(to_index, 0, pieces.size() - 1)
+	if target_index == from_index:
+		return false
+	var moved: Clip = pieces[from_index]
+	pieces.remove_at(from_index)
+	pieces.insert(target_index, moved)
+	return true
+
+
+## Where the piece at index would end up if it were dropped with its middle at this
+## second of the take: after every other piece whose middle comes before.
+func drop_index(which: Track, index: int, middle_seconds: float) -> int:
+	var pieces: Array[Clip] = track(which)
+	var target_index: int = 0
+	for other_index: int in pieces.size():
+		if other_index == index:
+			continue
+		var other_middle: float = clip_start(which, other_index) + pieces[other_index].seconds() / 2.0
+		if other_middle < middle_seconds:
+			target_index += 1
+	return target_index
+
+
 ## Moves one edge of a piece, keeping it at least MIN_CLIP_SECONDS long and inside its file.
 func trim_clip_start(which: Track, index: int, start_in_file: float) -> void:
 	var clip: Clip = track(which)[index]
