@@ -8,12 +8,12 @@ from src.application.attention_inbox import AttentionInbox
 from src.application.conversation import Conversation, StepLimitReachedError
 from src.application.drawing_artist import SavedDrawing
 from src.application.inner_voice import InnerVoice
+from src.application.langgraph_flow import CONVERSATIONS, SAVE_DISCOVERY_TOOLS, Orchestrator
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.repeated_suggestions import RepeatedSuggestions
 from src.application.review_gate import ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.recall_memory_tool import RecallMemoryTool
-from src.application.tools.save_discovery_tool import SaveDiscoveryTool
 from src.application.tools.seen_sources import SeenSources
 from src.application.tools.suggest_improvement_tool import SuggestImprovementTool
 from src.application.tools.web_search_tool import WebSearchTool
@@ -71,6 +71,7 @@ class AgentEvalSetup:
     """How many tool calls the model has written as text so far (read before and after)."""
     review_gate: Callable[[], ReviewGate] | None = None
     """A fresh source reviewer gate for each run (None: the run has no reviewer)."""
+    orchestrator: Orchestrator = "native"
 
 
 @dataclass
@@ -85,7 +86,7 @@ class _ScenarioWorld:
 def run_scenario(scenario: AgentScenario, setup: AgentEvalSetup) -> AgentRun:
     trace = RunTrace()
     world = _build_world(scenario, setup)
-    conversation = Conversation(
+    conversation = CONVERSATIONS[setup.orchestrator](
         RecordingLanguageModel(setup.language_model, trace),
         setup.prompts.system,
         tools=[RecordingTool(tool, trace) for tool in world.tools],
@@ -128,7 +129,7 @@ def _build_world(scenario: AgentScenario, setup: AgentEvalSetup) -> _ScenarioWor
         search_history=InMemorySearchHistory(scenario.earlier_searches, EVAL_DATE),
         follow_up=setup.prompts.tool_result_reminder,
     )
-    save_discovery = SaveDiscoveryTool(
+    save_discovery = SAVE_DISCOVERY_TOOLS[setup.orchestrator](
         discoveries,
         seen_sources,
         illustrate=_no_drawing,

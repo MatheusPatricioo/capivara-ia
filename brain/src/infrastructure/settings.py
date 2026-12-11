@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     reviewer_enabled: bool = True
     reviewer_min_supported_share: float = Field(default=0.6, ge=0.0, le=1.0)
     reviewer_max_rounds: int = Field(default=2, ge=1)
+    # Who runs the team: the native Python loops or the same flow as a LangGraph graph
+    # (see docs/multiagente-langgraph.md).
+    multi_agent_orchestrator: Literal["native", "langgraph"] = "native"
     # Reflection (Generative Agents): after this many new discoveries she rereads them and
     # writes down what they mean together, in "reflexoes" and in the long-term memory.
     reflection_enabled: bool = True

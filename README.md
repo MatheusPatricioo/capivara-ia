@@ -134,6 +134,7 @@ As teclas funcionam com ou sem o modo Reels, mas não enquanto você digita no c
 | [Evals](docs/evals.md) | O que é medido, os relatórios e como rodar |
 | [Observabilidade](docs/observabilidade.md) | Traces do OpenTelemetry no Langfuse: o que aparece, a versão dos prompts e como ligar |
 | [Multiagente](docs/multiagente.md) | Pesquisadora, revisora e artista: o fluxo, como a revisora decide e o que os evals mediram |
+| [Multiagente em LangGraph](docs/multiagente-langgraph.md) | O mesmo fluxo como grafo, ao lado do nativo, e os dois comparados nos evals |
 | [API HTTP do RAG](docs/api.md) | O endpoint `POST /ask`: como rodar, entrada, saída, erros e limites |
 | [Deploy da API](docs/deploy.md) | A imagem Docker, o serviço no compose, as variáveis de ambiente e como subir num servidor |
 | [Servidor MCP](docs/mcp.md) | As ferramentas e o recurso que ela expõe, como ligar no Claude Code e a segurança |
@@ -147,7 +148,7 @@ Feitos um de cada vez, cada um com testes e evals:
 
 1. ~~**API HTTP do RAG:** o RAG atual exposto em FastAPI, com fontes citadas ([API](docs/api.md)).~~ Feito.
 2. ~~**Deploy:** Dockerfile e serviço no `compose.yaml` para a API, com variáveis de ambiente, healthcheck e logs, pronto para qualquer servidor com Docker ([deploy](docs/deploy.md)).~~ Feito.
-3. **Multiagente em LangGraph:** o fluxo pesquisadora → revisora → artista refeito em LangGraph, convivendo com o fluxo nativo, e os dois comparados nos mesmos evals.
+3. ~~**Multiagente em LangGraph:** o fluxo pesquisadora → revisora → artista refeito em LangGraph, convivendo com o fluxo nativo, e os dois comparados nos mesmos evals ([comparação](docs/multiagente-langgraph.md)).~~ Feito.
 4. **Red teaming, custo e latência:** casos de prompt injection (numa página, numa descoberta, numa carta) e o que o sistema faz em cada um; latência e tokens medidos por etapa do RAG, e onde cortar primeiro se a conta triplicasse.
 5. **Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning.
 

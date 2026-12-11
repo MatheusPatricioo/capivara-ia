@@ -19,6 +19,7 @@ from datetime import date
 
 import httpx
 
+from src.application.langgraph_flow import Orchestrator
 from src.application.llm_source_reviewer import LlmSourceReviewer
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.related_discoveries import RelatedDiscoveries
@@ -117,6 +118,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
                 options.repeats,
                 options.scenario,
                 with_reviewer=options.revisora == "on",
+                orchestrator=options.orquestrador or settings.multi_agent_orchestrator,
             )
             if options.suite in ("all", "agent")
             else []
@@ -158,6 +160,11 @@ def _parse_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
         choices=("on", "off"),
         default="on",
         help="o eval de agente roda com ou sem a revisora de fontes (padrão: on)",
+    )
+    parser.add_argument(
+        "--orquestrador",
+        choices=("native", "langgraph"),
+        help="quem conduz o fluxo do agente (padrão: MULTI_AGENT_ORCHESTRATOR do .env)",
     )
     parser.add_argument("--label", default="", help="nome curto do relatório (ex: baseline)")
     return parser.parse_args(arguments)
@@ -212,6 +219,7 @@ def _run_agent(
     repeats: int,
     only_scenario: str | None,
     with_reviewer: bool,
+    orchestrator: Orchestrator,
 ) -> list[GradedRun]:
     language_model = OllamaLanguageModel(
         client=http_client,
@@ -229,6 +237,7 @@ def _run_agent(
         suggestion_repeat_min_similarity=settings.suggestion_repeat_min_similarity,
         recovered_tool_calls=lambda: language_model.recovered_tool_call_count,
         review_gate=_review_gate_factory(settings, language_model) if with_reviewer else None,
+        orchestrator=orchestrator,
     )
     judge = FaithfulnessJudge(language_model, load_prompt(JUDGE_PROMPT_NAME, EVAL_PROMPTS_DIR))
     scenarios = [
