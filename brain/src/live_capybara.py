@@ -13,6 +13,7 @@ from src.application.diary_keeper import DiaryKeeper
 from src.application.feelings_voice import FeelingsVoice
 from src.application.heart import Heart
 from src.application.inner_voice import InnerVoice
+from src.application.langgraph_flow import CONVERSATIONS
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.metered_language_model import MeteredLanguageModel
 from src.application.night_owl import NightOwl
@@ -429,7 +430,7 @@ def main() -> None:
         )
 
         def start_conversation() -> Conversation:
-            return Conversation(
+            return CONVERSATIONS[settings.multi_agent_orchestrator](
                 language_model,
                 system_prompt,
                 tools=build_capybara_tools(

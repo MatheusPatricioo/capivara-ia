@@ -125,3 +125,9 @@ def test_summarizes_decisions_from_any_rule() -> None:
     summary = summarize_decisions(decisions)
 
     assert (summary.right_recall, summary.missed, summary.right_silence) == (1, 1, 1)
+
+
+def test_right_answer_at_exactly_the_threshold_is_a_right_recall() -> None:
+    decisions = threshold_decisions([an_outcome("lua", ("lua",), THRESHOLD)], THRESHOLD)
+
+    assert decisions.right_recall == 1

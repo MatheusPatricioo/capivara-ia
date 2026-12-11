@@ -68,3 +68,13 @@ def test_rejects_a_rhythm_without_every_need() -> None:
 def test_rejects_a_level_above_full() -> None:
     with pytest.raises(ValueError, match="bond"):
         Needs({Need.BOND: 1.5})
+
+
+def test_rejects_a_time_scale_of_zero() -> None:
+    with pytest.raises(ValueError):
+        NeedRhythm(time_scale=0.0)
+
+
+def test_rejects_a_need_that_empties_in_zero_hours(rhythm: NeedRhythm) -> None:
+    with pytest.raises(ValueError):
+        NeedRhythm({**rhythm.hours_to_empty, Need.BOND: 0.0})

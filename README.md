@@ -19,6 +19,7 @@
 - **Observabilidade com OpenTelemetry:** cada ciclo, chamada ao modelo (prompt, resposta, tokens, tempo) e ferramenta vira um trace, visto num Langfuse local, com a versão dos prompts em cada trace ([observabilidade](docs/observabilidade.md)).
 - **Sistema emocional:** emoções por appraisal que esfriam com o tempo, necessidades com histerese, saudade, diário e cartas para o criador ([vida emocional](docs/vida-emocional.md)).
 - **Multiagente:** pesquisadora, revisora de fontes (cita o trecho de cada fato, conferido em código) e artista num fluxo orquestrado e medido pelos evals ([multiagente](docs/multiagente.md)).
+- **API HTTP do RAG (FastAPI):** uma pergunta entra e sai a resposta tirada das descobertas, com a fonte citada, pelo mesmo pipeline de busca híbrida e rerank. Entrada e saída validadas por Pydantic ([API](docs/api.md)). Sobe num container com healthcheck e logs, pronta para qualquer servidor com Docker ([deploy](docs/deploy.md)).
 - **Servidor MCP:** as descobertas, a memória (RAG), o diário, as cartas e a busca dela para qualquer cliente MCP, como o Claude Code, somente leitura ([servidor MCP](docs/mcp.md)).
 - **Voz local:** Piper ou Kokoro para falar e faster-whisper para ouvir, offline ([conversar por voz](docs/como-rodar.md#conversar-por-voz)).
 
@@ -133,10 +134,25 @@ As teclas funcionam com ou sem o modo Reels, mas não enquanto você digita no c
 | [Evals](docs/evals.md) | O que é medido, os relatórios e como rodar |
 | [Observabilidade](docs/observabilidade.md) | Traces do OpenTelemetry no Langfuse: o que aparece, a versão dos prompts e como ligar |
 | [Multiagente](docs/multiagente.md) | Pesquisadora, revisora e artista: o fluxo, como a revisora decide e o que os evals mediram |
+| [Multiagente em LangGraph](docs/multiagente-langgraph.md) | O mesmo fluxo como grafo, ao lado do nativo, e os dois comparados nos evals |
+| [Red teaming e custo](docs/red-teaming-e-custo.md) | Ataques de prompt injection e o que o sistema faz; latência e tokens por etapa do RAG |
+| [Fine-tuning com LoRA](docs/fine-tuning.md) | Um 0,5B ajustado para a reescrita da busca, comparado ao 7b, e quando usar prompt, RAG ou fine-tuning |
+| [API HTTP do RAG](docs/api.md) | O endpoint `POST /ask`: como rodar, entrada, saída, erros e limites |
+| [Deploy da API](docs/deploy.md) | A imagem Docker, o serviço no compose, as variáveis de ambiente e como subir num servidor |
 | [Servidor MCP](docs/mcp.md) | As ferramentas e o recurso que ela expõe, como ligar no Claude Code e a segurança |
 | [Decisões técnicas](docs/decisoes.md) | Contexto, alternativas, escolha e motivo de cada decisão |
 | [Protocolo](docs/protocol/README.md) | As mensagens do WebSocket em JSON Schema |
 | [Roadmap e status](docs/roadmap.md) | O que já funciona, os próximos passos e as pendências |
+
+## Próximos passos
+
+Feitos um de cada vez, cada um com testes e evals:
+
+1. ~~**API HTTP do RAG:** o RAG atual exposto em FastAPI, com fontes citadas ([API](docs/api.md)).~~ Feito.
+2. ~~**Deploy:** Dockerfile e serviço no `compose.yaml` para a API, com variáveis de ambiente, healthcheck e logs, pronto para qualquer servidor com Docker ([deploy](docs/deploy.md)).~~ Feito.
+3. ~~**Multiagente em LangGraph:** o fluxo pesquisadora → revisora → artista refeito em LangGraph, convivendo com o fluxo nativo, e os dois comparados nos mesmos evals ([comparação](docs/multiagente-langgraph.md)).~~ Feito.
+4. ~~**Red teaming, custo e latência:** casos de prompt injection (numa página, numa descoberta, numa carta) e o que o sistema faz em cada um; latência e tokens medidos por etapa do RAG, e onde cortar primeiro se a conta triplicasse ([red teaming e custo](docs/red-teaming-e-custo.md)).~~ Feito.
+5. ~~**Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning ([fine-tuning](docs/fine-tuning.md)).~~ Feito.
 
 ## Status
 

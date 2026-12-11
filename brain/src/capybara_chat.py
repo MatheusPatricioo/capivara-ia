@@ -13,6 +13,7 @@ from src.application.creator_ears import CreatorEars
 from src.application.creator_presence import CreatorPresence
 from src.application.feelings_voice import FeelingsVoice
 from src.application.heart import Heart
+from src.application.langgraph_flow import CONVERSATIONS
 from src.application.metered_language_model import ChattingAndStructuredLanguageModel
 from src.application.voice_mode_switch import VoiceModeSwitch
 from src.capybara_tools import TOOL_RESULT_REMINDER_OVERRIDES, build_capybara_tools
@@ -64,7 +65,7 @@ def start_creator_conversation(
     wishes as text in the middle of the talk and repeated the same paragraph."""
     tools = build_capybara_tools(settings, language_model, http_client, memory=memory, heart=heart)
     system_prompt = system_prompt_with_feelings(settings, heart)
-    return Conversation(
+    return CONVERSATIONS[settings.multi_agent_orchestrator](
         language_model,
         f"{system_prompt}\n\n{load_prompt(CREATOR_CHAT_PROMPT_NAME)}",
         tools=[tool for tool in tools if tool.definition.name in CHAT_TOOL_NAMES],

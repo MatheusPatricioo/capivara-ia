@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     # Agentic RAG: offer the recall_memory tool. Off by default: qwen2.5:7b never called it
     # in the evals, and the extra tool made it save fewer discoveries.
     memory_recall_tool: bool = False
+    # HTTP API over the RAG (python -m src.capybara_api, see docs/api.md). Only this
+    # machine by default; 0.0.0.0 opens it to the network, as inside a container.
+    api_host: str = "127.0.0.1"
+    api_port: int = Field(default=8000, gt=0, lt=65536)
     # Multi-agent: a source reviewer checks each discovery against the pages she cited
     # before it is saved (see docs/multiagente.md). A discovery passes when at least this
     # share of its factual claims has a real quote in the sources; after max rounds of
@@ -79,6 +83,9 @@ class Settings(BaseSettings):
     reviewer_enabled: bool = True
     reviewer_min_supported_share: float = Field(default=0.6, ge=0.0, le=1.0)
     reviewer_max_rounds: int = Field(default=2, ge=1)
+    # Who runs the team: the native Python loops or the same flow as a LangGraph graph
+    # (see docs/multiagente-langgraph.md).
+    multi_agent_orchestrator: Literal["native", "langgraph"] = "native"
     # Reflection (Generative Agents): after this many new discoveries she rereads them and
     # writes down what they mean together, in "reflexoes" and in the long-term memory.
     reflection_enabled: bool = True

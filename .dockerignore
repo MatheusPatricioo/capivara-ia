@@ -1,0 +1,6 @@
+# Only what the API image needs. Everything else stays out, brain/.env (secrets) above all.
+*
+!pyproject.toml
+!brain/src
+!brain/prompts
+**/__pycache__

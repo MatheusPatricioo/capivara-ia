@@ -187,3 +187,10 @@ As principais escolhas do projeto, cada uma com o contexto, as alternativas cons
 - **Alternativas:** uma tabela e uma busca só para reflexões; uma coluna nova `kind` na tabela `discoveries`; guardar na mesma tabela, com o tema `reflexão` como marca.
 - **Escolha:** a mesma tabela, com o tema `reflexão` e o nome `reflexoes/<arquivo>.md`. O arquivo Markdown em `reflexoes/` continua sendo a fonte da verdade, e a memória é um índice por cima dele, como nas descobertas. A ferramenta `recall_memory` e a lembrança automática do ciclo mostram a reflexão como "Uma reflexão sua".
 - **Por quê:** a busca híbrida, o RRF e o rerank já funcionam com elas sem nenhuma mudança. Uma coluna nova exigiria uma migração, e os scripts de `brain/database/init/` só rodam num banco novo. O custo é que uma reflexão pode disputar lugar com um fato na busca. Se isso aparecer nos evals, a coluna `kind` vira o próximo passo.
+
+## Fine-tuning como experimento à parte, com dados destilados do 7b
+
+- **Contexto:** testar se um modelo pequeno, ajustado com LoRA, faria a reescrita da busca na memória no lugar do `qwen2.5:7b`, mais rápido.
+- **Alternativas:** Unsloth no Colab grátis com os logs de uso dela, como previa o roadmap; treino local com transformers, peft e trl; e, para os dados, os logs ou pares gerados pelo próprio 7b.
+- **Escolha:** treino local na RTX 4060, em `brain/experiments/lora/`, com as dependências num extra opcional (`finetune`) que o núcleo não importa. Os dados vêm do 7b: ele descreve, sem dizer o nome, o assunto de cada descoberta real e depois reescreve a descrição com o prompt de produção. As descobertas sobre os assuntos do eval ficam de fora.
+- **Por quê:** os logs só tinham 30 pares únicos, e eram as próprias perguntas do eval de recuperação. Treinar neles seria testar no que foi treinado. Um modelo de 0,5B cabe na GPU local, então o Colab não era necessário. O ajustado aprendeu o formato, mas buscou pior que o 7b, e por isso não entrou no fluxo dela ([Fine-tuning com LoRA](fine-tuning.md)).

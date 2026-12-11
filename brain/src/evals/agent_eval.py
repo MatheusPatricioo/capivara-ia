@@ -8,12 +8,13 @@ from src.application.attention_inbox import AttentionInbox
 from src.application.conversation import Conversation, StepLimitReachedError
 from src.application.drawing_artist import SavedDrawing
 from src.application.inner_voice import InnerVoice
+from src.application.langgraph_flow import CONVERSATIONS, SAVE_DISCOVERY_TOOLS, Orchestrator
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.repeated_suggestions import RepeatedSuggestions
+from src.application.reply_reader import REPLIES_PLACEHOLDER
 from src.application.review_gate import ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.recall_memory_tool import RecallMemoryTool
-from src.application.tools.save_discovery_tool import SaveDiscoveryTool
 from src.application.tools.seen_sources import SeenSources
 from src.application.tools.suggest_improvement_tool import SuggestImprovementTool
 from src.application.tools.web_search_tool import WebSearchTool
@@ -54,6 +55,8 @@ class CapybaraPrompts:
     noticed_things: str
     related_discoveries: str
     known_suggestions: str
+    letter_replies: str = ""
+    """The template that shows her creator's replies (only scenarios with a reply use it)."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,7 @@ class AgentEvalSetup:
     """How many tool calls the model has written as text so far (read before and after)."""
     review_gate: Callable[[], ReviewGate] | None = None
     """A fresh source reviewer gate for each run (None: the run has no reviewer)."""
+    orchestrator: Orchestrator = "native"
 
 
 @dataclass
@@ -85,7 +89,7 @@ class _ScenarioWorld:
 def run_scenario(scenario: AgentScenario, setup: AgentEvalSetup) -> AgentRun:
     trace = RunTrace()
     world = _build_world(scenario, setup)
-    conversation = Conversation(
+    conversation = CONVERSATIONS[setup.orchestrator](
         RecordingLanguageModel(setup.language_model, trace),
         setup.prompts.system,
         tools=[RecordingTool(tool, trace) for tool in world.tools],
@@ -128,7 +132,7 @@ def _build_world(scenario: AgentScenario, setup: AgentEvalSetup) -> _ScenarioWor
         search_history=InMemorySearchHistory(scenario.earlier_searches, EVAL_DATE),
         follow_up=setup.prompts.tool_result_reminder,
     )
-    save_discovery = SaveDiscoveryTool(
+    save_discovery = SAVE_DISCOVERY_TOOLS[setup.orchestrator](
         discoveries,
         seen_sources,
         illustrate=_no_drawing,
@@ -167,7 +171,14 @@ def _build_inner_voice(
         related_template=prompts.related_discoveries,
         suggestions=world.suggestions,
         suggestions_template=prompts.known_suggestions,
+        replies=_letter_replies(scenario, prompts) if scenario.letter_reply else None,
     )
+
+
+def _letter_replies(scenario: AgentScenario, prompts: CapybaraPrompts) -> Callable[[], str]:
+    """The reply as ReplyReader shows it, without the excerpt of her own letter."""
+    reply = f'A resposta dele: "{scenario.letter_reply}"'
+    return lambda: prompts.letter_replies.replace(REPLIES_PLACEHOLDER, reply)
 
 
 def _no_drawing(discovery: Discovery) -> SavedDrawing | None:

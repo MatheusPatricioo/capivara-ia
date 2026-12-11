@@ -10,6 +10,9 @@
 # The defaults are for a Langfuse only this machine can reach: only the web app has a
 # port, bound to 127.0.0.1, and every store stays inside Docker's network. To change a
 # secret, set the variable in the shell before the first start.
+# These defaults are public (they are in this file): never run it like this on a server or
+# with a port opened to the network. There, set every LANGFUSE_* variable used below,
+# starting with LANGFUSE_ENCRYPTION_KEY (64 hex characters: openssl rand -hex 32).
 name: capivara-observability
 
 x-langfuse-env: &langfuse-env

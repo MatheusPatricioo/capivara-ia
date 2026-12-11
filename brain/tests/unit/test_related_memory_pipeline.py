@@ -102,6 +102,18 @@ def test_candidates_below_the_minimum_similarity_are_not_offered(memory: Scripte
     assert "Vulcões" not in model.received_messages[0].content
 
 
+def test_a_candidate_at_exactly_the_minimum_similarity_is_offered() -> None:
+    model = AnsweringModel({"choice": "nenhuma"})
+    memory = ScriptedMemory([RememberedDiscovery(FIREFLIES, MIN_SIMILARITY)])
+    related = RelatedDiscoveries(
+        memory, MIN_SIMILARITY, chooser=RelatedMemoryChooser(model, "{candidates}")
+    )
+
+    related.closest_to(SUBJECT)
+
+    assert "Vaga-lumes" in model.received_messages[0].content
+
+
 def test_an_offline_chooser_brings_back_nothing(memory: ScriptedMemory) -> None:
     related = RelatedDiscoveries(
         memory, MIN_SIMILARITY, chooser=RelatedMemoryChooser(OfflineModel(), "{candidates}")

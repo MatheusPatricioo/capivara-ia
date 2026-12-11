@@ -77,3 +77,19 @@ def test_her_natural_mood_brings_the_baseline_back_home() -> None:
 def test_rejects_a_shift_beyond_the_limit() -> None:
     with pytest.raises(ValueError, match="shift"):
         Baseline(0.8)
+
+
+def test_mood_arousal_moves_halfway_to_her_feelings_in_one_half_life(
+    sad_state: EmotionalState,
+) -> None:
+    excited = 0.9
+    mood = Mood(arousal=excited).followed(sad_state, elapsed_hours=MOOD_HALF_LIFE_HOURS)
+
+    assert mood.arousal == pytest.approx((excited + sad_state.arousal) / 2)
+
+
+@pytest.mark.parametrize(("valence", "arousal"), [(-1.0, 0.5), (1.0, 0.5), (0.0, 0.0), (0.0, 1.0)])
+def test_a_mood_at_the_edge_of_its_range_is_accepted(valence: float, arousal: float) -> None:
+    mood = Mood(valence=valence, arousal=arousal)
+
+    assert (mood.valence, mood.arousal) == (valence, arousal)

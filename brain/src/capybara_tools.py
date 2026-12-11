@@ -11,6 +11,7 @@ from src.application.doodle_category_chooser import DoodleCategoryChooser
 from src.application.drawing_artist import DrawingArtist
 from src.application.fallback_web_searcher import FallbackWebSearcher
 from src.application.illustrate_discovery import IllustrateDiscovery
+from src.application.langgraph_flow import SAVE_DISCOVERY_TOOLS
 from src.application.llm_source_reviewer import LlmSourceReviewer
 from src.application.remembering_discovery_repository import RememberingDiscoveryRepository
 from src.application.repeated_suggestions import RepeatedSuggestions
@@ -20,7 +21,6 @@ from src.application.tools.conversation_discoveries import ConversationDiscoveri
 from src.application.tools.embodied_tool import EmbodiedTool
 from src.application.tools.feeling_tool import Feeler, FeelingTool, always, search_feeling
 from src.application.tools.recall_memory_tool import RecallMemoryTool
-from src.application.tools.save_discovery_tool import SaveDiscoveryTool
 from src.application.tools.seen_sources import SeenSources
 from src.application.tools.suggest_improvement_tool import SuggestImprovementTool
 from src.application.tools.web_search_tool import WebSearchTool
@@ -109,7 +109,7 @@ def build_capybara_tools(
         follow_up=load_prompt(WEB_SEARCH_FOLLOW_UP_PROMPT_NAME),
     )
     illustrator = _build_illustrator(settings, language_model, http_client)
-    save_discovery_tool = SaveDiscoveryTool(
+    save_discovery_tool = SAVE_DISCOVERY_TOOLS[settings.multi_agent_orchestrator](
         _build_discovery_repository(settings, memory),
         seen_sources,
         illustrate=illustrator.illustrate,

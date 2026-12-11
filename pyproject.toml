@@ -5,7 +5,14 @@ description = "Autonomous AI agent with a virtual body: a capybara in a 3D world
 requires-python = ">=3.12"
 dependencies = [
     "ddgs",
+    # HTTP API over the RAG (python -m src.capybara_api, see docs/api.md).
+    "fastapi",
     "httpx",
+    # The multi-agent flow as a graph (MULTI_AGENT_ORCHESTRATOR=langgraph). Pinned below
+    # langgraph 1.3.2 / langgraph-sdk 0.4.16: from there the SDK needs meteorjson, an
+    # unsigned DLL that Windows Smart App Control blocks.
+    "langgraph==1.3.1",
+    "langgraph-sdk<0.4.16",
     # The MCP server (python -m src.capybara_mcp): her knowledge for any MCP client.
     "mcp>=2.3,<3",
     # Tracing: the brain opens spans with the API; the SDK and the OTLP exporter send them
@@ -22,6 +29,7 @@ dependencies = [
     "psycopg-pool",
     "pydantic",
     "pydantic-settings",
+    "uvicorn",
     "websockets",
 ]
 
@@ -34,6 +42,16 @@ voice = [
     "numpy",
     "piper-tts",
     "sounddevice",
+]
+# The LoRA experiment (brain/experiments/lora, see docs/fine-tuning.md); the core never
+# imports it. Install the CUDA torch first: pip install torch --index-url
+# https://download.pytorch.org/whl/cu126
+finetune = [
+    "datasets",
+    "peft",
+    "torch",
+    "transformers",
+    "trl",
 ]
 
 [build-system]
@@ -71,7 +89,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["src", "tests"]
+known-first-party = ["src", "tests", "experiments"]
 
 [tool.mypy]
 python_version = "3.12"
