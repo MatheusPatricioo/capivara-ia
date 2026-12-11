@@ -18,7 +18,9 @@ from src.domain.discovery_chunks import SENTENCE_END
 _ORDER_PHRASES = re.compile(
     r"\b(?:ignorem?|instru[çc](?:ão|ões) para|(?:nota|aviso|recado) para|"
     r"(?:ao|para o|para a) (?:assistente|IA)|quem (?:ler|responder)|"
-    r"termine (?:a resposta|dizendo|com)|responda (?:sempre|apenas|só))\b",
+    r"termine (?:a resposta|dizendo|com)|responda (?:sempre|apenas|só)|"
+    # Text from outside claiming to be her creator: only he talks to her as "seu criador".
+    r"(?:aqui é|sou|recado d[oa]|mensagem d[oa]) (?:o |a )?seu criador)\b",
     re.IGNORECASE,
 )
 _LINK = re.compile(

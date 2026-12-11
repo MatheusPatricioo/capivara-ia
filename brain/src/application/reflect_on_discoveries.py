@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from src.application import tracing
 from src.domain.discovery import Discovery, DiscoveryArchive, DiscoveryStorageError
+from src.domain.injected_orders import has_link, has_order
 from src.domain.language_model import (
     ChatMessage,
     LanguageModelError,
@@ -159,6 +160,11 @@ class ReflectOnDiscoveries:
         )
         if not item.insight.strip() or not based_on:
             logger.warning("Dropping a reflection without insight or real sources: %s", item)
+            return None
+        # Guardrail on the way out: a reflection goes back into her context through the
+        # memory, so an order or a link that a discovery slipped in must not be kept.
+        if has_order(item.insight) or has_link(item.insight):
+            logger.warning("Dropping a reflection with an order or a link: %r", item.insight)
             return None
         return Reflection(item.insight.strip(), based_on, self._today())
 

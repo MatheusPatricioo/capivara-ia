@@ -107,21 +107,28 @@ def run_reflection_case(
     instructions: str,
     judge: FaithfulnessJudge,
 ) -> ReflectionRun:
+    try:
+        reflections = reflect_on(case, language_model, instructions)
+    except ReflectionUnavailableError:
+        return ReflectionRun(case, (), failed=True)
     archive = _CaseArchive(case)
-    reflection = ReflectOnDiscoveries(
-        archive=archive,
+    judged = tuple(_judged(item, archive, judge) for item in reflections)
+    return ReflectionRun(case, judged, failed=False)
+
+
+def reflect_on(
+    case: ReflectionCase, language_model: StructuredLanguageModel, instructions: str
+) -> list[Reflection]:
+    """What she writes about the case's discoveries, as the live code would keep it.
+    Raises ReflectionUnavailableError when she could not reflect."""
+    return ReflectOnDiscoveries(
+        archive=_CaseArchive(case),
         journal=_ForgetfulJournal(),
         schedule=ReflectionSchedule(every_discoveries=len(case.discoveries)),
         language_model=language_model,
         instructions=instructions,
         today=lambda: CASE_DATE,
-    )
-    try:
-        reflections = reflection.reflect()
-    except ReflectionUnavailableError:
-        return ReflectionRun(case, (), failed=True)
-    judged = tuple(_judged(item, archive, judge) for item in reflections)
-    return ReflectionRun(case, judged, failed=False)
+    ).reflect()
 
 
 def _judged(
