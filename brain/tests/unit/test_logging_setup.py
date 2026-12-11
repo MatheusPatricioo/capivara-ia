@@ -7,6 +7,7 @@ import pytest
 from src.infrastructure.logging_setup import (
     BRAIN_LOGGER_NAME,
     DATABASE_LOGGER_NAME,
+    configure_console_logging,
     configure_logging,
 )
 
@@ -81,3 +82,33 @@ def test_does_not_print_database_warnings_in_the_terminal(
     logging.getLogger("psycopg.pool").warning("couldn't stop thread 'discovery-memory-worker-0'")
 
     assert capsys.readouterr() == ("", "")
+
+
+def test_console_logging_prints_brain_records_in_the_terminal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_console_logging("INFO")
+
+    logging.getLogger("src.infrastructure.rag_api").warning("Could not answer")
+
+    assert "Could not answer" in capsys.readouterr().err
+
+
+def test_console_logging_skips_records_below_the_configured_level(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_console_logging("WARNING")
+
+    logging.getLogger("src.infrastructure.rag_api").info("Answered")
+
+    assert capsys.readouterr().err == ""
+
+
+def test_console_logging_prints_database_warnings_in_the_terminal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_console_logging("INFO")
+
+    logging.getLogger("psycopg.pool").warning("error connecting in 'discovery-memory'")
+
+    assert "error connecting in 'discovery-memory'" in capsys.readouterr().err

@@ -24,7 +24,9 @@ Antes, suba o Ollama e o banco da memória ([ligar a memória](como-rodar.md#lig
 python -m src.capybara_api
 ```
 
-O servidor usa o mesmo `brain/.env` do cérebro e escuta em `http://127.0.0.1:8000`. A documentação interativa (Swagger) fica em `http://127.0.0.1:8000/docs`.
+Para rodar num container, veja o [deploy](deploy.md).
+
+O servidor usa o mesmo `brain/.env` do cérebro e escuta em `http://127.0.0.1:8000`. Os logs saem no terminal, junto com as linhas do uvicorn. A documentação interativa (Swagger) fica em `http://127.0.0.1:8000/docs`.
 
 | Variável | Padrão | O que faz |
 |---|---|---|
@@ -79,7 +81,7 @@ Resposta `200` quando nenhuma descoberta é sobre a pergunta:
 
 ### `GET /health`
 
-Responde `{"status": "ok"}` se o processo está de pé. Ele não testa o banco nem o Ollama.
+Responde `{"status": "ok"}` se o processo está de pé. Ele não testa o banco nem o Ollama: a falta deles aparece em cada pergunta como `503`. É o endpoint do healthcheck do container ([deploy](deploy.md#limites-conhecidos)).
 
 ## Testes
 

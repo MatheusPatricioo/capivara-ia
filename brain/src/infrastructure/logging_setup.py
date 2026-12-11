@@ -15,11 +15,20 @@ def configure_logging(log_file: Path, level: str) -> None:
     The database driver's warnings go to the same file, for the same reason.
     """
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
-    file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    _send_records_to(logging.FileHandler(log_file, encoding="utf-8"), level)
+
+
+def configure_console_logging(level: str) -> None:
+    """Sends the brain's log records and the database driver's warnings to the terminal
+    (stderr), for a server: in a container, `docker logs` shows them."""
+    _send_records_to(logging.StreamHandler(), level)
+
+
+def _send_records_to(handler: logging.Handler, level: str) -> None:
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
     brain_logger = logging.getLogger(BRAIN_LOGGER_NAME)
     brain_logger.setLevel(level)
-    brain_logger.addHandler(file_handler)
+    brain_logger.addHandler(handler)
     database_logger = logging.getLogger(DATABASE_LOGGER_NAME)
     database_logger.setLevel(DATABASE_LOG_LEVEL)
-    database_logger.addHandler(file_handler)
+    database_logger.addHandler(handler)

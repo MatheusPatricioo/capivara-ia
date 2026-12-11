@@ -5,7 +5,7 @@ import httpx
 import uvicorn
 
 from src.application.answer_from_memory import AnswerFromMemory
-from src.infrastructure.logging_setup import configure_logging
+from src.infrastructure.logging_setup import configure_console_logging
 from src.infrastructure.ollama_language_model import OllamaLanguageModel
 from src.infrastructure.prompt_loader import load_prompt
 from src.infrastructure.rag_api import build_rag_api
@@ -18,7 +18,8 @@ ANSWER_FROM_MEMORY_NAME = "answer_from_memory"
 
 def main() -> None:
     settings = Settings()
-    configure_logging(settings.log_file, settings.log_level)
+    # A server logs to the terminal, next to uvicorn's own lines (docker logs in a container).
+    configure_console_logging(settings.log_level)
     with (
         httpx.Client(
             base_url=settings.ollama_base_url, timeout=settings.ollama_timeout_seconds
