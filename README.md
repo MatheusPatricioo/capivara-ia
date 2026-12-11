@@ -55,7 +55,7 @@ flowchart LR
 ```
 
 <p align="center">
-    <img src="docs/media/capivarinha-dataflow-v2.gif" alt="Como a capivara pensa: fluxo de dados do cérebro" width="720">
+    <img src="docs/media/capivarinha-ciclo.gif" alt="O ciclo da capivara: percebe, decide, pesquisa e salva" width="720">
 </p>
 O projeto tem três partes:
 
