@@ -165,3 +165,7 @@ Feitos um de cada vez, cada um com testes e evals:
 - Kits de natureza e móveis por [Kenney](https://kenney.nl) (CC0)
 - Rabiscos de referência dos desenhos: amostra do dataset [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset) do Google, sob licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Os traços foram convertidos para pares `[x, y]` e só 30 rabiscos por categoria foram guardados (`brain/doodles/quickdraw_sample.json`, gerado por `python -m src.download_quickdraw_sample`).
 - Modelo da capivara gerado com TRELLIS (Microsoft, MIT)
+
+## Licença
+
+Código sob a licença [MIT](LICENSE). Os assets de terceiros seguem as licenças citadas em Créditos.
