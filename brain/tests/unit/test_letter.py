@@ -41,6 +41,12 @@ def test_rejects_a_letter_longer_than_the_limit() -> None:
         Letter(NOW, "a" * (MAX_LETTER_LENGTH + 1))
 
 
+def test_accepts_a_letter_of_exactly_the_maximum_length() -> None:
+    text = "a" * MAX_LETTER_LENGTH
+
+    assert Letter(NOW, text).text == text
+
+
 def test_the_first_letter_is_always_allowed(rhythm: LetterRhythm) -> None:
     assert rhythm.allows_a_new_letter([], NOW)
 
@@ -65,6 +71,12 @@ def test_stops_writing_while_too_many_letters_wait_unread(rhythm: LetterRhythm) 
 def test_rejects_a_rhythm_without_room_for_unread_letters() -> None:
     with pytest.raises(ValueError):
         LetterRhythm(max_unread=0)
+
+
+def test_a_rhythm_of_zero_hours_lets_her_write_again_right_away() -> None:
+    rhythm = LetterRhythm(min_hours_between=0.0)
+
+    assert rhythm.allows_a_new_letter([letter_written(hours_ago=0)], NOW)
 
 
 def test_an_opened_letter_is_read() -> None:

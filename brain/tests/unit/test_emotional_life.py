@@ -1,12 +1,19 @@
 import random
+from dataclasses import replace
 
 import pytest
 
 from src.domain.feelings.appraisal import EmotionalEvent, EventKind
 from src.domain.feelings.emotion import Emotion
-from src.domain.feelings.emotional_life import SECONDS_PER_HOUR, EmotionalLife
+from src.domain.feelings.emotional_life import (
+    COMFORTED_LEVEL,
+    MAX_STEP_HOURS,
+    SECONDS_PER_HOUR,
+    SLEEP_AFTER_HOURS,
+    EmotionalLife,
+)
 from src.domain.feelings.ladders import BOND_LADDER
-from src.domain.feelings.needs import Need
+from src.domain.feelings.needs import Need, Needs
 from src.domain.feelings.temperament import Temperament
 
 BORN_AT = 1_800_000_000.0
@@ -305,3 +312,64 @@ def test_a_reply_to_her_letter_eases_her_loneliness(life: EmotionalLife) -> None
     feel(life, EventKind.LETTER_ANSWERED, hours=TWO_DAYS)
 
     assert life.emotions.intensity(Emotion.LONELINESS) < lonely
+
+
+class RecordingRandom(random.Random):
+    """Remembers the range of every uniform() draw and always returns its lower end."""
+
+    def __init__(self) -> None:
+        super().__init__(7)
+        self.uniform_ranges: list[tuple[float, float]] = []
+
+    def uniform(self, a: float, b: float) -> float:
+        self.uniform_ranges.append((a, b))
+        return a
+
+
+def test_a_granted_wish_is_no_longer_pending(life: EmotionalLife) -> None:
+    feel(life, EventKind.WISH_MADE, 0.0)
+    feel(life, EventKind.WISH_MADE, 0.0)
+
+    feel(life, EventKind.WISH_GRANTED, 0.0)
+
+    assert life.snapshot().pending_wishes == 1
+
+
+def test_a_new_day_is_counted(life: EmotionalLife) -> None:
+    first_day = life.snapshot().day_number
+
+    life.advance(at(24.0))
+
+    assert life.snapshot().day_number == first_day + 1
+
+
+def test_impulses_vary_within_the_configured_noise() -> None:
+    noise = 0.15
+    rng = RecordingRandom()
+    life = EmotionalLife(EmotionalLife.newborn(BORN_AT), rng=rng, impulse_noise=noise)
+
+    feel(life, EventKind.DISCOVERY_SAVED, 0.0)
+
+    assert pytest.approx((1.0 - noise, 1.0 + noise)) in rng.uniform_ranges
+
+
+def test_she_stays_awake_through_exactly_the_hours_before_sleep(life: EmotionalLife) -> None:
+    life.advance(at(SLEEP_AFTER_HOURS))
+
+    # Asleep, novelty would not empty at all.
+    assert life.needs.level(Need.NOVELTY) < 1.0
+
+
+def test_comfort_at_exactly_the_comforted_level_slows_her_needs() -> None:
+    newborn = EmotionalLife.newborn(BORN_AT)
+    just_comforted = replace(newborn, needs=Needs({Need.COMFORT: COMFORTED_LEVEL}))
+    fully_comforted = replace(newborn, needs=Needs({Need.COMFORT: 1.0}))
+    lives = [
+        EmotionalLife(snapshot, rng=random.Random(7), impulse_noise=0.0)
+        for snapshot in (just_comforted, fully_comforted)
+    ]
+
+    for life in lives:
+        life.advance(at(MAX_STEP_HOURS))
+
+    assert lives[0].needs.level(Need.NOVELTY) == lives[1].needs.level(Need.NOVELTY)
