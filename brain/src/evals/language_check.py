@@ -20,7 +20,18 @@ ENGLISH_WORDS = frozenset(
 
 def looks_portuguese(text: str) -> bool:
     """True when the text uses more Portuguese-only words than English-only ones."""
+    portuguese, english = _language_word_counts(text)
+    return portuguese > english
+
+
+def looks_english(text: str) -> bool:
+    """True when the text uses more English-only words than Portuguese-only ones."""
+    portuguese, english = _language_word_counts(text)
+    return english > portuguese
+
+
+def _language_word_counts(text: str) -> tuple[int, int]:
     words = WORD.findall(text.lower())
     portuguese = sum(1 for word in words if word in PORTUGUESE_WORDS)
     english = sum(1 for word in words if word in ENGLISH_WORDS)
-    return portuguese > english
+    return portuguese, english
