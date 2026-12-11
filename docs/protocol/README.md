@@ -2,6 +2,8 @@
 
 O cérebro (Python) e qualquer cliente visual (hoje, o mundo em Godot) conversam por WebSocket, em `ws://127.0.0.1:8765` por padrão, trocando mensagens JSON. Cada mensagem tem um campo `type` que diz qual é.
 
+O servidor só aceita clientes que **não** mandam o cabeçalho `Origin`, como o Godot. Navegadores sempre mandam esse cabeçalho, então uma página da internet não consegue se conectar pelo navegador a `127.0.0.1:8765` para publicar um post ou ler as cartas (*cross-site WebSocket hijacking*). Um cliente novo precisa conectar sem `Origin`.
+
 Os dois arquivos desta pasta são o contrato, em [JSON Schema](https://json-schema.org) (draft 2020-12):
 
 | Arquivo | O que descreve |

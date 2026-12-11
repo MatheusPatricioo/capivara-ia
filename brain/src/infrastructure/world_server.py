@@ -16,6 +16,9 @@ from src.infrastructure.world_requests import (
     parse_world_request,
 )
 
+NATIVE_CLIENTS_ONLY = None
+"""In websockets' origins list, None stands for a handshake without an Origin header."""
+
 logger = logging.getLogger(__name__)
 
 
@@ -60,7 +63,12 @@ class WorldServer:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        self._server = serve(self._handle_client, self._host, self._port)
+        # Browsers always send an Origin header and the Godot world sends none, so only
+        # clients without one get in: a web page cannot reach this server through the
+        # browser (cross-site WebSocket hijacking) and publish or read her letters.
+        self._server = serve(
+            self._handle_client, self._host, self._port, origins=[NATIVE_CLIENTS_ONLY]
+        )
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
         logger.info("World server listening on ws://%s:%s", self._host, self.port)

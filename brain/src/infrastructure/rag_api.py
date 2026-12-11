@@ -53,7 +53,8 @@ def build_rag_api(answer_from_memory: AnswerFromMemory) -> FastAPI:
         try:
             answer = await asyncio.to_thread(answer_from_memory.answer, request.question)
         except (DiscoveryMemoryError, LanguageModelError) as error:
-            logger.warning("Could not answer '%s': %s", request.question, error)
+            # %r: a line break inside the question cannot forge a new log line.
+            logger.warning("Could not answer %r: %s", request.question, error)
             raise HTTPException(status_code=503, detail="memory or model unavailable") from error
         return _response(answer)
 

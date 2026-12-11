@@ -5,7 +5,9 @@ import time
 from collections.abc import Callable, Iterator
 
 import pytest
+from websockets.exceptions import InvalidStatus
 from websockets.sync.client import ClientConnection, connect
+from websockets.typing import Origin
 
 from src.infrastructure.world_messages import GoToMessage, NoticedMessage, SkyMessage
 from src.infrastructure.world_requests import DrawingListReply, WorldReply, WorldRequest
@@ -196,3 +198,10 @@ def test_a_failing_handler_answers_unreadable_and_keeps_the_world() -> None:
             reply = json.loads(world.recv(timeout=WAIT_TIMEOUT_SECONDS))
 
     assert reply["reason"] == "unreadable"
+
+
+def test_refuses_a_connection_from_a_web_page(server: WorldServer) -> None:
+    with pytest.raises(InvalidStatus):
+        connect(f"ws://{LOCAL_HOST}:{server.port}", origin=Origin("https://example.com"))
+
+    assert server.client_count == 0
