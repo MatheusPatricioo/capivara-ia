@@ -13,7 +13,7 @@
 ## Destaques técnicos
 
 - **Tool calling** nativo, com os argumentos validados por um schema Pydantic só, o mesmo que vai para o modelo ([decisão](docs/decisoes.md#tool-calling-nativo-com-um-schema-pydantic-só)).
-- **RAG com pgvector:** busca híbrida (vetor + full-text) com RRF e rerank com LLM; decisões certas de 47% para 97% ([memória e RAG](docs/memoria-e-rag.md)).
+- **RAG com pgvector:** busca híbrida (vetor + full-text) com RRF e rerank com LLM; decisões certas de 57% para 97% ([memória e RAG](docs/memoria-e-rag.md)).
 - **Evals com LLM-as-judge:** recall@k e MRR no RAG, regras do agente e fidelidade com citação conferida no código ([evals](docs/evals.md)).
 - **Guardrails no código:** limite de passos por ciclo e de tokens por hora, ferramentas presas à pasta de descobertas, busca repetida e fonte inventada recusadas ([decisão](docs/decisoes.md#guardrails-no-código-não-só-no-prompt)).
 - **Observabilidade com OpenTelemetry:** cada ciclo, chamada ao modelo (prompt, resposta, tokens, tempo) e ferramenta vira um trace, visto num Langfuse local, com a versão dos prompts em cada trace ([observabilidade](docs/observabilidade.md)).
