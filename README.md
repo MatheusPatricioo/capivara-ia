@@ -120,7 +120,7 @@ O canteiro de flores vermelhas, o mais perto do lago, pode pegar fogo, e a capiv
 | `H` | Restaura todas as flores e apaga o fogo |
 | `B` | Teste do fluxo: pega o balde, enche, rega as flores em chamas uma a uma enquanto houver fogo e devolve o balde |
 
-As teclas funcionam com ou sem o modo Reels, mas não enquanto você digita no chat.
+São teclas de teste: servem para conferir se o fogo e o balde funcionam sem esperar a capivara decidir sozinha. Não funcionam enquanto você digita no chat.
 
 ## Documentação
 
