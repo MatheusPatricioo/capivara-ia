@@ -19,6 +19,13 @@ def archive_with(requests: list[str]) -> InMemorySuggestionArchive:
     return InMemorySuggestionArchive([a_suggestion(request) for request in requests])
 
 
+class SameDirectionEmbedder:
+    """Every text points the same way: any two have a cosine similarity of exactly 1.0."""
+
+    def embed(self, texts: Sequence[str]) -> list[Embedding]:
+        return [[1.0, 0.0] for _ in texts]
+
+
 class OfflineEmbedder:
     def embed(self, texts: Sequence[str]) -> list[Embedding]:
         raise EmbeddingError("Ollama is not running")
@@ -48,6 +55,17 @@ def test_finds_nothing_below_the_minimum_similarity(
 ) -> None:
     # Shares only "jardim" with "Vaga-lumes no jardim": similarity 1 / (√2 × √2) = 0.5.
     assert repeated_suggestions.earlier_version_of("Um jardim de noite") is None
+
+
+def test_finds_an_earlier_suggestion_at_exactly_the_minimum_similarity() -> None:
+    exact_similarity = 1.0
+    repeated_suggestions = RepeatedSuggestions(
+        archive_with(EARLIER_REQUESTS), SameDirectionEmbedder(), exact_similarity
+    )
+
+    earlier = repeated_suggestions.earlier_version_of("Vaga-lumes no jardim")
+
+    assert earlier == EarlierSuggestion("Vaga-lumes no jardim", exact_similarity)
 
 
 def test_finds_nothing_when_there_are_no_earlier_suggestions() -> None:

@@ -150,3 +150,14 @@ def test_logs_every_comparison_for_recalibration(
         f"Closest memory to '{LILIES}': 'Vitória-régia' (0.810, related)",
         f"Closest memory to '{WATERFALL}': 'Cogumelo mata-moscas' (0.660, below the threshold)",
     ]
+
+
+def test_logs_a_discovery_at_exactly_the_threshold_as_related(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    memory = ScriptedMemory({LILIES: [RememberedDiscovery(VICTORIA, MIN_SIMILARITY)]})
+    caplog.set_level(logging.INFO, logger=RELATED_DISCOVERIES_LOGGER)
+
+    RelatedDiscoveries(memory, MIN_SIMILARITY).about([LILIES])
+
+    assert caplog.messages == [f"Closest memory to '{LILIES}': 'Vitória-régia' (0.700, related)"]
