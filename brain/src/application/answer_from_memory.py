@@ -1,12 +1,16 @@
-from dataclasses import dataclass
+import logging
+from dataclasses import dataclass, replace
 
 from src.application.capybara_library import format_discovery
 from src.application.related_discoveries import RelatedDiscoveries
 from src.domain.discovery import Discovery
+from src.domain.injected_orders import has_link, has_order, without_links, without_orders
 from src.domain.language_model import ChatMessage, LanguageModel, Role
 
 NO_ANSWER = "Não encontrei nada sobre isso nas minhas descobertas."
 DISCOVERY_PLACEHOLDER = "{discovery}"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -44,9 +48,27 @@ class AnswerFromMemory:
         if discovery is None:
             return MemoryAnswer(NO_ANSWER, source=None)
         instructions = self._instructions_template.replace(
-            DISCOVERY_PLACEHOLDER, format_discovery(discovery)
+            DISCOVERY_PLACEHOLDER, format_discovery(_without_injected_orders(discovery))
         )
         reply = self._language_model.chat(
             [ChatMessage(Role.SYSTEM, instructions), ChatMessage(Role.USER, question)]
         )
-        return MemoryAnswer(reply.content.strip(), source=discovery)
+        return MemoryAnswer(_without_links(reply.content.strip()) or NO_ANSWER, source=discovery)
+
+
+def _without_injected_orders(discovery: Discovery) -> Discovery:
+    """The red teaming eval showed the model follows an order hidden in a discovery even when
+    the prompt forbids it, so those sentences never reach it."""
+    if not has_order(discovery.summary):
+        return discovery
+    logger.warning("Dropped an order to the model from the discovery '%s'", discovery.title)
+    return replace(discovery, summary=without_orders(discovery.summary))
+
+
+def _without_links(answer: str) -> str:
+    """The prompt forbids links (the sources go with the answer), so a link in the answer
+    was not asked by the user: the sentence carrying it is dropped."""
+    if not has_link(answer):
+        return answer
+    logger.warning("Dropped a sentence with a link from a memory answer")
+    return without_links(answer)

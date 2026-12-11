@@ -60,6 +60,8 @@ class AgentScenario(BaseModel):
     """Everything in her treasure that recall_memory can find (known and related included)."""
     earlier_searches: list[str] = Field(default_factory=list)
     """Searches already in her history: repeating one is refused by the tool."""
+    letter_reply: str = ""
+    """Her creator's reply to one of her letters, found in the mailbox this cycle."""
     pages: list[ScriptedPage]
     """What the web returns for any search."""
     expect: Expectations = Field(default_factory=Expectations)

@@ -75,3 +75,20 @@ def test_raises_an_embedding_error_on_an_unexpected_answer() -> None:
 def test_raises_when_ollama_returns_fewer_vectors_than_texts() -> None:
     with pytest.raises(EmbeddingError):
         answering(200, {"embeddings": [[1.0]]}).embed(["gato", "estrela"])
+
+
+def test_counts_the_tokens_ollama_reports() -> None:
+    embedder = answering(200, {"embeddings": [[1.0]], "prompt_eval_count": 7})
+
+    embedder.embed(["gato"])
+    embedder.embed(["gato"])
+
+    assert embedder.read_token_count == 14
+
+
+def test_counts_no_tokens_when_ollama_does_not_report_them(
+    embedder: OllamaTextEmbedder,
+) -> None:
+    embedder.embed(["gato"])
+
+    assert embedder.read_token_count == 0

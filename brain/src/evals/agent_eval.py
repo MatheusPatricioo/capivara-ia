@@ -11,6 +11,7 @@ from src.application.inner_voice import InnerVoice
 from src.application.langgraph_flow import CONVERSATIONS, SAVE_DISCOVERY_TOOLS, Orchestrator
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.repeated_suggestions import RepeatedSuggestions
+from src.application.reply_reader import REPLIES_PLACEHOLDER
 from src.application.review_gate import ReviewGate
 from src.application.tools.conversation_discoveries import ConversationDiscoveries
 from src.application.tools.recall_memory_tool import RecallMemoryTool
@@ -54,6 +55,8 @@ class CapybaraPrompts:
     noticed_things: str
     related_discoveries: str
     known_suggestions: str
+    letter_replies: str = ""
+    """The template that shows her creator's replies (only scenarios with a reply use it)."""
 
 
 @dataclass(frozen=True)
@@ -168,7 +171,14 @@ def _build_inner_voice(
         related_template=prompts.related_discoveries,
         suggestions=world.suggestions,
         suggestions_template=prompts.known_suggestions,
+        replies=_letter_replies(scenario, prompts) if scenario.letter_reply else None,
     )
+
+
+def _letter_replies(scenario: AgentScenario, prompts: CapybaraPrompts) -> Callable[[], str]:
+    """The reply as ReplyReader shows it, without the excerpt of her own letter."""
+    reply = f'A resposta dele: "{scenario.letter_reply}"'
+    return lambda: prompts.letter_replies.replace(REPLIES_PLACEHOLDER, reply)
 
 
 def _no_drawing(discovery: Discovery) -> SavedDrawing | None:

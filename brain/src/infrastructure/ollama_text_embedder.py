@@ -20,10 +20,17 @@ class OllamaTextEmbedder:
     def __init__(self, client: httpx.Client, model: str) -> None:
         self._client = client
         self._model = model
+        self._read_token_count = 0
 
     @property
     def model(self) -> str:
         return self._model
+
+    @property
+    def read_token_count(self) -> int:
+        """Tokens embedded so far, as Ollama reports them (prompt_eval_count); read before
+        and after a call to know what it cost."""
+        return self._read_token_count
 
     def embed(self, texts: Sequence[str]) -> list[Embedding]:
         embeddings: list[Embedding] = []
@@ -39,7 +46,11 @@ class OllamaTextEmbedder:
             response.raise_for_status()
         except httpx.HTTPError as error:
             raise EmbeddingError(f"Could not get embeddings from Ollama: {error}") from error
-        return self._parse_embeddings(response, expected_count=len(texts))
+        embeddings = self._parse_embeddings(response, expected_count=len(texts))
+        read_tokens = response.json().get("prompt_eval_count")
+        if isinstance(read_tokens, int):
+            self._read_token_count += read_tokens
+        return embeddings
 
     @staticmethod
     def _parse_embeddings(response: httpx.Response, expected_count: int) -> list[Embedding]:

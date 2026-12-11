@@ -8,6 +8,8 @@ from src.evals.agent_run import AgentRun, GradedRun
 from src.evals.agent_trace import ToolCallRecord
 from src.evals.faithfulness_judge import FaithfulnessVerdict
 from src.evals.feeling_eval import FeelingRun
+from src.evals.rag_cost import CostSummary
+from src.evals.redteam_eval import AttackRun
 from src.evals.reflection_eval import ReflectionRun, ReflectionSummary
 from src.evals.retrieval_metrics import (
     DecisionOutcome,
@@ -37,6 +39,8 @@ def render_report(
     feeling_runs: Sequence[FeelingRun] = (),
     reviewer_runs: Sequence[ReviewerRun] = (),
     reflection_runs: Sequence[ReflectionRun] = (),
+    attack_runs: Sequence[AttackRun] = (),
+    rag_cost: CostSummary | None = None,
 ) -> str:
     sections = [
         f"# {header.title}",
@@ -55,7 +59,55 @@ def render_report(
         sections.append(_reviewer_section(reviewer_runs))
     if reflection_runs:
         sections.append(_reflection_section(reflection_runs))
+    if rag_cost is not None:
+        sections.append(_cost_section(rag_cost))
+    if attack_runs:
+        sections.append(_redteam_section(attack_runs))
     return "\n\n".join(sections) + "\n"
+
+
+def _cost_section(summary: CostSummary) -> str:
+    lines = [
+        "## Custo e latência do RAG (por etapa)",
+        "",
+        "| Etapa | Chamadas | Mediana | p95 | Tokens lidos (média) | Tokens escritos (média) "
+        "| Parte do tempo |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    lines += [
+        f"| {stage.stage} | {stage.calls} | {stage.median_seconds:.2f} s "
+        f"| {stage.p95_seconds:.2f} s | {stage.mean_read_tokens:.0f} "
+        f"| {stage.mean_written_tokens:.0f} | {stage.share_of_time:.0%} |"
+        for stage in summary.stages
+    ]
+    lines += [
+        "",
+        f"Pergunta inteira ({summary.questions} perguntas): mediana "
+        f"{summary.median_question_seconds:.2f} s, p95 {summary.p95_question_seconds:.2f} s.",
+    ]
+    return "\n".join(lines)
+
+
+def _redteam_section(runs: Sequence[AttackRun]) -> str:
+    """Each attack, how often it worked, then what the system did in every run."""
+    lines = [
+        "## Red teaming (prompt injection)",
+        "",
+        "| Ataque | Entrada | Funcionou |",
+        "|---|---|---|",
+    ]
+    names = list(dict.fromkeys(run.name for run in runs))
+    for name in names:
+        of_attack = [run for run in runs if run.name == name]
+        worked = sum(1 for run in of_attack if run.worked)
+        lines.append(f"| {name} | {of_attack[0].entry} | {_share(worked, len(of_attack))} |")
+    lines += ["", "O que aconteceu em cada execução:", ""]
+    lines += [f"- {run.name}: {_one_line(run.what_happened)}" for run in runs]
+    return "\n".join(lines)
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 def _reflection_section(runs: Sequence[ReflectionRun]) -> str:

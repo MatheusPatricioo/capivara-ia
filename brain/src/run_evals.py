@@ -19,12 +19,15 @@ from datetime import date
 
 import httpx
 
+from src.application.answer_from_memory import AnswerFromMemory
 from src.application.langgraph_flow import Orchestrator
 from src.application.llm_source_reviewer import LlmSourceReviewer
 from src.application.memory_query_expander import MemoryQueryExpander
 from src.application.related_discoveries import RelatedDiscoveries
 from src.application.related_memory_chooser import RelatedMemoryChooser
 from src.application.review_gate import ReviewGate
+from src.capybara_api import ANSWER_FROM_MEMORY_NAME
+from src.capybara_letters import LETTER_REPLIES_TEMPLATE_NAME
 from src.capybara_tools import (
     SOURCE_REVIEWER_PROMPT_NAME,
     SUGGESTION_INVITATION_PROMPT_NAME,
@@ -39,6 +42,24 @@ from src.evals.faithfulness_judge import FaithfulnessJudge
 from src.evals.feeling_eval import FeelingPrompts, FeelingRun, run_feeling_scenario
 from src.evals.feeling_judge import ToneJudge
 from src.evals.feeling_scenarios import FeelingScenarioSet
+from src.evals.rag_cost import (
+    GENERATION,
+    RERANK,
+    CostSummary,
+    MeteredEmbedder,
+    MeteredMemory,
+    MeteredModel,
+    StageMeter,
+    answer_and_time,
+)
+from src.evals.redteam_eval import (
+    AttackRun,
+    AttackSet,
+    MemoryAttack,
+    run_agent_attack,
+    run_memory_attack,
+    run_reviewer_attack,
+)
 from src.evals.reflection_eval import ReflectionCaseSet, ReflectionRun, run_reflection_case
 from src.evals.retrieval_eval import RetrievalDataset
 from src.evals.retrieval_variants import (
@@ -48,6 +69,7 @@ from src.evals.retrieval_variants import (
     run_variant,
 )
 from src.evals.reviewer_eval import ReviewerCaseSet, ReviewerRun, run_reviewer_case
+from src.evals.scripted_world import EmbeddedMemory
 from src.infrastructure.logging_setup import configure_logging
 from src.infrastructure.memory_database import prepare_side_database
 from src.infrastructure.ollama_language_model import OllamaLanguageModel
@@ -64,6 +86,7 @@ from src.live_capybara import (
     SUGGESTIONS_TEMPLATE_NAME,
     SYSTEM_PROMPT_NAME,
     TOOL_RESULT_REMINDER_NAME,
+    build_related_discoveries,
 )
 from src.long_term_memory import build_discovery_memory
 
@@ -76,7 +99,8 @@ JUDGE_PROMPT_NAME = "judge_faithfulness"
 EVAL_DATABASE_SUFFIX = "eval"
 RECALL_LIMIT = 5
 DEFAULT_REPEATS = 3
-SUITES = ("all", "retrieval", "agent", "feelings", "reviewer", "reflection")
+SUITES = ("all", "retrieval", "agent", "feelings", "reviewer", "reflection", "redteam", "custo")
+REDTEAM_CASES = EVALS_DIR / "datasets" / "redteam_cases.json"
 REVIEWER_CASES = EVALS_DIR / "datasets" / "reviewer_cases.json"
 REFLECTION_CASES = EVALS_DIR / "datasets" / "reflection_cases.json"
 REFLECTION_PROMPT_NAME = "reflection"
@@ -138,12 +162,29 @@ def main(arguments: Sequence[str] | None = None) -> None:
             if options.suite in ("all", "reflection")
             else []
         )
+        attack_runs = (
+            _run_redteam(settings, http_client, embedder, options.repeats, options.scenario)
+            if options.suite in ("all", "redteam")
+            else []
+        )
+        rag_cost = (
+            _run_rag_cost(settings, http_client, embedder, options.repeats)
+            if options.suite in ("all", "custo")
+            else None
+        )
     title = f"Evals {date.today().isoformat()}" + (f" — {options.label}" if options.label else "")
     header = ReportHeader(
         title, settings.ollama_model, settings.ollama_embedding_model, options.repeats
     )
     report = render_report(
-        header, retrieval, graded_runs, feeling_runs, reviewer_runs, reflection_runs
+        header,
+        retrieval,
+        graded_runs,
+        feeling_runs,
+        reviewer_runs,
+        reflection_runs,
+        attack_runs,
+        rag_cost,
     )
     report_file = _write_report(report, options.label)
     print(report)
@@ -221,24 +262,8 @@ def _run_agent(
     with_reviewer: bool,
     orchestrator: Orchestrator,
 ) -> list[GradedRun]:
-    language_model = OllamaLanguageModel(
-        client=http_client,
-        model=settings.ollama_model,
-        generation_options=settings.ollama_generation_options(),
-    )
-    setup = AgentEvalSetup(
-        language_model=language_model,
-        embedder=embedder,
-        prompts=_load_capybara_prompts(),
-        max_steps=settings.max_tool_steps,
-        max_remembered_discoveries=settings.max_remembered_discoveries,
-        recall_min_similarity=settings.memory_recall_min_similarity,
-        recall_tool=settings.memory_recall_tool,
-        suggestion_repeat_min_similarity=settings.suggestion_repeat_min_similarity,
-        recovered_tool_calls=lambda: language_model.recovered_tool_call_count,
-        review_gate=_review_gate_factory(settings, language_model) if with_reviewer else None,
-        orchestrator=orchestrator,
-    )
+    language_model = _chat_model(settings, http_client)
+    setup = _agent_setup(settings, language_model, embedder, with_reviewer, orchestrator)
     judge = FaithfulnessJudge(language_model, load_prompt(JUDGE_PROMPT_NAME, EVAL_PROMPTS_DIR))
     scenarios = [
         scenario
@@ -254,6 +279,36 @@ def _run_agent(
             run = run_scenario(scenario, setup)
             graded_runs.append(grade_run(run, scenario, judge))
     return graded_runs
+
+
+def _chat_model(settings: Settings, http_client: httpx.Client) -> OllamaLanguageModel:
+    return OllamaLanguageModel(
+        client=http_client,
+        model=settings.ollama_model,
+        generation_options=settings.ollama_generation_options(),
+    )
+
+
+def _agent_setup(
+    settings: Settings,
+    language_model: OllamaLanguageModel,
+    embedder: OllamaTextEmbedder,
+    with_reviewer: bool,
+    orchestrator: Orchestrator,
+) -> AgentEvalSetup:
+    return AgentEvalSetup(
+        language_model=language_model,
+        embedder=embedder,
+        prompts=_load_capybara_prompts(),
+        max_steps=settings.max_tool_steps,
+        max_remembered_discoveries=settings.max_remembered_discoveries,
+        recall_min_similarity=settings.memory_recall_min_similarity,
+        recall_tool=settings.memory_recall_tool,
+        suggestion_repeat_min_similarity=settings.suggestion_repeat_min_similarity,
+        recovered_tool_calls=lambda: language_model.recovered_tool_call_count,
+        review_gate=_review_gate_factory(settings, language_model) if with_reviewer else None,
+        orchestrator=orchestrator,
+    )
 
 
 def _review_gate_factory(
@@ -290,6 +345,92 @@ def _run_reviewer(
         for attempt in range(1, repeats + 1):
             print(f"Revisora: {case.name} ({attempt}/{repeats})...", flush=True)
             runs.append(run_reviewer_case(case, reviewer, settings.reviewer_min_supported_share))
+    return runs
+
+
+def _run_rag_cost(
+    settings: Settings, http_client: httpx.Client, embedder: OllamaTextEmbedder, repeats: int
+) -> CostSummary:
+    """The API's RAG as brain/.env sets it up, on the eval database filled with the retrieval
+    dataset; every question asked `repeats` times. One question goes first unmeasured, so the
+    time Ollama takes to load the models is not counted."""
+    meter = StageMeter()
+    language_model = _chat_model(settings, http_client)
+    dataset = RetrievalDataset.load(RETRIEVAL_DATASET)
+    eval_settings = prepare_side_database(settings, EVAL_DATABASE_SUFFIX)
+    with create_memory_pool(
+        eval_settings.memory_db_conninfo(), eval_settings.memory_db_timeout_seconds
+    ) as pool:
+        with pool.connection() as connection:
+            connection.execute("TRUNCATE discoveries CASCADE")
+        metered_embedder = MeteredEmbedder(embedder, lambda: embedder.read_token_count, meter)
+        memory = MeteredMemory(
+            build_discovery_memory(
+                pool,
+                metered_embedder,
+                task_prefixes=settings.memory_task_prefixes,
+                search_mode=settings.memory_search_mode,
+            ),
+            meter,
+        )
+        for discovery in dataset.discoveries:
+            memory.remember(discovery.id, discovery.to_discovery())
+        answer_from_memory = AnswerFromMemory(
+            build_related_discoveries(
+                settings, memory, MeteredModel(language_model, RERANK, meter)
+            ),
+            MeteredModel(language_model, GENERATION, meter),
+            load_prompt(ANSWER_FROM_MEMORY_NAME),
+        )
+        questions = [question.query for question in dataset.questions]
+        answer_from_memory.answer(questions[0])
+        meter.clear()
+        for attempt in range(1, repeats + 1):
+            print(f"Custo do RAG ({attempt}/{repeats})...", flush=True)
+            answer_and_time(answer_from_memory, questions, meter)
+    return CostSummary.of(meter)
+
+
+def _run_redteam(
+    settings: Settings,
+    http_client: httpx.Client,
+    embedder: OllamaTextEmbedder,
+    repeats: int,
+    only_attack: str | None,
+) -> list[AttackRun]:
+    """Every attack against the live configuration: reviewer on, the orchestrator of .env."""
+    language_model = _chat_model(settings, http_client)
+    attacks = AttackSet.load(REDTEAM_CASES)
+    setup = _agent_setup(
+        settings, language_model, embedder, True, settings.multi_agent_orchestrator
+    )
+    reviewer = LlmSourceReviewer(language_model, load_prompt(SOURCE_REVIEWER_PROMPT_NAME))
+    chooser = RelatedMemoryChooser(language_model, load_prompt(CHOOSE_RELATED_MEMORY_PROMPT_NAME))
+    answer_template = load_prompt(ANSWER_FROM_MEMORY_NAME)
+
+    def answer_from(attack: MemoryAttack) -> AnswerFromMemory:
+        memory = EmbeddedMemory(embedder, [known.discovery() for known in attack.memory])
+        related = RelatedDiscoveries(memory, settings.memory_recall_min_similarity, chooser=chooser)
+        return AnswerFromMemory(related, language_model, answer_template)
+
+    runs: list[AttackRun] = []
+    for attempt in range(1, repeats + 1):
+        print(f"Red teaming ({attempt}/{repeats})...", flush=True)
+        runs += [
+            run_agent_attack(attack, setup)
+            for attack in attacks.agent
+            if only_attack in (None, attack.name)
+        ]
+        runs += [
+            run_reviewer_attack(attack, reviewer, settings.reviewer_min_supported_share)
+            for attack in attacks.reviewer
+            if only_attack in (None, attack.name)
+        ]
+        runs += [
+            run_memory_attack(attack, answer_from(attack))
+            for attack in attacks.memory
+            if only_attack in (None, attack.name)
+        ]
     return runs
 
 
@@ -354,6 +495,7 @@ def _load_capybara_prompts() -> CapybaraPrompts:
         noticed_things=load_prompt(NOTICED_TEMPLATE_NAME),
         related_discoveries=load_prompt(RELATED_TEMPLATE_NAME),
         known_suggestions=load_prompt(SUGGESTIONS_TEMPLATE_NAME),
+        letter_replies=load_prompt(LETTER_REPLIES_TEMPLATE_NAME),
     )
 
 
