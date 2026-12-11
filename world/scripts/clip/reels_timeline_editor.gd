@@ -5,14 +5,15 @@ extends CanvasLayer
 ## preview on top (a click plays or pauses), a toolbar, and the timeline with the videos,
 ## the narration and the music on one clock. "+ Vídeo" joins a video at the end and
 ## "+ Narração" a recording (a narration recorded bit by bit is several); dragging
-## a block's edge cuts it; "✂ Dividir" cuts the block under the cursor in two; "🗑" takes
+## a block's edge cuts it, and dragging its middle moves it to another place on its track;
+## "✂ Dividir" cuts the block under the cursor in two; "🗑" takes
 ## the selected block out; "Completar" joins just the video the narration still needs.
 ## ▶ plays it all live from the light copies (ReelsTimelinePlayer). "Prévia final"
 ## renders it as the take will be (no captions yet); "Importar e legendar" hands it to the
 ## studio, which makes the take and captions it.
 ##
 ## Keys, while nothing is being typed: Space plays or pauses, S splits, Delete takes the
-## selected block out, Esc closes.
+## selected block out, Alt+←/→ moves it one place, Esc closes.
 
 signal import_requested(choice: ReelsImportChoice)
 
@@ -141,6 +142,10 @@ func _input(event: InputEvent) -> void:
 				_on_split_pressed()
 			KEY_DELETE:
 				_on_remove_pressed()
+			KEY_LEFT when key_event.alt_pressed:
+				_timeline.move_selected_clip(-1)
+			KEY_RIGHT when key_event.alt_pressed:
+				_timeline.move_selected_clip(1)
 	get_viewport().set_input_as_handled()
 
 
