@@ -35,3 +35,7 @@ CLAUDE.md
 
 # Her creator's take scripts (roteiro.exemplo.txt is the shared example)
 roteiro.txt
+
+# LoRA experiment: pairs built from her local discoveries, checkpoints and the adapter
+/brain/experiments/lora/data/
+/brain/experiments/lora/output/

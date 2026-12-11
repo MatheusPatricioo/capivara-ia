@@ -136,6 +136,7 @@ As teclas funcionam com ou sem o modo Reels, mas não enquanto você digita no c
 | [Multiagente](docs/multiagente.md) | Pesquisadora, revisora e artista: o fluxo, como a revisora decide e o que os evals mediram |
 | [Multiagente em LangGraph](docs/multiagente-langgraph.md) | O mesmo fluxo como grafo, ao lado do nativo, e os dois comparados nos evals |
 | [Red teaming e custo](docs/red-teaming-e-custo.md) | Ataques de prompt injection e o que o sistema faz; latência e tokens por etapa do RAG |
+| [Fine-tuning com LoRA](docs/fine-tuning.md) | Um 0,5B ajustado para a reescrita da busca, comparado ao 7b, e quando usar prompt, RAG ou fine-tuning |
 | [API HTTP do RAG](docs/api.md) | O endpoint `POST /ask`: como rodar, entrada, saída, erros e limites |
 | [Deploy da API](docs/deploy.md) | A imagem Docker, o serviço no compose, as variáveis de ambiente e como subir num servidor |
 | [Servidor MCP](docs/mcp.md) | As ferramentas e o recurso que ela expõe, como ligar no Claude Code e a segurança |
@@ -151,7 +152,7 @@ Feitos um de cada vez, cada um com testes e evals:
 2. ~~**Deploy:** Dockerfile e serviço no `compose.yaml` para a API, com variáveis de ambiente, healthcheck e logs, pronto para qualquer servidor com Docker ([deploy](docs/deploy.md)).~~ Feito.
 3. ~~**Multiagente em LangGraph:** o fluxo pesquisadora → revisora → artista refeito em LangGraph, convivendo com o fluxo nativo, e os dois comparados nos mesmos evals ([comparação](docs/multiagente-langgraph.md)).~~ Feito.
 4. ~~**Red teaming, custo e latência:** casos de prompt injection (numa página, numa descoberta, numa carta) e o que o sistema faz em cada um; latência e tokens medidos por etapa do RAG, e onde cortar primeiro se a conta triplicasse ([red teaming e custo](docs/red-teaming-e-custo.md)).~~ Feito.
-5. **Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning.
+5. ~~**Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning ([fine-tuning](docs/fine-tuning.md)).~~ Feito.
 
 ## Status
 

@@ -43,6 +43,16 @@ voice = [
     "piper-tts",
     "sounddevice",
 ]
+# The LoRA experiment (brain/experiments/lora, see docs/fine-tuning.md); the core never
+# imports it. Install the CUDA torch first: pip install torch --index-url
+# https://download.pytorch.org/whl/cu126
+finetune = [
+    "datasets",
+    "peft",
+    "torch",
+    "transformers",
+    "trl",
+]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -79,7 +89,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["src", "tests"]
+known-first-party = ["src", "tests", "experiments"]
 
 [tool.mypy]
 python_version = "3.12"
