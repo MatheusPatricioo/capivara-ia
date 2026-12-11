@@ -4,6 +4,10 @@ O mesmo fluxo de [Multiagente](multiagente.md) (pesquisadora, revisora de fontes
 
 Os papéis, prompts, ferramentas e checagens são os mesmos. Muda só **quem decide o próximo passo**: no nativo, laços e `if` em Python; no LangGraph, as arestas do grafo.
 
+<p align="center">
+      <img src="media/capivarinha-multiagente.gif" alt="Multiagente: pesquisadora, revisora e artista" width="720">
+</p>
+
 ## Os dois grafos
 
 **O turno da pesquisadora** (`GraphConversation`): ela pensa, as ferramentas rodam, e o grafo volta para ela até que responda sem chamar ferramenta ou acabem os passos (`MAX_TOOL_STEPS`).
