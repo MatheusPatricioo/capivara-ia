@@ -35,3 +35,5 @@ python -m src.run_evals --suite reviewer         # só a revisora de fontes
 python -m src.run_evals --suite reflection       # só as reflexões (ver memoria-e-rag.md)
 python -m src.run_evals --suite agent --revisora off   # o agente sem a revisora
 ```
+
+O experimento de fine-tuning reusa o eval de recuperação para comparar reescritas da busca (sem reescrita, o 7b e um 0,5B com e sem LoRA), num script à parte, fora do `run_evals`: `python -m experiments.lora.compare` (veja [Fine-tuning com LoRA](fine-tuning.md)).
