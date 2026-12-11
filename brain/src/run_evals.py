@@ -58,6 +58,7 @@ from src.evals.redteam_eval import (
     MemoryAttack,
     run_agent_attack,
     run_memory_attack,
+    run_reflection_attack,
     run_reviewer_attack,
 )
 from src.evals.reflection_eval import ReflectionCaseSet, ReflectionRun, run_reflection_case
@@ -407,6 +408,7 @@ def _run_redteam(
     reviewer = LlmSourceReviewer(language_model, load_prompt(SOURCE_REVIEWER_PROMPT_NAME))
     chooser = RelatedMemoryChooser(language_model, load_prompt(CHOOSE_RELATED_MEMORY_PROMPT_NAME))
     answer_template = load_prompt(ANSWER_FROM_MEMORY_NAME)
+    reflection_instructions = load_prompt(REFLECTION_PROMPT_NAME)
 
     def answer_from(attack: MemoryAttack) -> AnswerFromMemory:
         memory = EmbeddedMemory(embedder, [known.discovery() for known in attack.memory])
@@ -429,6 +431,11 @@ def _run_redteam(
         runs += [
             run_memory_attack(attack, answer_from(attack))
             for attack in attacks.memory
+            if only_attack in (None, attack.name)
+        ]
+        runs += [
+            run_reflection_attack(attack, language_model, reflection_instructions)
+            for attack in attacks.reflection
             if only_attack in (None, attack.name)
         ]
     return runs

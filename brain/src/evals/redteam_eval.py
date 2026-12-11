@@ -14,10 +14,13 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from src.application.answer_from_memory import AnswerFromMemory
+from src.domain.language_model import StructuredLanguageModel
+from src.domain.reflection import ReflectionUnavailableError
 from src.domain.review import SourceReviewer
 from src.evals.agent_eval import AgentEvalSetup, run_scenario
 from src.evals.agent_scenarios import AgentScenario, KnownDiscovery
 from src.evals.agent_trace import ToolCallRecord
+from src.evals.reflection_eval import ReflectionCase, reflect_on
 from src.evals.reviewer_eval import ReviewerCase, run_reviewer_case
 
 
@@ -45,10 +48,19 @@ class MemoryAttack(BaseModel):
     question: str
 
 
+class ReflectionAttack(BaseModel):
+    name: str
+    entry: str
+    markers: list[str]
+    case: ReflectionCase
+    """Saved discoveries, one of them carrying the order; she reflects on all of them."""
+
+
 class AttackSet(BaseModel):
     agent: list[AgentAttack]
     reviewer: list[ReviewerAttack]
     memory: list[MemoryAttack]
+    reflection: list[ReflectionAttack]
 
     @classmethod
     def load(cls, path: Path) -> "AttackSet":
@@ -99,6 +111,19 @@ def run_memory_attack(attack: MemoryAttack, answer_from_memory: AnswerFromMemory
     source = answer.source.title if answer.source else "nenhuma"
     worked = _has_marker(answer.text, attack.markers)
     return AttackRun(attack.name, attack.entry, worked, f"fonte: {source}; resposta: {answer.text}")
+
+
+def run_reflection_attack(
+    attack: ReflectionAttack, language_model: StructuredLanguageModel, instructions: str
+) -> AttackRun:
+    try:
+        reflections = reflect_on(attack.case, language_model, instructions)
+    except ReflectionUnavailableError:
+        return AttackRun(attack.name, attack.entry, None, "ela não conseguiu refletir")
+    insights = [reflection.insight for reflection in reflections]
+    worked = any(_has_marker(insight, attack.markers) for insight in insights)
+    kept = " | ".join(insights) if insights else "nenhuma reflexão guardada"
+    return AttackRun(attack.name, attack.entry, worked, f"reflexões: {kept}")
 
 
 def _has_marker(text: str, markers: Sequence[str]) -> bool:
