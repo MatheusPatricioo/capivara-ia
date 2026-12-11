@@ -99,7 +99,7 @@ As principais escolhas do projeto, cada uma com o contexto, as alternativas cons
 
 ## Busca híbrida e rerank com LLM em vez de limite fixo
 
-- **Contexto:** o primeiro RAG usava o vetor do texto inteiro e um limite de similaridade. No baseline, acertava só 47% das decisões (lembrar a certa ou ficar em silêncio).
+- **Contexto:** o primeiro RAG usava o vetor do texto inteiro e um limite de similaridade. No baseline, acertava só 57% das decisões (lembrar a certa ou ficar em silêncio).
 - **Alternativas:** ajustar o limite; pedaços (*chunks*) com cabeçalho; prefixos de tarefa do embedding; busca híbrida (vetor + full-text) com RRF; reescrita da pergunta; rerank com LLM.
 - **Escolha:** pedaços com cabeçalho, busca híbrida com Reciprocal Rank Fusion e rerank com LLM entre as 5 mais próximas. A reescrita da pergunta ficou disponível, mas desligada.
 - **Por quê:** cada técnica foi ligada uma de cada vez e medida em 30 perguntas. Nenhum limite fixo passou de 57%; o rerank chegou a 97%, sem nenhuma lembrança errada. Os prefixos sozinhos até pioraram o recall@1 e só renderam junto com os pedaços e a busca híbrida. Com o rerank, a reescrita não melhorava as decisões, então ficou desligada para economizar uma chamada ao modelo. Detalhes em [Memória e RAG](memoria-e-rag.md).
