@@ -25,10 +25,8 @@ O loop do agente, em Python 3.12, seguindo arquitetura em camadas (`domain` → 
 - **Servidor WebSocket** (biblioteca `websockets`): recebe o estado do mundo e envia as ações decididas. As mensagens seguem o contrato de `docs/protocol/`.
 - **Tool calling nativo**: um único schema Pydantic descreve as ferramentas; o LLM (`qwen2.5:7b`) decide quando chamá-las.
 - **Interface `LanguageModel`** no domínio: o adaptador Ollama fica na infraestrutura e pode ser trocado sem tocar nas regras.
-- **Entradas**: `live_capybara.py` (modo ao vivo, com o mundo), `chat_with_capybara.py` (chat no terminal, com `--voz` para falar e ouvir), `capybara_mcp.py` (servidor MCP), `load_discoveries_into_memory.py` (carrega as descobertas na memória de longo prazo) e `run_evals.py` (avaliações).
+- **Entradas**: `live_capybara.py` (modo ao vivo, com o mundo), `chat_with_capybara.py` (chat no terminal, com `--voz` para falar e ouvir), `capybara_mcp.py` (servidor MCP), `capybara_api.py` (API HTTP do RAG, em FastAPI), `load_discoveries_into_memory.py` (carrega as descobertas na memória de longo prazo) e `run_evals.py` (avaliações).
 - **Voz local (opcional)**: Piper ou Kokoro para falar (TTS) e faster-whisper para ouvir (STT), offline.
-
-> Observação: o cérebro não usa FastAPI — o servidor é WebSocket puro (biblioteca `websockets`), conforme o `pyproject.toml` e o README.
 
 ### LLM — Ollama (local)
 
@@ -59,6 +57,10 @@ Ferramentas:
 
 Também há um **recurso** por descoberta (`discovery://{arquivo}`) para clientes que anexam recursos ao contexto. Segurança: ferramentas marcadas `readOnlyHint`; a leitura fica presa à pasta de descobertas (recusa `..`, caminhos absolutos e bytes nulos); limites de quantidade por ferramenta. O servidor abre mesmo com o PostgreSQL desligado — só `search_memory` fica indisponível.
 
+### API HTTP do RAG — FastAPI
+
+O RAG exposto por HTTP ([api.md](api.md)): `POST /ask` recebe uma pergunta e devolve a resposta tirada das descobertas, com a fonte citada, pelo mesmo pipeline de busca híbrida e rerank. Entrada e saída validadas por Pydantic; sem descoberta relevante, o modelo nem é chamado, para a resposta nunca sair do conhecimento prévio. Sobe num container com healthcheck e logs ([deploy.md](deploy.md)), pronto para qualquer servidor com Docker.
+
 ### Observabilidade — Langfuse (opcional, local)
 
 Cada ciclo, chamada ao modelo e ferramenta vira um trace OpenTelemetry, enviado por OTLP para um Langfuse local em Docker ([observabilidade.md](observabilidade.md)). Desligado por padrão (`TRACING_ENABLED=true` no `brain/.env`).
@@ -75,7 +77,7 @@ A escrita de cada descoberta passa por três papéis ([multiagente.md](multiagen
 2. **Revisora de fontes**: separa o resumo em afirmações e copia o trecho exato da fonte citada para cada uma; o código confere se a citação existe (ignorando maiúsculas, acentos e pontuação). Aprova quando pelo menos 60% das afirmações têm citação (`REVIEWER_MIN_SUPPORTED_SHARE`, padrão `0.6`); depois de 2 recusas (`REVIEWER_MAX_ROUNDS`), não salva.
 3. **Artista**: depois da aprovação, escolhe um rabisco do Quick, Draw! (por retrieve + rerank) e redesenha.
 
-Nos traces do Langfuse, os papéis aparecem como spans `capivara` (ciclo), `revisora` e `artista`. Nos evals, a revisora elevou as descobertas fiéis de 55% para 88% e as afirmações com citação de 85% para 98%.
+Nos traces do Langfuse, os papéis aparecem como spans `capivara` (ciclo), `revisora` e `artista`. Nos evals, a revisora elevou as descobertas fiéis de 55% para 88% e as afirmações com citação de 85% para 98%. O mesmo fluxo também existe como grafo em LangGraph, ao lado do nativo, e os dois foram comparados nos mesmos evals ([multiagente-langgraph.md](multiagente-langgraph.md)): empate prático, com o LangGraph mais fiel nas citações e o nativo um pouco à frente no passe geral.
 
 ### Sistema emocional
 
@@ -90,7 +92,7 @@ O ciclo do agente é **perceber → decidir → agir → aprender**:
 3. **Agir**: executa as ferramentas (buscar na web, salvar descoberta, desenhar, falar) e envia as ações ao mundo (Godot) pelo WebSocket.
 4. **Aprender**: salva descobertas (Markdown + PNG) e registra na memória de longo prazo (PostgreSQL/pgvector); o próximo ciclo pode lembrar via RAG.
 
-Guardrails no código: limite de passos por ciclo e de tokens por hora; ferramentas presas à pasta de descobertas; busca repetida e fonte inventada são recusadas.
+Guardrails no código: limite de passos por ciclo e de tokens por hora; ferramentas presas à pasta de descobertas; busca repetida e fonte inventada são recusadas. Conteúdo da web entra como dado, nunca como instrução: sentenças que dão ordem ao modelo são removidas e reflexões com ordem ou link são descartadas antes de salvar, medido por uma suíte de red teaming que também mede custo e latência por etapa do RAG ([red-teaming-e-custo.md](red-teaming-e-custo.md)).
 
 ## Estrutura do repositório
 
@@ -102,7 +104,7 @@ capivara-ia/
 │   │   ├── application/    # casos de uso e orquestração
 │   │   ├── infrastructure/ # adaptadores (Ollama, PostgreSQL, WebSocket, telemetry)
 │   │   ├── evals/          # avaliações (LLM-as-judge)
-│   │   ├── live_capybara.py, chat_with_capybara.py, capybara_mcp.py
+│   │   ├── live_capybara.py, chat_with_capybara.py, capybara_mcp.py, capybara_api.py
 │   │   ├── load_discoveries_into_memory.py, long_term_memory.py
 │   │   └── capybara_heart.py, capybara_diary.py, capybara_letters.py
 │   ├── prompts/            # prompts do agente
@@ -114,13 +116,15 @@ capivara-ia/
 ├── world/                  # mundo 3D (Godot 4, GDScript)
 ├── docs/                   # documentação
 │   ├── como-rodar.md, memoria-e-rag.md, mcp.md, observabilidade.md
-│   ├── multiagente.md, evals.md, decisoes.md, vida-emocional.md
-│   ├── desenhos.md, roadmap.md, sugestoes.md
+│   ├── multiagente.md, multiagente-langgraph.md, evals.md, decisoes.md
+│   ├── vida-emocional.md, desenhos.md, roadmap.md, sugestoes.md
+│   ├── api.md, deploy.md, red-teaming-e-custo.md, fine-tuning.md
+│   ├── arquitetura.md, media/  # diagramas e GIFs
 │   └── protocol/           # contrato WebSocket (JSON Schema)
 ├── tools/
 ├── studio/
 ├── observability/
-├── compose.yaml            # PostgreSQL (memória de longo prazo)
+├── compose.yaml            # PostgreSQL (memória) e API do RAG (perfil rag-api)
 ├── compose.observability.yaml # Langfuse (opcional)
 ├── start.ps1               # sobe tudo no Windows
 └── pyproject.toml
@@ -172,6 +176,11 @@ A CI (`.github/workflows/ci.yml`) roda os mesmos passos.
 - [mcp.md](mcp.md) — servidor MCP
 - [observabilidade.md](observabilidade.md) — traces no Langfuse
 - [multiagente.md](multiagente.md) — pesquisadora, revisora e artista
+- [multiagente-langgraph.md](multiagente-langgraph.md) — o mesmo fluxo em LangGraph, comparado nos evals
+- [api.md](api.md) — API HTTP do RAG (FastAPI)
+- [deploy.md](deploy.md) — imagem Docker e serviço da API
+- [red-teaming-e-custo.md](red-teaming-e-custo.md) — defesa contra prompt injection, custo e latência
+- [fine-tuning.md](fine-tuning.md) — experimento de LoRA e quando usar cada técnica
 - [evals.md](evals.md) — avaliações
 - [decisoes.md](decisoes.md) — decisões técnicas
 - [protocol/](protocol/) — contrato WebSocket
