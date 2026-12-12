@@ -4,16 +4,10 @@
 
 **Uma capivara com cérebro de IA que vive num mundinho 3D: pesquisa na internet sozinha, rabisca o que descobre, sente saudade e conversa em voz alta. Tudo local e gratuito.**
 
-<!-- GIF da capivara: tire o comentário quando o arquivo estiver em docs/media/
-<p align="center">
-  <img src="docs/media/capivara.gif" alt="A capivara indo até o computador para pesquisar" width="720">
-</p>
--->
-
 ## Destaques técnicos
 
 - **Tool calling** nativo, com os argumentos validados por um schema Pydantic só, o mesmo que vai para o modelo ([decisão](docs/decisoes.md#tool-calling-nativo-com-um-schema-pydantic-só)).
-- **RAG com pgvector:** busca híbrida (vetor + full-text) com RRF e rerank com LLM; decisões certas de 57% para 97% ([memória e RAG](docs/memoria-e-rag.md)).
+- **RAG com pgvector:** busca híbrida (vetor + full-text) com RRF e rerank com LLM; decisões certas de 47% para 97% ([memória e RAG](docs/memoria-e-rag.md)).
 - **Evals com LLM-as-judge:** recall@k e MRR no RAG, regras do agente e fidelidade com citação conferida no código ([evals](docs/evals.md)).
 - **Guardrails no código:** limite de passos por ciclo e de tokens por hora, ferramentas presas à pasta de descobertas, busca repetida e fonte inventada recusadas ([decisão](docs/decisoes.md#guardrails-no-código-não-só-no-prompt)).
 - **Observabilidade com OpenTelemetry:** cada ciclo, chamada ao modelo (prompt, resposta, tokens, tempo) e ferramenta vira um trace, visto num Langfuse local, com a versão dos prompts em cada trace ([observabilidade](docs/observabilidade.md)).
@@ -156,11 +150,13 @@ Feitos um de cada vez, cada um com testes e evals:
 4. ~~**Red teaming, custo e latência:** casos de prompt injection (numa página, numa descoberta, numa carta) e o que o sistema faz em cada um; latência e tokens medidos por etapa do RAG, e onde cortar primeiro se a conta triplicasse ([red teaming e custo](docs/red-teaming-e-custo.md)).~~ Feito.
 5. ~~**Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning ([fine-tuning](docs/fine-tuning.md)).~~ Feito.
 
+Na fila, do [roadmap](docs/roadmap.md): visão e desenhos inéditos com Sketch-RNN, aviso no celular por webhook, publicação programada dela e emergências no mundo (ela aprende a apagar o incêndio sozinha).
+
 ## Status
 
 🚧 Em desenvolvimento ativo. O que já funciona e os próximos passos estão em [Roadmap e status](docs/roadmap.md).
- 
-  link do projeto no instagram: https://www.instagram.com/capivarinha.exe/
+
+📸 Acompanhe a capivara no Instagram: [@capivarinha.exe](https://www.instagram.com/capivarinha.exe/)
 
 ## Créditos
 
