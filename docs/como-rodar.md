@@ -257,9 +257,9 @@ Na raiz do projeto:
 
 ```bash
 pytest
-ruff check .
+ruff check --extend-select S .   # S: regras de segurança
 ruff format --check .   # sem --check, formata os arquivos
-mypy brain/src
+mypy
 ```
 
 Os testes nunca chamam o LLM nem a internet de verdade: usam fakes. Os testes marcados com `database` usam o PostgreSQL do Docker, num banco separado (`<MEMORY_DB_NAME>_test`, criado sozinho), então nunca tocam na memória real. Com o banco desligado, eles são pulados com uma dica de como ligar. Para deixá-los de fora:
@@ -268,6 +268,6 @@ Os testes nunca chamam o LLM nem a internet de verdade: usam fakes. Os testes ma
 pytest -m "not database"
 ```
 
-A cada push e pull request, o GitHub Actions (`.github/workflows/ci.yml`) roda `ruff`, `mypy` e a suíte inteira, com um PostgreSQL + pgvector de verdade como serviço, então os testes de `database` também rodam lá.
+A cada push e pull request, o GitHub Actions (`.github/workflows/ci.yml`) roda `ruff`, `mypy`, as checagens de segurança do [`ci-templates`](https://github.com/MatheusPatricioo/ci-templates) e a suíte inteira, com um PostgreSQL + pgvector de verdade como serviço, então os testes de `database` também rodam lá.
 
 Para medir o comportamento com o modelo de verdade, veja [Rodar os evals](evals.md#rodar-os-evals).

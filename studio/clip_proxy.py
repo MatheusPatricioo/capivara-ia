@@ -36,7 +36,8 @@ def proxy_folder(video_path: Path, cache_dir: Path) -> Path:
     """The video's own folder in the cache, named after the video as it is now."""
     status = video_path.stat()
     identity = f"{video_path.resolve()}|{status.st_size}|{status.st_mtime_ns}"
-    key = hashlib.sha1(identity.encode("utf-8")).hexdigest()[:KEY_LENGTH]
+    digest = hashlib.sha1(identity.encode("utf-8"), usedforsecurity=False).hexdigest()
+    key = digest[:KEY_LENGTH]
     return cache_dir / key
 
 

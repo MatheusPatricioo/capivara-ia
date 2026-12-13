@@ -88,10 +88,23 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+# CI also turns on the security rules (S), with --extend-select: only per-file-ignores and noqa
+# can silence them, the global ignore list cannot.
+[tool.ruff.lint.per-file-ignores]
+# Tests check with assert, use made-up passwords and seed the randomness.
+"brain/tests/**" = ["S101", "S105"]
+# Randomness here is her mood and her drawing hand, never a secret.
+"brain/**" = ["S311"]
+# The tests check with assert; elsewhere it only tells mypy that a value is not None.
+"studio/**" = ["S101"]
+# ffmpeg gets its arguments as a list, without a shell.
+"studio/ffmpeg_tools.py" = ["S603"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["src", "tests", "experiments"]
 
 [tool.mypy]
+files = ["brain/src", "studio"]
 python_version = "3.12"
 strict = true
 
