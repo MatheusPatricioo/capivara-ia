@@ -1,6 +1,8 @@
-# Runs the brain's quality checks on every push and pull request:
-# lint and format (ruff), types (mypy strict) and the whole test suite, including the tests
-# marked "database", against a real PostgreSQL + pgvector started as a service.
+# Runs on every push to main and pull request:
+# - the shared checks of ci-templates: secrets, insecure code, vulnerable dependencies and the
+#   API image, lint (ruff) and types (mypy strict);
+# - the format (ruff) and the whole test suite, including the tests marked "database", against
+#   a real PostgreSQL + pgvector started as a service.
 name: CI
 
 on:
@@ -8,7 +10,27 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  security:
+    uses: MatheusPatricioo/ci-templates/.github/workflows/security.yml@v1
+    with:
+      dockerfile: Dockerfile
+
+  python:
+    uses: MatheusPatricioo/ci-templates/.github/workflows/python.yml@v1
+    with:
+      python-version: "3.12"
+      install-command: pip install --group dev ".[voice]"
+      # The tests need PostgreSQL, so they run in the job below.
+      test-command: ""
+      # orjson 3.13.0, without a fixed version yet. The brain never calls it: only the client
+      # of langgraph-sdk does, for a remote LangGraph server, and mypy, for its own cache.
+      # Remove these as soon as a fixed orjson is released.
+      pip-audit-ignore: PYSEC-2026-4403 PYSEC-2026-4404 PYSEC-2026-4405 PYSEC-2026-4406
+
   brain:
     runs-on: ubuntu-latest
 
@@ -50,14 +72,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install --group dev ".[voice]"
 
-      - name: Lint
-        run: ruff check .
-
       - name: Format
         run: ruff format --check .
-
-      - name: Type check
-        run: mypy brain/src studio
 
       - name: Tests
         run: pytest

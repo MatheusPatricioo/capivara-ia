@@ -162,12 +162,12 @@ Testes e qualidade:
 
 ```bash
 pytest
-ruff check
+ruff check --extend-select S
 ruff format --check
-mypy brain/src
+mypy
 ```
 
-A CI (`.github/workflows/ci.yml`) roda os mesmos passos.
+A CI (`.github/workflows/ci.yml`) roda os mesmos passos e as checagens de segurança do [`ci-templates`](https://github.com/MatheusPatricioo/ci-templates).
 
 ## Documentação relacionada
 
