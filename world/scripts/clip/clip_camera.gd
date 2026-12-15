@@ -38,6 +38,9 @@ const COMPANION_DISTANCE_SCALE: float = 0.75
 const COMPANION_HEIGHT_SCALE: float = 0.55
 ## Extra meters back, per meter between the two, so both fit in a two-shot.
 const TWO_SHOT_ROOM_PER_METER: float = 1.1
+## With both in the picture, a wider detour would line them up, one hiding the other: past
+## this many degrees the camera comes closer instead.
+const TWO_SHOT_MAX_DETOUR_DEGREES: float = 35.0
 
 ## How quickly the camera catches up with her position. Higher follows tighter.
 @export var follow_sharpness: float = 6.0
@@ -312,9 +315,19 @@ func _subject_distance() -> float:
 		return _shot.distance
 	var to_cub: Vector3 = _companion.global_position - _target.global_position
 	var gap: float = Vector2(to_cub.x, to_cub.z).length()
-	var both_in_picture: float = 1.0 - absf(2.0 * _companion_share - 1.0)
+	var both_in_picture: float = _both_in_picture()
 	var closer: float = lerpf(1.0, COMPANION_DISTANCE_SCALE, _cub_alone())
 	return _shot.distance * closer + gap * TWO_SHOT_ROOM_PER_METER * both_in_picture
+
+
+## True when something in the way keeps the camera too close for the two of them.
+func is_two_shot_blocked() -> bool:
+	return _both_in_picture() > 0.5 and _distance < _subject_distance() * clear_fraction
+
+
+## 1 on the two-shot, falling to 0 on either of them alone.
+func _both_in_picture() -> float:
+	return 1.0 - absf(2.0 * _companion_share - 1.0)
 
 
 ## 0 up to the two-shot, rising to 1 on the cub alone.
@@ -352,14 +365,27 @@ func _desired_yaw() -> float:
 
 func _desired_yaw_for(shot: ClipShot) -> float:
 	var front: Vector3 = _target.facing_direction()
+	var side_angle: float = side * deg_to_rad(shot.yaw_degrees)
 	if _companion_share > 0.0:
 		var blended: Vector3 = front.lerp(_companion.facing_direction(), _companion_share)
 		if blended.length() > 0.1:
 			front = blended.normalized()
+		# Both in the picture: turned toward square on to the line between them, so neither
+		# hides the other; only halfway, so in a narrow vertical picture one stands a little
+		# behind the other instead of both side by side, out of its edges.
+		var to_cub: Vector3 = _companion.global_position - _target.global_position
+		to_cub.y = 0.0
+		var both_in_picture: float = _both_in_picture()
+		if to_cub.length() > 0.3 and both_in_picture > 0.0:
+			var across: Vector3 = Vector3(-to_cub.z, 0.0, to_cub.x).normalized()
+			if across.dot(front) < 0.0:
+				across = -across
+			front = front.slerp(across, both_in_picture * 0.5)
+			side_angle *= 1.0 - both_in_picture * 0.5
 	if _has_focus:
 		var to_focus: Vector3 = _focus_point - _target.global_position
 		front = Vector3(to_focus.x, 0.0, to_focus.z).normalized()
-	return atan2(front.x, front.z) + side * deg_to_rad(shot.yaw_degrees)
+	return atan2(front.x, front.z) + side_angle
 
 
 func _direction_to_camera(yaw: float) -> Vector3:
@@ -372,15 +398,19 @@ func _direction_to_camera(yaw: float) -> Vector3:
 ## clears (swinging fast, it would brush past obstacles and jump closer). A cut chooses
 ## again from the usual spot.
 func _choose_detour(usual_yaw: float) -> float:
-	if _detour != 0.0 and _is_clear(usual_yaw + _detour):
+	if _detour != 0.0 and _allows_detour(_detour) and _is_clear(usual_yaw + _detour):
 		return _detour
 	if _is_clear(usual_yaw):
 		return 0.0
 	for detour_degrees: float in DETOUR_DEGREES:
 		var detour: float = deg_to_rad(detour_degrees * side)
-		if _is_clear(usual_yaw + detour):
+		if _allows_detour(detour) and _is_clear(usual_yaw + detour):
 			return detour
 	return 0.0
+
+
+func _allows_detour(detour: float) -> bool:
+	return _both_in_picture() < 0.5 or absf(detour) <= deg_to_rad(TWO_SHOT_MAX_DETOUR_DEGREES) + 0.001
 
 
 func _is_clear(yaw: float) -> bool:

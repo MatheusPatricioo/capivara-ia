@@ -3,7 +3,8 @@ extends Node
 
 ## Decides who the clip camera frames while the cub is out: mostly both together, with short
 ## moments on one of them: the cub while she swims or plays, otherwise each in turn. When they are far apart a two-shot would make both tiny, so it alternates
-## between them instead. With the cub put away, only the mother.
+## between them instead, as it does when something in the way keeps the camera too close
+## for both. With the cub put away, only the mother.
 ## It only chooses; ClipCamera pans between the framings slowly.
 
 ## Seconds on both together, and on one of them alone.
@@ -31,6 +32,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_seconds_left -= delta
+	if _share == BOTH_SHARE and clip_camera.is_two_shot_blocked():
+		_seconds_left = 0.0
 	if _seconds_left > 0.0:
 		return
 	_share = _next_share()
