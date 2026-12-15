@@ -57,6 +57,9 @@ const FAVOR_TURN_DEGREES: float = 30.0
 ## The two-shot moves to the other side of them only when her face points that way by
 ## more than this (the cosine of about 70 degrees from the line).
 const SIDE_CHANGE_DOT: float = 0.35
+## The widest the lens opens, in degrees (vertical), to keep both in when the camera
+## cannot back off: wider bends the picture's edges.
+const MAX_TWO_SHOT_FOV: float = 75.0
 ## Below this distance between them, in meters, there is no line to stand across.
 const MIN_TWO_SHOT_GAP: float = 0.3
 
@@ -127,6 +130,8 @@ var _favor_wanted: float = 0.5
 ## Which side of the line between them the camera stands on: 1 or -1. Chosen only when the
 ## framing changes (favor), so the camera does not swing round them back and forth.
 var _two_shot_side: float = 1.0
+## The opened lens of the two-shot, eased; fov never goes below the shot's own.
+var _two_shot_fov: float = 0.0
 
 
 func follow(target: Capybara) -> void:
@@ -223,6 +228,8 @@ func _process(delta: float) -> void:
 		_distance = clear_distance
 	else:
 		_distance = lerpf(_distance, clear_distance, _smoothing(release_sharpness, delta))
+	_two_shot_fov = lerpf(_two_shot_fov, _two_shot_field_of_view(), _smoothing(release_sharpness, delta))
+	fov = maxf(fov, _two_shot_fov)
 	_place()
 
 
@@ -347,23 +354,43 @@ func _subject_position() -> Vector3:
 func _subject_distance() -> float:
 	if _duo <= 0.0:
 		return _shot.distance
-	var middle: Vector3 = _subject_position()
-	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
-	var half_width: float = maxf(
-		absf((_target.global_position - middle).dot(right)) + MOTHER_HALF_WIDTH,
-		absf((_companion.global_position - middle).dot(right)) + CUB_HALF_WIDTH
-	)
-	var fit: float = half_width / (tan(_horizontal_half_fov()) * TWO_SHOT_FILL)
+	var fit: float = _two_shot_half_width() / (tan(_horizontal_half_fov()) * TWO_SHOT_FILL)
 	var two_shot: float = clampf(fit, _shot.distance, TWO_SHOT_MAX_DISTANCE)
 	return lerpf(_shot.distance, two_shot, _duo)
 
 
-## Half the picture's width as an angle. fov is the vertical one; a vertical clip is 9:16
-## even when the window is not (the picture is drawn elsewhere, see frame_for_reels).
+## Half the width the two of them take across the picture, air at the edges left out.
+func _two_shot_half_width() -> float:
+	var middle: Vector3 = _subject_position()
+	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
+	return maxf(
+		absf((_target.global_position - middle).dot(right)) + MOTHER_HALF_WIDTH,
+		absf((_companion.global_position - middle).dot(right)) + CUB_HALF_WIDTH
+	)
+
+
+## When something in the way keeps the camera closer than the two-shot needs, the lens
+## opens instead (a wider field of view), up to MAX_TWO_SHOT_FOV, so both still fit.
+func _two_shot_field_of_view() -> float:
+	if _duo <= 0.0:
+		return _shot.field_of_view
+	var half_across: float = atan(_two_shot_half_width() / (maxf(_distance, 0.1) * TWO_SHOT_FILL))
+	var needed: float = rad_to_deg(2.0 * atan(tan(half_across) / _picture_aspect()))
+	var wider: float = clampf(needed, _shot.field_of_view, maxf(MAX_TWO_SHOT_FOV, _shot.field_of_view))
+	return lerpf(_shot.field_of_view, wider, _duo)
+
+
+## Half the picture's width as an angle, with the shot's own lens (not one opened by
+## _two_shot_field_of_view, which would let the camera stay close and wide).
 func _horizontal_half_fov() -> float:
+	return atan(tan(deg_to_rad(_shot.field_of_view) / 2.0) * _picture_aspect())
+
+
+## Width over height. A vertical clip is 9:16 even when the window is not (the picture is
+## drawn elsewhere, see frame_for_reels).
+func _picture_aspect() -> float:
 	var size: Vector2 = get_viewport().get_visible_rect().size
-	var aspect: float = 9.0 / 16.0 if _is_framing_for_reels else size.x / maxf(size.y, 1.0)
-	return atan(tan(deg_to_rad(fov) / 2.0) * aspect)
+	return 9.0 / 16.0 if _is_framing_for_reels else size.x / maxf(size.y, 1.0)
 
 
 ## Flat and unit length, from the mother toward the cub; zero when they are too close.
