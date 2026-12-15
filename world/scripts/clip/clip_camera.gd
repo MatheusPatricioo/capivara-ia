@@ -25,6 +25,8 @@ const DETOUR_DEGREES: Array[float] = [35.0, -35.0, 70.0, -70.0, 110.0, -110.0]
 const TWO_SHOT_DETOUR_DEGREES: Array[float] = [35.0, -35.0, 180.0, 70.0, -70.0, 110.0, -110.0]
 ## Meters between the ground points checked against the navigation map.
 const MAP_CHECK_STEP: float = 0.4
+## Meters from her where the navigation map check starts.
+const MAP_CHECK_START: float = 1.0
 ## A ground point this far from where she can walk, in meters, is inside an obstacle. The
 ## map keeps about half a meter from objects, so a little less than that still counts as free.
 const MAP_TOLERANCE: float = 0.45
@@ -538,7 +540,9 @@ func _distance_to_first_obstacle_on_the_map(direction: Vector3, wanted_distance:
 	# The map is built after the first physics frame; until then it knows nothing.
 	if NavigationServer3D.map_get_iteration_id(navigation_map) == 0:
 		return wanted_distance
-	var walked: float = MAP_CHECK_STEP
+	# Near her the ground is where she stands, at the edge of the map by the pond or a
+	# fence: only farther out does a point off the map mean something in the way.
+	var walked: float = MAP_CHECK_START
 	while walked <= wanted_distance:
 		var point: Vector3 = _pivot + direction * walked
 		var ground_point: Vector3 = Vector3(point.x, _target.global_position.y, point.z)
