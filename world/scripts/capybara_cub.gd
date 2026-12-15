@@ -9,7 +9,14 @@ extends CharacterBody3D
 ## - She has no brain of her own and never uses the computer: she keeps away from it
 ##   while her mother is there, and waits for her.
 ## - She only learns from her mother: she copies what her mother's body does (lying down,
-##   her head low or lifted by her mood) and follows her walks.
+##   her head low or lifted by her mood, lowered to drink) and follows her walks.
+##
+## Besides following her (follow), she can swim in the pond (swim) or play, running
+## around her mother with little hops (play).
+
+enum Activity { FOLLOW, SWIM, PLAY }
+
+const GROUP_NAME: StringName = &"capybara_cub"
 
 @export var mother: Capybara
 ## Where she likes to stand, in her mother's space: a little to the side and behind.
@@ -24,14 +31,34 @@ extends CharacterBody3D
 @export_range(0.0, 1.0) var fur_lightness: float = 0.65
 ## She never comes closer to the computer than this, in meters.
 @export var computer_keep_away_meters: float = 1.5
+@export_group("Swim")
+## How far below the water her feet go while she swims, so only her back shows.
+@export var swim_depth: float = 0.16
+## The circle she paddles around, near the middle of the pond, and how long one takes.
+@export var swim_circle_radius: float = 0.5
+@export var swim_circle_seconds: float = 10.0
+## How close to the bank the circle's middle is: 0 the pond's middle, 1 the bank.
+@export_range(0.0, 1.0) var swim_toward_bank: float = 0.35
+## Closer than this to the pond's middle, she is in the water, in meters.
+@export var pond_radius: float = 1.6
+@export_group("Play")
+@export var play_circle_radius: float = 1.0
+@export var play_circle_seconds: float = 4.0
+@export var play_hop_every_seconds: float = 1.3
+@export var play_hops: int = 2
 
+var activity: Activity = Activity.FOLLOW
+var _activity_seconds: float = 0.0
+var _seconds_to_next_hop: float = 0.0
 var _computer: InteractionPoint
+var _pond: InteractionPoint
 
 @onready var _body: CapybaraBodyAnimation = $Body
 @onready var _mother_body: CapybaraBodyAnimation = mother.get_node("Body") as CapybaraBodyAnimation
 
 
 func _ready() -> void:
+	add_to_group(GROUP_NAME)
 	_lighten_fur()
 	global_position = _spot()
 
@@ -46,13 +73,82 @@ func _physics_process(delta: float) -> void:
 		desired_velocity = to_spot.normalized() * minf(max_speed, to_spot.length() * 3.0)
 	velocity = velocity.move_toward(desired_velocity, acceleration * delta)
 	global_position += velocity * delta
-	global_position.y = mother.global_position.y
+	global_position.y = move_toward(global_position.y, _height(), delta)
+	_activity_seconds += delta
+	_hop_while_playing(delta)
 	_turn(delta)
 	_copy_mother()
 
 
-## Her spot beside her mother, pushed out of the circle around the computer.
+func follow() -> void:
+	_start(Activity.FOLLOW)
+
+
+func swim() -> void:
+	_start(Activity.SWIM)
+
+
+func play() -> void:
+	_start(Activity.PLAY)
+
+
+func _start(new_activity: Activity) -> void:
+	activity = new_activity
+	_activity_seconds = 0.0
+	_seconds_to_next_hop = 0.0
+
+
 func _spot() -> Vector3:
+	match activity:
+		Activity.SWIM when _pond_point() != null:
+			var pond_middle: Vector3 = _pond_middle()
+			var circle_middle: Vector3 = pond_middle.lerp(_pond_point().global_position, swim_toward_bank)
+			return circle_middle + _on_circle(swim_circle_radius, swim_circle_seconds)
+		Activity.PLAY:
+			return mother.global_position + _on_circle(play_circle_radius, play_circle_seconds)
+	return _spot_beside_mother()
+
+
+## Where she is after _activity_seconds going round a circle of that radius.
+func _on_circle(radius: float, seconds_per_turn: float) -> Vector3:
+	var angle: float = _activity_seconds / seconds_per_turn * TAU
+	return Vector3(cos(angle), 0.0, sin(angle)) * radius
+
+
+## In the pond her feet sink below the water; elsewhere she walks where her mother does.
+func _height() -> float:
+	var pond: InteractionPoint = _pond_point()
+	if pond == null:
+		return mother.global_position.y
+	var from_middle: Vector3 = global_position - _pond_middle()
+	from_middle.y = 0.0
+	if from_middle.length() > pond_radius:
+		return mother.global_position.y
+	var water: Node3D = pond.get_parent().get_node("WaterSurface") as Node3D
+	return water.global_position.y - swim_depth
+
+
+func _hop_while_playing(delta: float) -> void:
+	if activity != Activity.PLAY:
+		return
+	_seconds_to_next_hop -= delta
+	if _seconds_to_next_hop <= 0.0:
+		_seconds_to_next_hop = play_hop_every_seconds
+		_body.hop(play_hops)
+
+
+func _pond_point() -> InteractionPoint:
+	if _pond == null:
+		_pond = mother.find_interaction_point(&"pond")
+	return _pond
+
+
+func _pond_middle() -> Vector3:
+	return (_pond_point().get_parent() as Node3D).global_position
+
+
+## Her spot beside her mother, pushed out of the circle around the computer.
+func _spot_beside_mother() -> Vector3:
 	var spot: Vector3 = mother.global_position + Basis(Vector3.UP, _mother_body.rotation.y) * spot_beside_mother
 	if _computer == null:
 		# Looked up here: the computer's point may join its group after she is ready.
@@ -81,6 +177,7 @@ func _turn(delta: float) -> void:
 func _copy_mother() -> void:
 	_body.lying_amount = _mother_body.lying_amount
 	_body.mood_droop_degrees = _mother_body.mood_droop_degrees
+	_body.errand_droop_degrees = _mother_body.errand_droop_degrees
 
 
 ## Brightens the walking material the Body made from the model (its albedo_color
