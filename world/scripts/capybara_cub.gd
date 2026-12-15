@@ -13,10 +13,16 @@ extends CharacterBody3D
 ##
 ## Besides following her (follow), she can swim in the pond (swim) or play, running
 ## around her mother with little hops (play).
+##
+## The C key puts her away (she walks into the house and stays there) or lets her out
+## again, at the house's door; the choice is kept for the next start.
 
-enum Activity { FOLLOW, SWIM, PLAY }
+enum Activity { FOLLOW, SWIM, PLAY, HOME }
 
 const GROUP_NAME: StringName = &"capybara_cub"
+const TOGGLE_ACTION: StringName = &"toggle_cub"
+const SETTINGS_PATH: String = "user://capybara_cub.cfg"
+const HOME_POINT_ID: StringName = &"dog_house"
 
 @export var mother: Capybara
 ## Where she likes to stand, in her mother's space: a little to the side and behind.
@@ -52,6 +58,7 @@ var _activity_seconds: float = 0.0
 var _seconds_to_next_hop: float = 0.0
 var _computer: InteractionPoint
 var _pond: InteractionPoint
+var _home: InteractionPoint
 
 @onready var _body: CapybaraBodyAnimation = $Body
 @onready var _mother_body: CapybaraBodyAnimation = mother.get_node("Body") as CapybaraBodyAnimation
@@ -61,6 +68,48 @@ func _ready() -> void:
 	add_to_group(GROUP_NAME)
 	_lighten_fur()
 	global_position = _spot()
+	# Deferred: the house is further down the world scene and may not be in the tree yet.
+	_start_where_she_was_left.call_deferred()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(TOGGLE_ACTION):
+		set_out(not is_out())
+		get_viewport().set_input_as_handled()
+
+
+## False while she is put away, in the house or walking to it.
+func is_out() -> bool:
+	return activity != Activity.HOME
+
+
+## Lets her out (she follows her mother from the house's door) or puts her away in the
+## house, and keeps the choice for the next start.
+func set_out(out: bool) -> void:
+	if out:
+		follow()
+	else:
+		_start(Activity.HOME)
+	var settings: ConfigFile = ConfigFile.new()
+	settings.set_value("cub", "out", out)
+	settings.save(SETTINGS_PATH)
+
+
+## Where the camera should look from to see her face, flat on the ground (as Capybara).
+func facing_direction() -> Vector3:
+	var front: Vector3 = -_body.global_basis.z
+	return Vector3(front.x, 0.0, front.z).normalized()
+
+
+func _start_where_she_was_left() -> void:
+	var settings: ConfigFile = ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	if settings.get_value("cub", "out", true):
+		return
+	_start(Activity.HOME)
+	visible = false
+	if _home_point() != null:
+		global_position = _home_point().global_position
 
 
 ## shortcut: she moves straight to her spot without a navigation path or collisions, so
@@ -75,6 +124,8 @@ func _physics_process(delta: float) -> void:
 	global_position += velocity * delta
 	global_position.y = move_toward(global_position.y, _height(), delta)
 	_activity_seconds += delta
+	if activity == Activity.HOME and visible and to_spot.length() <= arrival_tolerance:
+		visible = false
 	_hop_while_playing(delta)
 	_turn(delta)
 	_copy_mother()
@@ -92,7 +143,12 @@ func play() -> void:
 	_start(Activity.PLAY)
 
 
+## Out of the house, she shows up at its door first.
 func _start(new_activity: Activity) -> void:
+	if new_activity != Activity.HOME and not visible:
+		if _home_point() != null:
+			global_position = _home_point().global_position
+		visible = true
 	activity = new_activity
 	_activity_seconds = 0.0
 	_seconds_to_next_hop = 0.0
@@ -106,6 +162,8 @@ func _spot() -> Vector3:
 			return circle_middle + _on_circle(swim_circle_radius, swim_circle_seconds)
 		Activity.PLAY:
 			return mother.global_position + _on_circle(play_circle_radius, play_circle_seconds)
+		Activity.HOME when _home_point() != null:
+			return _home_point().global_position
 	return _spot_beside_mother()
 
 
@@ -141,6 +199,12 @@ func _pond_point() -> InteractionPoint:
 	if _pond == null:
 		_pond = mother.find_interaction_point(&"pond")
 	return _pond
+
+
+func _home_point() -> InteractionPoint:
+	if _home == null:
+		_home = mother.find_interaction_point(HOME_POINT_ID)
+	return _home
 
 
 func _pond_middle() -> Vector3:

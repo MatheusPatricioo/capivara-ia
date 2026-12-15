@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/computer_screen.tscn" id="50_computer_screen"]
 [ext_resource type="Script" uid="uid://cky48qsdwo403" path="res://scripts/clip/clip_camera.gd" id="clip_camera"]
 [ext_resource type="Script" uid="uid://dckshtm3brnfk" path="res://scripts/clip/clip_director.gd" id="clip_director"]
+[ext_resource type="Script" path="res://scripts/clip/clip_duo_framing.gd" id="clip_duo_framing"]
 [ext_resource type="Script" uid="uid://bjdx254te6fxf" path="res://scripts/clip/clip_pacer.gd" id="clip_pacer"]
 [ext_resource type="Script" uid="uid://c8wjri7icg8un" path="res://scripts/clip/clip_recorder.gd" id="clip_recorder"]
 [ext_resource type="Script" uid="uid://ddwx2l1m22h0l" path="res://scripts/chat/creator_chat_box.gd" id="creator_chat_box"]
@@ -1137,6 +1138,12 @@ sun = NodePath("../Sun")
 
 [node name="ClipPacer" type="Node" parent="." unique_id=501201111]
 script = ExtResource("clip_pacer")
+
+[node name="ClipDuoFraming" type="Node" parent="." node_paths=PackedStringArray("clip_camera", "mother", "cub")]
+script = ExtResource("clip_duo_framing")
+clip_camera = NodePath("../ClipCamera")
+mother = NodePath("../Capybara")
+cub = NodePath("../CapybaraCub")
 
 [node name="ReelsMode" type="CanvasLayer" parent="." unique_id=698585682 node_paths=PackedStringArray("clip_director", "clip_camera", "speech_balloon")]
 script = ExtResource("reels_mode")

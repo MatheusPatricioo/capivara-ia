@@ -13,6 +13,8 @@ extends Camera3D
 ## Between shots it can cut (cut_to) or glide (glide_to): a glide travels from one framing
 ## to the other, starting and stopping gently, like an operator moving the camera. Within a
 ## shot it plays the shot's own slow movement (an arc, a dolly, a tilt) on top.
+## With a companion (film_with), it can frame the cub instead, or both together: the share
+## of the picture given to the cub changes slowly, so moving between them is a pan, not a cut.
 
 ## Angles tried around her, in degrees, when the usual spot is blocked: nearest first.
 const DETOUR_DEGREES: Array[float] = [35.0, -35.0, 70.0, -70.0, 110.0, -110.0]
@@ -31,6 +33,11 @@ const STANDING_SPEED: float = 0.05
 ## The lowest the camera goes, in meters above her feet, after the Reels lens shift lowers
 ## it: a camera under the ground films the sky from below.
 const MIN_CAMERA_HEIGHT: float = 0.15
+## On the cub alone, the shot's distance and aim height are scaled by these: she is smaller.
+const COMPANION_DISTANCE_SCALE: float = 0.75
+const COMPANION_HEIGHT_SCALE: float = 0.55
+## Extra meters back, per meter between the two, so both fit in a two-shot.
+const TWO_SHOT_ROOM_PER_METER: float = 1.1
 
 ## How quickly the camera catches up with her position. Higher follows tighter.
 @export var follow_sharpness: float = 6.0
@@ -61,6 +68,8 @@ const MIN_CAMERA_HEIGHT: float = 0.15
 ## Reels app covers the bottom 35% and the top 14%, so the middle of what is left sits at
 ## about 40% of the height, not 50%.
 @export var reels_frame_shift: float = 0.11
+## How quickly the framing moves between the mother, the cub and the two. Low pans calmly.
+@export var companion_sharpness: float = 1.2
 
 var _target: Capybara = null
 ## The framing of this frame, movement included: everything that places the camera reads it.
@@ -86,10 +95,23 @@ var _glide_from: ClipShot = null
 var _glide_target: ClipShot = null
 var _glide_seconds: float = 0.0
 var _glide_elapsed: float = 0.0
+var _companion: CapybaraCub = null
+## Share of the picture given to the cub: 0 is the mother alone, 0.5 both, 1 the cub alone.
+var _companion_share: float = 0.0
+var _companion_share_wanted: float = 0.0
 
 
 func follow(target: Capybara) -> void:
 	_target = target
+
+
+func film_with(companion: CapybaraCub) -> void:
+	_companion = companion
+
+
+## 0 frames the mother, 0.5 both, 1 the cub; the camera pans there slowly.
+func set_companion_share(share: float) -> void:
+	_companion_share_wanted = clampf(share, 0.0, 1.0)
 
 
 ## On, the picture moves up into the part of a Reels video the app leaves clear. Only for
@@ -126,7 +148,7 @@ func cut_to(shot: ClipShot) -> void:
 	_detour = 0.0
 	_detour = _choose_detour(_desired_yaw())
 	_yaw = _desired_yaw() + _detour
-	_distance = _clear_distance(_yaw, _shot.distance)
+	_distance = _clear_distance(_yaw, _subject_distance())
 	_place()
 
 
@@ -154,13 +176,15 @@ func _process(delta: float) -> void:
 	if _target == null:
 		return
 	_advance_framing(delta)
+	var share_wanted: float = _companion_share_wanted if _can_film_companion() else 0.0
+	_companion_share = lerpf(_companion_share, share_wanted, _smoothing(companion_sharpness, delta))
 	_pivot =_pivot.lerp(_aim_point(), _smoothing(follow_sharpness, delta))
 	_detour = _choose_detour(_desired_yaw())
 	if _is_catching_up and not is_lagging_behind():
 		_is_catching_up = false
 	var sharpness: float = catch_up_sharpness if _is_catching_up else turn_sharpness
 	_yaw = lerp_angle(_yaw, _desired_yaw() + _detour, _smoothing(sharpness, delta))
-	var clear_distance: float = _clear_distance(_yaw, _shot.distance)
+	var clear_distance: float = _clear_distance(_yaw, _subject_distance())
 	# In at once, so the view is never blocked; out slowly, so it does not pop.
 	if clear_distance < _distance:
 		_distance = clear_distance
@@ -271,7 +295,36 @@ func _aim_point() -> Vector3:
 ## The point the picture centers on: her body, shifted ahead of her by the look room, so
 ## she sits behind the center with space in front of her.
 func _framed_point() -> Vector3:
-	return _target.global_position + _look_room() + Vector3.UP * _shot.aim_height
+	var height: float = _shot.aim_height * lerpf(1.0, COMPANION_HEIGHT_SCALE, _cub_alone())
+	return _subject_position() + _look_room() + Vector3.UP * height
+
+
+## Where the picture's subject stands: the mother, the cub, or a point between them.
+func _subject_position() -> Vector3:
+	if _companion_share <= 0.0:
+		return _target.global_position
+	return _target.global_position.lerp(_companion.global_position, _companion_share)
+
+
+## The shot's distance, closer on the cub alone and farther back so both fit in a two-shot.
+func _subject_distance() -> float:
+	if _companion_share <= 0.0:
+		return _shot.distance
+	var to_cub: Vector3 = _companion.global_position - _target.global_position
+	var gap: float = Vector2(to_cub.x, to_cub.z).length()
+	var both_in_picture: float = 1.0 - absf(2.0 * _companion_share - 1.0)
+	var closer: float = lerpf(1.0, COMPANION_DISTANCE_SCALE, _cub_alone())
+	return _shot.distance * closer + gap * TWO_SHOT_ROOM_PER_METER * both_in_picture
+
+
+## 0 up to the two-shot, rising to 1 on the cub alone.
+func _cub_alone() -> float:
+	return maxf(0.0, 2.0 * _companion_share - 1.0)
+
+
+## Not while the camera frames her with an object, nor while the cub is put away.
+func _can_film_companion() -> bool:
+	return _companion != null and _companion.is_out() and _companion.visible and not _has_focus
 
 
 func _look_room() -> Vector3:
@@ -284,7 +337,10 @@ func _look_room() -> Vector3:
 
 
 func _ground_velocity() -> Vector3:
-	return Vector3(_target.velocity.x, 0.0, _target.velocity.z)
+	var subject_velocity: Vector3 = _target.velocity
+	if _companion_share > 0.0:
+		subject_velocity = subject_velocity.lerp(_companion.velocity, _companion_share)
+	return Vector3(subject_velocity.x, 0.0, subject_velocity.z)
 
 
 ## The angle around her where the camera stands: in front of her face, turned a little to
@@ -296,6 +352,10 @@ func _desired_yaw() -> float:
 
 func _desired_yaw_for(shot: ClipShot) -> float:
 	var front: Vector3 = _target.facing_direction()
+	if _companion_share > 0.0:
+		var blended: Vector3 = front.lerp(_companion.facing_direction(), _companion_share)
+		if blended.length() > 0.1:
+			front = blended.normalized()
 	if _has_focus:
 		var to_focus: Vector3 = _focus_point - _target.global_position
 		front = Vector3(to_focus.x, 0.0, to_focus.z).normalized()
