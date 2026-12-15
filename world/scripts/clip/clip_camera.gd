@@ -563,10 +563,21 @@ func _distance_to_first_obstacle_on_the_map(direction: Vector3, wanted_distance:
 		var off_map: Vector2 = Vector2(
 			closest_walkable.x - ground_point.x, closest_walkable.z - ground_point.z
 		)
-		if off_map.length() > MAP_TOLERANCE:
+		if off_map.length() > MAP_TOLERANCE and not _over_see_through(ground_point):
 			return walked
 		walked += MAP_CHECK_STEP
 	return wanted_distance
+
+
+## Water is off the walking map but the camera can look across it.
+func _over_see_through(point: Vector3) -> bool:
+	var query: PhysicsPointQueryParameters3D = PhysicsPointQueryParameters3D.new()
+	query.position = point + Vector3.UP * 0.3  # inside the water box, not on its floor
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_point(query):
+		var collider: Object = hit["collider"]
+		if collider is Node and (collider as Node).is_in_group(SEE_THROUGH_GROUP):
+			return true
+	return false
 
 
 ## The fraction of the way to move this frame. Written with exp, the camera moves the same
