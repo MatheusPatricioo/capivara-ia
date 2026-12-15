@@ -31,8 +31,19 @@ const HOME_POINT_ID: StringName = &"dog_house"
 ## How quickly she speeds up and slows down, in m/s².
 @export var acceleration: float = 9.0
 @export var turn_speed: float = 6.0
-## Close enough to her spot to stop walking, in meters.
-@export var arrival_tolerance: float = 0.2
+## Close enough to her spot to stop walking, in meters. She sets off again only past
+## start_distance, so she does not shuffle on the spot.
+@export var arrival_tolerance: float = 0.12
+@export var start_distance: float = 0.35
+## Extra speed per meter behind her spot, on top of her mother's speed, in m/s.
+@export var catch_up_per_meter: float = 2.5
+## Farther than this from her spot, in meters, she walks the navigation path around trees
+## and fences; closer, straight to it.
+@export var path_distance: float = 1.2
+## Center to center, in meters: their bodies never overlap.
+@export var mother_keep_away_meters: float = 0.62
+## Within this distance of her mother, in meters, she walks around her, not into her.
+@export var mother_avoid_meters: float = 1.2
 ## How much lighter her fur is than her mother's: 0 the same, 1 twice as bright.
 @export_range(0.0, 1.0) var fur_lightness: float = 0.65
 ## She never comes closer to the computer than this, in meters.
@@ -59,8 +70,10 @@ var _seconds_to_next_hop: float = 0.0
 var _computer: InteractionPoint
 var _pond: InteractionPoint
 var _home: InteractionPoint
+var _is_walking: bool = false
 
 @onready var _body: CapybaraBodyAnimation = $Body
+@onready var _navigation: NavigationAgent3D = $NavigationAgent3D
 @onready var _mother_body: CapybaraBodyAnimation = mother.get_node("Body") as CapybaraBodyAnimation
 
 
@@ -112,23 +125,74 @@ func _start_where_she_was_left() -> void:
 		global_position = _home_point().global_position
 
 
-## shortcut: she moves straight to her spot without a navigation path or collisions, so
-## she may cross a prop; her spot stays next to her mother, who walks around them.
+## shortcut: no physics body; small props with no navigation hole (flowers, stones) she
+## walks through, as her mother does.
 func _physics_process(delta: float) -> void:
-	var to_spot: Vector3 = _spot() - global_position
+	var spot: Vector3 = _walkable(_spot())
+	var to_spot: Vector3 = spot - global_position
 	to_spot.y = 0.0
+	var mother_velocity: Vector3 = Vector3(mother.velocity.x, 0.0, mother.velocity.z)
+	var mother_walks: bool = activity == Activity.FOLLOW and mother_velocity.length() > 0.1
+	_is_walking = mother_walks or to_spot.length() > (arrival_tolerance if _is_walking else start_distance)
 	var desired_velocity: Vector3 = Vector3.ZERO
-	if to_spot.length() > arrival_tolerance:
-		desired_velocity = to_spot.normalized() * minf(max_speed, to_spot.length() * 3.0)
-	velocity = velocity.move_toward(desired_velocity, acceleration * delta)
+	if _is_walking:
+		desired_velocity = _velocity_toward(spot, to_spot, mother_velocity if mother_walks else Vector3.ZERO)
+	velocity = velocity.move_toward(_around_mother(desired_velocity), acceleration * delta)
 	global_position += velocity * delta
+	_stay_out_of_mother()
 	global_position.y = move_toward(global_position.y, _height(), delta)
 	_activity_seconds += delta
-	if activity == Activity.HOME and visible and to_spot.length() <= arrival_tolerance:
+	if activity == Activity.HOME and visible and to_spot.length() <= start_distance:
 		visible = false
 	_hop_while_playing(delta)
 	_turn(delta)
 	_copy_mother()
+
+
+## Her mother's speed (kept alongside her), plus more the farther she is behind; far away,
+## along the navigation path.
+func _velocity_toward(spot: Vector3, to_spot: Vector3, mother_velocity: Vector3) -> Vector3:
+	if to_spot.length() > path_distance:
+		_navigation.target_position = spot
+		var to_next: Vector3 = _navigation.get_next_path_position() - global_position
+		to_next.y = 0.0
+		var speed: float = minf(max_speed, mother_velocity.length() + to_spot.length() * catch_up_per_meter)
+		return to_next.normalized() * speed
+	return (mother_velocity + to_spot * catch_up_per_meter).limit_length(max_speed)
+
+
+## Near her mother, the part of the walk that goes into her is taken out: she walks around.
+func _around_mother(desired_velocity: Vector3) -> Vector3:
+	var to_mother: Vector3 = mother.global_position - global_position
+	to_mother.y = 0.0
+	if to_mother.length() > mother_avoid_meters or to_mother.length() < 0.01:
+		return desired_velocity
+	var inward: float = desired_velocity.dot(to_mother.normalized())
+	if inward <= 0.0:
+		return desired_velocity
+	var around: Vector3 = desired_velocity - to_mother.normalized() * inward
+	return around.normalized() * desired_velocity.length() if around.length() > 0.01 else around
+
+
+## Their bodies never overlap: when her mother walks into her, she is nudged aside.
+func _stay_out_of_mother() -> void:
+	var from_mother: Vector3 = global_position - mother.global_position
+	from_mother.y = 0.0
+	if from_mother.length() >= mother_keep_away_meters:
+		return
+	if from_mother.length() < 0.01:
+		from_mother = -mother.facing_direction().cross(Vector3.UP)
+	var pushed: Vector3 = mother.global_position + from_mother.normalized() * mother_keep_away_meters
+	global_position = Vector3(pushed.x, global_position.y, pushed.z)
+
+
+## The nearest point she can walk to; in the water (swimming) any point is fine.
+func _walkable(spot: Vector3) -> Vector3:
+	var navigation_map: RID = get_world_3d().navigation_map
+	if activity == Activity.SWIM or NavigationServer3D.map_get_iteration_id(navigation_map) == 0:
+		return spot
+	var walkable: Vector3 = NavigationServer3D.map_get_closest_point(navigation_map, spot)
+	return Vector3(walkable.x, spot.y, walkable.z)
 
 
 func follow() -> void:

@@ -1139,10 +1139,9 @@ sun = NodePath("../Sun")
 [node name="ClipPacer" type="Node" parent="." unique_id=501201111]
 script = ExtResource("clip_pacer")
 
-[node name="ClipDuoFraming" type="Node" parent="." node_paths=PackedStringArray("clip_camera", "mother", "cub")]
+[node name="ClipDuoFraming" type="Node" parent="." node_paths=PackedStringArray("clip_camera", "cub")]
 script = ExtResource("clip_duo_framing")
 clip_camera = NodePath("../ClipCamera")
-mother = NodePath("../Capybara")
 cub = NodePath("../CapybaraCub")
 
 [node name="ReelsMode" type="CanvasLayer" parent="." unique_id=698585682 node_paths=PackedStringArray("clip_director", "clip_camera", "speech_balloon")]

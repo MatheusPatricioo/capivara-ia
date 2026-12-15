@@ -13,8 +13,10 @@ extends Camera3D
 ## Between shots it can cut (cut_to) or glide (glide_to): a glide travels from one framing
 ## to the other, starting and stopping gently, like an operator moving the camera. Within a
 ## shot it plays the shot's own slow movement (an arc, a dolly, a tilt) on top.
-## With a companion (film_with), it can frame the cub instead, or both together: the share
-## of the picture given to the cub changes slowly, so moving between them is a pan, not a cut.
+## With a companion (film_with) out, it frames both of them, always: it stands across the
+## line between them and backs off until both fit the picture's width. favor() leans the
+## picture toward one of them (closer to the middle, a little nearer the camera) while the
+## other stays in; the change is a slow pan, never a cut.
 
 ## Angles tried around her, in degrees, when the usual spot is blocked: nearest first.
 const DETOUR_DEGREES: Array[float] = [35.0, -35.0, 70.0, -70.0, 110.0, -110.0]
@@ -33,11 +35,23 @@ const STANDING_SPEED: float = 0.05
 ## The lowest the camera goes, in meters above her feet, after the Reels lens shift lowers
 ## it: a camera under the ground films the sky from below.
 const MIN_CAMERA_HEIGHT: float = 0.15
-## On the cub alone, the shot's distance and aim height are scaled by these: she is smaller.
-const COMPANION_DISTANCE_SCALE: float = 0.75
+## On the cub alone the aim height would be scaled by this: she is smaller.
 const COMPANION_HEIGHT_SCALE: float = 0.55
-## Extra meters back, per meter between the two, so both fit in a two-shot.
-const TWO_SHOT_ROOM_PER_METER: float = 1.1
+## Half of each body seen from any side, in meters, plus a little air: what must fit.
+const MOTHER_HALF_WIDTH: float = 0.6
+const CUB_HALF_WIDTH: float = 0.3
+## The two take up to this fraction of the picture's width; the rest is air at the edges.
+const TWO_SHOT_FILL: float = 0.8
+## The farthest the two-shot backs off, in meters, when they are far apart.
+const TWO_SHOT_MAX_DISTANCE: float = 9.0
+## favor() share range: never past this toward one of them, so the other stays in.
+const FAVOR_MIN: float = 0.2
+const FAVOR_MAX: float = 0.8
+## At the far end of favor(), the camera turns this far from square on, so the favored one
+## stands a little nearer the camera than the other.
+const FAVOR_TURN_DEGREES: float = 30.0
+## Below this distance between them, in meters, there is no line to stand across.
+const MIN_TWO_SHOT_GAP: float = 0.3
 ## With both in the picture, a wider detour would line them up, one hiding the other: past
 ## this many degrees the camera comes closer instead.
 const TWO_SHOT_MAX_DETOUR_DEGREES: float = 35.0
@@ -71,8 +85,10 @@ const TWO_SHOT_MAX_DETOUR_DEGREES: float = 35.0
 ## Reels app covers the bottom 35% and the top 14%, so the middle of what is left sits at
 ## about 40% of the height, not 50%.
 @export var reels_frame_shift: float = 0.11
-## How quickly the framing moves between the mother, the cub and the two. Low pans calmly.
-@export var companion_sharpness: float = 1.2
+## How quickly the framing leans from one of the two to the other. Low pans calmly.
+@export var companion_sharpness: float = 0.6
+## How quickly the two-shot opens when the cub comes out, or closes when she is put away.
+@export var duo_sharpness: float = 1.0
 
 var _target: Capybara = null
 ## The framing of this frame, movement included: everything that places the camera reads it.
@@ -99,9 +115,14 @@ var _glide_target: ClipShot = null
 var _glide_seconds: float = 0.0
 var _glide_elapsed: float = 0.0
 var _companion: CapybaraCub = null
-## Share of the picture given to the cub: 0 is the mother alone, 0.5 both, 1 the cub alone.
-var _companion_share: float = 0.0
-var _companion_share_wanted: float = 0.0
+## 1 while both are framed, 0 with the mother alone; eased between the two.
+var _duo: float = 0.0
+## Where the picture leans, from the mother (FAVOR_MIN) to the cub (FAVOR_MAX); eased.
+var _favor: float = 0.5
+var _favor_wanted: float = 0.5
+## Which side of the line between them the camera stands on: 1 or -1. Chosen only when the
+## framing changes (favor), so the camera does not swing round them back and forth.
+var _two_shot_side: float = 1.0
 
 
 func follow(target: Capybara) -> void:
@@ -112,9 +133,11 @@ func film_with(companion: CapybaraCub) -> void:
 	_companion = companion
 
 
-## 0 frames the mother, 0.5 both, 1 the cub; the camera pans there slowly.
-func set_companion_share(share: float) -> void:
-	_companion_share_wanted = clampf(share, 0.0, 1.0)
+## Leans the two-shot toward the mother (0) or the cub (1), 0.5 both alike; kept between
+## FAVOR_MIN and FAVOR_MAX so both stay in the picture. The camera pans there slowly.
+func favor(share: float) -> void:
+	_favor_wanted = clampf(share, FAVOR_MIN, FAVOR_MAX)
+	_choose_two_shot_side()
 
 
 ## On, the picture moves up into the part of a Reels video the app leaves clear. Only for
@@ -179,8 +202,11 @@ func _process(delta: float) -> void:
 	if _target == null:
 		return
 	_advance_framing(delta)
-	var share_wanted: float = _companion_share_wanted if _can_film_companion() else 0.0
-	_companion_share = lerpf(_companion_share, share_wanted, _smoothing(companion_sharpness, delta))
+	var duo_wanted: float = 1.0 if _can_film_companion() else 0.0
+	if _duo == 0.0 and duo_wanted > 0.0:
+		_choose_two_shot_side()
+	_duo = move_toward(lerpf(_duo, duo_wanted, _smoothing(duo_sharpness, delta)), duo_wanted, 0.001)
+	_favor = lerpf(_favor, _favor_wanted, _smoothing(companion_sharpness, delta))
 	_pivot =_pivot.lerp(_aim_point(), _smoothing(follow_sharpness, delta))
 	_detour = _choose_detour(_desired_yaw())
 	if _is_catching_up and not is_lagging_behind():
@@ -298,41 +324,61 @@ func _aim_point() -> Vector3:
 ## The point the picture centers on: her body, shifted ahead of her by the look room, so
 ## she sits behind the center with space in front of her.
 func _framed_point() -> Vector3:
-	var height: float = _shot.aim_height * lerpf(1.0, COMPANION_HEIGHT_SCALE, _cub_alone())
+	var height: float = _shot.aim_height * lerpf(1.0, COMPANION_HEIGHT_SCALE, _cub_share())
 	return _subject_position() + _look_room() + Vector3.UP * height
 
 
-## Where the picture's subject stands: the mother, the cub, or a point between them.
+## How far the picture's middle is from the mother toward the cub, from 0 to 1.
+func _cub_share() -> float:
+	return _favor * _duo
+
+
 func _subject_position() -> Vector3:
-	if _companion_share <= 0.0:
+	if _duo <= 0.0:
 		return _target.global_position
-	return _target.global_position.lerp(_companion.global_position, _companion_share)
+	return _target.global_position.lerp(_companion.global_position, _cub_share())
 
 
-## The shot's distance, closer on the cub alone and farther back so both fit in a two-shot.
+## The shot's distance, or farther back in a two-shot until both fit the picture's width.
 func _subject_distance() -> float:
-	if _companion_share <= 0.0:
+	if _duo <= 0.0:
 		return _shot.distance
+	var middle: Vector3 = _subject_position()
+	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
+	var half_width: float = maxf(
+		absf((_target.global_position - middle).dot(right)) + MOTHER_HALF_WIDTH,
+		absf((_companion.global_position - middle).dot(right)) + CUB_HALF_WIDTH
+	)
+	var fit: float = half_width / (tan(_horizontal_half_fov()) * TWO_SHOT_FILL)
+	var two_shot: float = clampf(fit, _shot.distance, TWO_SHOT_MAX_DISTANCE)
+	return lerpf(_shot.distance, two_shot, _duo)
+
+
+## Half the picture's width as an angle. fov is the vertical one; a vertical clip is 9:16
+## even when the window is not (the picture is drawn elsewhere, see frame_for_reels).
+func _horizontal_half_fov() -> float:
+	var size: Vector2 = get_viewport().get_visible_rect().size
+	var aspect: float = 9.0 / 16.0 if _is_framing_for_reels else size.x / maxf(size.y, 1.0)
+	return atan(tan(deg_to_rad(fov) / 2.0) * aspect)
+
+
+## Flat and unit length, from the mother toward the cub; zero when they are too close.
+func _toward_cub() -> Vector3:
 	var to_cub: Vector3 = _companion.global_position - _target.global_position
-	var gap: float = Vector2(to_cub.x, to_cub.z).length()
-	var both_in_picture: float = _both_in_picture()
-	var closer: float = lerpf(1.0, COMPANION_DISTANCE_SCALE, _cub_alone())
-	return _shot.distance * closer + gap * TWO_SHOT_ROOM_PER_METER * both_in_picture
+	to_cub.y = 0.0
+	return to_cub.normalized() if to_cub.length() > MIN_TWO_SHOT_GAP else Vector3.ZERO
 
 
-## True when something in the way keeps the camera too close for the two of them.
-func is_two_shot_blocked() -> bool:
-	return _both_in_picture() > 0.5 and _distance < _subject_distance() * clear_fraction
-
-
-## 1 on the two-shot, falling to 0 on either of them alone.
-func _both_in_picture() -> float:
-	return 1.0 - absf(2.0 * _companion_share - 1.0)
-
-
-## 0 up to the two-shot, rising to 1 on the cub alone.
-func _cub_alone() -> float:
-	return maxf(0.0, 2.0 * _companion_share - 1.0)
+## The side her face looks toward, unless only the other side is clear.
+func _choose_two_shot_side() -> void:
+	if _companion == null or _target == null or _toward_cub() == Vector3.ZERO:
+		return
+	var across: Vector3 = _toward_cub().cross(Vector3.UP)
+	var preferred: float = 1.0 if across.dot(_target.facing_direction()) >= 0.0 else -1.0
+	var preferred_yaw: float = atan2(across.x * preferred, across.z * preferred)
+	if not _is_clear(preferred_yaw) and _is_clear(preferred_yaw + PI):
+		preferred = -preferred
+	_two_shot_side = preferred
 
 
 ## Not while the camera frames her with an object, nor while the cub is put away.
@@ -351,8 +397,8 @@ func _look_room() -> Vector3:
 
 func _ground_velocity() -> Vector3:
 	var subject_velocity: Vector3 = _target.velocity
-	if _companion_share > 0.0:
-		subject_velocity = subject_velocity.lerp(_companion.velocity, _companion_share)
+	if _duo > 0.0:
+		subject_velocity = subject_velocity.lerp(_companion.velocity, _cub_share())
 	return Vector3(subject_velocity.x, 0.0, subject_velocity.z)
 
 
@@ -366,22 +412,15 @@ func _desired_yaw() -> float:
 func _desired_yaw_for(shot: ClipShot) -> float:
 	var front: Vector3 = _target.facing_direction()
 	var side_angle: float = side * deg_to_rad(shot.yaw_degrees)
-	if _companion_share > 0.0:
-		var blended: Vector3 = front.lerp(_companion.facing_direction(), _companion_share)
-		if blended.length() > 0.1:
-			front = blended.normalized()
-		# Both in the picture: turned toward square on to the line between them, so neither
-		# hides the other; only halfway, so in a narrow vertical picture one stands a little
-		# behind the other instead of both side by side, out of its edges.
-		var to_cub: Vector3 = _companion.global_position - _target.global_position
-		to_cub.y = 0.0
-		var both_in_picture: float = _both_in_picture()
-		if to_cub.length() > 0.3 and both_in_picture > 0.0:
-			var across: Vector3 = Vector3(-to_cub.z, 0.0, to_cub.x).normalized()
-			if across.dot(front) < 0.0:
-				across = -across
-			front = front.slerp(across, both_in_picture * 0.5)
-			side_angle *= 1.0 - both_in_picture * 0.5
+	var toward_cub: Vector3 = _toward_cub() if _duo > 0.0 else Vector3.ZERO
+	if toward_cub != Vector3.ZERO:
+		# Across the line between them, so neither hides the other, turned a little so the
+		# favored one stands nearer the camera.
+		var across: Vector3 = toward_cub.cross(Vector3.UP) * _two_shot_side
+		var turn: float = deg_to_rad(FAVOR_TURN_DEGREES) * (_favor - 0.5) / (FAVOR_MAX - 0.5)
+		var duo_front: Vector3 = across * cos(turn) + toward_cub * sin(turn)
+		front = front.slerp(duo_front, _duo)
+		side_angle *= 1.0 - _duo
 	if _has_focus:
 		var to_focus: Vector3 = _focus_point - _target.global_position
 		front = Vector3(to_focus.x, 0.0, to_focus.z).normalized()
@@ -410,7 +449,7 @@ func _choose_detour(usual_yaw: float) -> float:
 
 
 func _allows_detour(detour: float) -> bool:
-	return _both_in_picture() < 0.5 or absf(detour) <= deg_to_rad(TWO_SHOT_MAX_DETOUR_DEGREES) + 0.001
+	return _duo < 0.5 or absf(detour) <= deg_to_rad(TWO_SHOT_MAX_DETOUR_DEGREES) + 0.001
 
 
 func _is_clear(yaw: float) -> bool:
