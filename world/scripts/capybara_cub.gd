@@ -139,9 +139,13 @@ func _physics_process(delta: float) -> void:
 	var desired_velocity: Vector3 = Vector3.ZERO
 	if _is_walking:
 		desired_velocity = _velocity_toward(spot, to_spot, mother_velocity if mother_walks else Vector3.ZERO)
-	velocity = velocity.move_toward(_around_mother(desired_velocity), acceleration * delta)
+	# Going into the house she may pass her mother, who sleeps there.
+	if activity != Activity.HOME:
+		desired_velocity = _around_mother(desired_velocity)
+	velocity = velocity.move_toward(desired_velocity, acceleration * delta)
 	global_position += velocity * delta
-	_stay_out_of_mother()
+	if activity != Activity.HOME:
+		_stay_out_of_mother()
 	global_position.y = move_toward(global_position.y, _height(), delta)
 	_activity_seconds += delta
 	if activity == Activity.HOME and visible and to_spot.length() <= start_distance:
