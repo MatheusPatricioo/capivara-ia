@@ -57,6 +57,8 @@ const FAVOR_TURN_DEGREES: float = 30.0
 ## The two-shot moves to the other side of them only when her face points that way by
 ## more than this (the cosine of about 70 degrees from the line).
 const SIDE_CHANGE_DOT: float = 0.35
+## The closest the camera comes in a two-shot when something is in the way, in meters.
+const TWO_SHOT_MIN_DISTANCE: float = 0.9
 ## The widest the lens opens, in degrees (vertical), to keep both in when the camera
 ## cannot back off: wider bends the picture's edges.
 const MAX_TWO_SHOT_FOV: float = 75.0
@@ -477,11 +479,19 @@ func _choose_detour(usual_yaw: float) -> float:
 	if _is_clear(usual_yaw):
 		return 0.0
 	var detours: Array[float] = TWO_SHOT_DETOUR_DEGREES if _duo >= 0.5 else DETOUR_DEGREES
+	var roomiest_detour: float = 0.0
+	var most_room: float = _clear_distance(usual_yaw, _subject_distance())
 	for detour_degrees: float in detours:
 		var detour: float = deg_to_rad(detour_degrees * side)
 		if _is_clear(usual_yaw + detour):
 			return detour
-	return 0.0
+		var room: float = _clear_distance(usual_yaw + detour, _subject_distance())
+		if room > most_room:
+			most_room = room
+			roomiest_detour = detour
+	# Blocked all round: the side with the most room, so the camera comes in front of the
+	# nearest obstacle, not behind it.
+	return roomiest_detour
 
 
 ## In a two-shot, clear at the distance that fits both, not the shot's own.
@@ -501,7 +511,10 @@ func _clear_distance(yaw: float, wanted_distance: float) -> float:
 	)
 	if clear_distance >= wanted_distance:
 		return wanted_distance
-	return maxf(clear_distance - obstacle_margin, min_distance)
+	# In a two-shot the camera may come nearer than min_distance, so it stays in front of
+	# an obstacle close to them instead of behind it; the opened lens keeps both in.
+	var closest: float = lerpf(min_distance, TWO_SHOT_MIN_DISTANCE, _duo)
+	return maxf(clear_distance - obstacle_margin, closest)
 
 
 ## Thin props that nothing walks into (the gazebo's posts) have bodies on layer 20 for this

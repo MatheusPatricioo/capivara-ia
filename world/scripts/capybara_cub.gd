@@ -207,6 +207,13 @@ func _walkable(spot: Vector3) -> Vector3:
 	return Vector3(walkable.x, spot.y, walkable.z)
 
 
+## When her mother appears somewhere else at once (a cut), she is beside her too.
+func appear_beside_mother() -> void:
+	if is_out():
+		global_position = _walkable(_spot())
+		velocity = Vector3.ZERO
+
+
 func follow() -> void:
 	_start(Activity.FOLLOW)
 
