@@ -23,6 +23,8 @@ const GROUP_NAME: StringName = &"capybara_cub"
 const TOGGLE_ACTION: StringName = &"toggle_cub"
 const SETTINGS_PATH: String = "user://capybara_cub.cfg"
 const HOME_POINT_ID: StringName = &"dog_house"
+## Her spot moves onto the walkable map by at most this, in meters.
+const MAX_SPOT_SHIFT_METERS: float = 1.0
 
 @export var mother: Capybara
 ## Where she likes to stand, in her mother's space: a little to the side and behind.
@@ -156,6 +158,9 @@ func _velocity_toward(spot: Vector3, to_spot: Vector3, mother_velocity: Vector3)
 		_navigation.target_position = spot
 		var to_next: Vector3 = _navigation.get_next_path_position() - global_position
 		to_next.y = 0.0
+		# No path (she stands off the map, or it is not built yet): straight to the spot.
+		if to_next.length() < 0.05:
+			to_next = to_spot
 		var speed: float = minf(max_speed, mother_velocity.length() + to_spot.length() * catch_up_per_meter)
 		return to_next.normalized() * speed
 	return (mother_velocity + to_spot * catch_up_per_meter).limit_length(max_speed)
@@ -186,12 +191,15 @@ func _stay_out_of_mother() -> void:
 	global_position = Vector3(pushed.x, global_position.y, pushed.z)
 
 
-## The nearest point she can walk to; in the water (swimming) any point is fine.
+## The nearest point she can walk to; in the water (swimming) any point is fine. A map
+## with no regions yet answers with the origin: a "nearest" point that far is ignored.
 func _walkable(spot: Vector3) -> Vector3:
 	var navigation_map: RID = get_world_3d().navigation_map
 	if activity == Activity.SWIM or NavigationServer3D.map_get_iteration_id(navigation_map) == 0:
 		return spot
 	var walkable: Vector3 = NavigationServer3D.map_get_closest_point(navigation_map, spot)
+	if Vector2(walkable.x - spot.x, walkable.z - spot.z).length() > MAX_SPOT_SHIFT_METERS:
+		return spot
 	return Vector3(walkable.x, spot.y, walkable.z)
 
 

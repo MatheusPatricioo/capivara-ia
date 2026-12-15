@@ -452,8 +452,10 @@ func _allows_detour(detour: float) -> bool:
 	return _duo < 0.5 or absf(detour) <= deg_to_rad(TWO_SHOT_MAX_DETOUR_DEGREES) + 0.001
 
 
+## In a two-shot, clear at the distance that fits both, not the shot's own.
 func _is_clear(yaw: float) -> bool:
-	return _clear_distance(yaw, _shot.distance) >= _shot.distance * clear_fraction
+	var wanted_distance: float = _subject_distance()
+	return _clear_distance(yaw, wanted_distance) >= wanted_distance * clear_fraction
 
 
 ## How far the camera can be, at this angle around her, with nothing between it and her
