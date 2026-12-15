@@ -35,10 +35,10 @@ const GROUP_NAME: StringName = &"capybara_cub"
 ## How far below the water her feet go while she swims, so only her back shows.
 @export var swim_depth: float = 0.16
 ## The circle she paddles around, near the middle of the pond, and how long one takes.
-@export var swim_circle_radius: float = 0.5
+@export var swim_circle_radius: float = 0.4
 @export var swim_circle_seconds: float = 10.0
 ## How close to the bank the circle's middle is: 0 the pond's middle, 1 the bank.
-@export_range(0.0, 1.0) var swim_toward_bank: float = 0.35
+@export_range(0.0, 1.0) var swim_toward_bank: float = 0.6
 ## Closer than this to the pond's middle, she is in the water, in meters.
 @export var pond_radius: float = 1.6
 @export_group("Play")
