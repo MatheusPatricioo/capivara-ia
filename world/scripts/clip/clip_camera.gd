@@ -25,6 +25,7 @@ const DETOUR_DEGREES: Array[float] = [35.0, -35.0, 70.0, -70.0, 110.0, -110.0]
 const TWO_SHOT_DETOUR_DEGREES: Array[float] = [35.0, -35.0, 180.0, 70.0, -70.0, 110.0, -110.0]
 ## Meters between the ground points checked against the navigation map.
 const MAP_CHECK_STEP: float = 0.4
+const SEE_THROUGH_GROUP: StringName = &"camera_see_through"
 ## Meters from her where the navigation map check starts.
 const MAP_CHECK_START: float = 1.0
 ## A ground point this far from where she can walk, in meters, is inside an obstacle. The
@@ -521,11 +522,21 @@ func _clear_distance(yaw: float, wanted_distance: float) -> float:
 
 ## Thin props that nothing walks into (the gazebo's posts) have bodies on layer 20 for this
 ## ray alone: the navigation bake leaves that layer out.
+## Her own body, and bodies that only keep her out of somewhere flat (the pond's water):
+## the camera sees over them.
+func _see_through_bodies() -> Array[RID]:
+	var bodies: Array[RID] = [_target.get_rid()]
+	for node: Node in get_tree().get_nodes_in_group(SEE_THROUGH_GROUP):
+		if node is CollisionObject3D:
+			bodies.append((node as CollisionObject3D).get_rid())
+	return bodies
+
+
 func _distance_to_first_body(direction: Vector3, wanted_distance: float) -> float:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		_pivot, _pivot + direction * wanted_distance
 	)
-	query.exclude = [_target.get_rid()]
+	query.exclude = _see_through_bodies()
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return wanted_distance
