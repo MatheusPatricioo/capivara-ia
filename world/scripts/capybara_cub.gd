@@ -13,17 +13,17 @@ extends CharacterBody3D
 
 @export var mother: Capybara
 ## Where she likes to stand, in her mother's space: a little to the side and behind.
-@export var spot_beside_mother: Vector3 = Vector3(0.7, 0.0, 0.6)
-@export var max_speed: float = 3.0
+@export var spot_beside_mother: Vector3 = Vector3(0.65, 0.0, 0.15)
+@export var max_speed: float = 4.0
 ## How quickly she speeds up and slows down, in m/s².
-@export var acceleration: float = 6.0
+@export var acceleration: float = 9.0
 @export var turn_speed: float = 6.0
 ## Close enough to her spot to stop walking, in meters.
 @export var arrival_tolerance: float = 0.2
 ## How much lighter her fur is than her mother's: 0 the same, 1 twice as bright.
 @export_range(0.0, 1.0) var fur_lightness: float = 0.3
 ## She never comes closer to the computer than this, in meters.
-@export var computer_keep_away_meters: float = 2.5
+@export var computer_keep_away_meters: float = 1.5
 
 var _computer: InteractionPoint
 
@@ -43,7 +43,7 @@ func _physics_process(delta: float) -> void:
 	to_spot.y = 0.0
 	var desired_velocity: Vector3 = Vector3.ZERO
 	if to_spot.length() > arrival_tolerance:
-		desired_velocity = to_spot.normalized() * minf(max_speed, to_spot.length() * 2.0)
+		desired_velocity = to_spot.normalized() * minf(max_speed, to_spot.length() * 3.0)
 	velocity = velocity.move_toward(desired_velocity, acceleration * delta)
 	global_position += velocity * delta
 	global_position.y = mother.global_position.y
