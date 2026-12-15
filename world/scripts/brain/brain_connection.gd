@@ -55,7 +55,7 @@ signal rest_changed(rest: StringName)
 ## Use BrainQuestion.ask() to send a request and wait for its own reply.
 signal reply_received(reply: Dictionary)
 
-const DEFAULT_URL: String = "ws://127.0.0.1:8765"
+const DEFAULT_URL: String = "ws://127.0.0.1:8799"
 ## Set this environment variable to use another address, like ws://127.0.0.1:8799.
 const URL_ENVIRONMENT_VARIABLE: String = "CAPYBARA_BRAIN_URL"
 ## Seconds between two connection attempts while the brain is offline.

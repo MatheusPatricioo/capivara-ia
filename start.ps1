@@ -34,7 +34,7 @@ param(
     # thought Ollama was down and stopped before starting the brain.
     [string]$OllamaUrl = "http://127.0.0.1:11434",
     [string]$BrainHost = "127.0.0.1",
-    [int]$BrainPort = 8765,
+    [int]$BrainPort = 8799,
     [int]$WaitSeconds = 30,
     # Docker Desktop can take a minute or two to start.
     [int]$DockerWaitSeconds = 120
@@ -223,6 +223,13 @@ if (-not (Test-Path $venvPython)) {
     throw "Python virtual environment not found at $venvPython. See the README to create it."
 }
 if (Test-PortOpen -HostName $BrainHost -Port $BrainPort) {
+    # Another program on the port would pass for the brain and the world would wait forever.
+    $portOwner = Get-NetTCPConnection -LocalPort $BrainPort -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -First 1 |
+        ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue }
+    if ($portOwner -and $portOwner.ProcessName -notmatch '^python') {
+        throw "Port $BrainPort is taken by $($portOwner.ProcessName) (process $($portOwner.Id)), not by the brain. Close it or use -BrainPort with WORLD_SERVER_PORT and CAPYBARA_BRAIN_URL."
+    }
     Write-Host "The brain is already running on ${BrainHost}:$BrainPort."
 }
 else {

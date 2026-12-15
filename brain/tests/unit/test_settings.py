@@ -138,12 +138,12 @@ def environment_without_world_server(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("WORLD_SERVER_PORT", raising=False)
 
 
-def test_world_server_listens_on_local_port_8765_by_default(
+def test_world_server_listens_on_local_port_8799_by_default(
     environment_without_world_server: None,
 ) -> None:
     settings = Settings(_env_file=None)
 
-    assert (settings.world_server_host, settings.world_server_port) == ("127.0.0.1", 8765)
+    assert (settings.world_server_host, settings.world_server_port) == ("127.0.0.1", 8799)
 
 
 @pytest.fixture
