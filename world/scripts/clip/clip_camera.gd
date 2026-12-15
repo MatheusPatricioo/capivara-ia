@@ -54,6 +54,9 @@ const FAVOR_MAX: float = 0.8
 ## At the far end of favor(), the camera turns this far from square on, so the favored one
 ## stands a little nearer the camera than the other.
 const FAVOR_TURN_DEGREES: float = 30.0
+## The two-shot moves to the other side of them only when her face points that way by
+## more than this (the cosine of about 70 degrees from the line).
+const SIDE_CHANGE_DOT: float = 0.35
 ## Below this distance between them, in meters, there is no line to stand across.
 const MIN_TWO_SHOT_GAP: float = 0.3
 
@@ -370,12 +373,16 @@ func _toward_cub() -> Vector3:
 	return to_cub.normalized() if to_cub.length() > MIN_TWO_SHOT_GAP else Vector3.ZERO
 
 
-## The side her face looks toward, unless only the other side is clear.
+## The side her face looks toward, unless only the other side is clear. The side changes
+## only when her face is clearly on the other one: facing the cub, she looks along the
+## line, and the choice would flip back and forth, swinging the camera round them.
 func _choose_two_shot_side() -> void:
 	if _companion == null or _target == null or _toward_cub() == Vector3.ZERO:
 		return
 	var across: Vector3 = _toward_cub().cross(Vector3.UP)
-	var preferred: float = 1.0 if across.dot(_target.facing_direction()) >= 0.0 else -1.0
+	var preferred: float = _two_shot_side
+	if across.dot(_target.facing_direction()) * _two_shot_side < -SIDE_CHANGE_DOT:
+		preferred = -_two_shot_side
 	var preferred_yaw: float = atan2(across.x * preferred, across.z * preferred)
 	if not _is_clear(preferred_yaw) and _is_clear(preferred_yaw + PI):
 		preferred = -preferred
