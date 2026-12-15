@@ -82,6 +82,10 @@ rings = 1
 material = SubResource("Material_iron")
 size = Vector3(0.13, 0.02, 0.13)
 
+[sub_resource type="CylinderShape3D" id="Shape_post"]
+radius = 0.08
+height = 1.5
+
 [node name="Gazebo" type="Node3D"]
 
 [node name="Floor" type="MeshInstance3D" parent="."]
@@ -113,6 +117,48 @@ mesh = SubResource("Mesh_post")
 [node name="Post5" type="MeshInstance3D" parent="Posts"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 0.78, -0.9526)
 mesh = SubResource("Mesh_post")
+
+[node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post0"]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Posts/Post0/CameraBlocker"]
+shape = SubResource("Shape_post")
+
+[node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post1"]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Posts/Post1/CameraBlocker"]
+shape = SubResource("Shape_post")
+
+[node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post2"]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Posts/Post2/CameraBlocker"]
+shape = SubResource("Shape_post")
+
+[node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post3"]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Posts/Post3/CameraBlocker"]
+shape = SubResource("Shape_post")
+
+[node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post4"]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Posts/Post4/CameraBlocker"]
+shape = SubResource("Shape_post")
+
+[node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post5"]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Posts/Post5/CameraBlocker"]
+shape = SubResource("Shape_post")
 
 [node name="RingBeam" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)

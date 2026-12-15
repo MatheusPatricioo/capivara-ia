@@ -20,6 +20,9 @@ extends Camera3D
 
 ## Angles tried around her, in degrees, when the usual spot is blocked: nearest first.
 const DETOUR_DEGREES: Array[float] = [35.0, -35.0, 70.0, -70.0, 110.0, -110.0]
+## The same with both framed: the other side of the line between them (180) still shows
+## both, so it comes before the wide detours, which line them up one behind the other.
+const TWO_SHOT_DETOUR_DEGREES: Array[float] = [35.0, -35.0, 180.0, 70.0, -70.0, 110.0, -110.0]
 ## Meters between the ground points checked against the navigation map.
 const MAP_CHECK_STEP: float = 0.4
 ## A ground point this far from where she can walk, in meters, is inside an obstacle. The
@@ -38,12 +41,13 @@ const MIN_CAMERA_HEIGHT: float = 0.15
 ## On the cub alone the aim height would be scaled by this: she is smaller.
 const COMPANION_HEIGHT_SCALE: float = 0.55
 ## Half of each body seen from any side, in meters, plus a little air: what must fit.
-const MOTHER_HALF_WIDTH: float = 0.6
-const CUB_HALF_WIDTH: float = 0.3
+const MOTHER_HALF_WIDTH: float = 0.45
+const CUB_HALF_WIDTH: float = 0.22
 ## The two take up to this fraction of the picture's width; the rest is air at the edges.
-const TWO_SHOT_FILL: float = 0.8
-## The farthest the two-shot backs off, in meters, when they are far apart.
-const TWO_SHOT_MAX_DISTANCE: float = 9.0
+const TWO_SHOT_FILL: float = 0.9
+## The farthest the two-shot backs off, in meters, when they are far apart: farther, more
+## things come between the camera and them.
+const TWO_SHOT_MAX_DISTANCE: float = 6.0
 ## favor() share range: never past this toward one of them, so the other stays in.
 const FAVOR_MIN: float = 0.2
 const FAVOR_MAX: float = 0.8
@@ -52,9 +56,6 @@ const FAVOR_MAX: float = 0.8
 const FAVOR_TURN_DEGREES: float = 30.0
 ## Below this distance between them, in meters, there is no line to stand across.
 const MIN_TWO_SHOT_GAP: float = 0.3
-## With both in the picture, a wider detour would line them up, one hiding the other: past
-## this many degrees the camera comes closer instead.
-const TWO_SHOT_MAX_DETOUR_DEGREES: float = 35.0
 
 ## How quickly the camera catches up with her position. Higher follows tighter.
 @export var follow_sharpness: float = 6.0
@@ -437,19 +438,16 @@ func _direction_to_camera(yaw: float) -> Vector3:
 ## clears (swinging fast, it would brush past obstacles and jump closer). A cut chooses
 ## again from the usual spot.
 func _choose_detour(usual_yaw: float) -> float:
-	if _detour != 0.0 and _allows_detour(_detour) and _is_clear(usual_yaw + _detour):
+	if _detour != 0.0 and _is_clear(usual_yaw + _detour):
 		return _detour
 	if _is_clear(usual_yaw):
 		return 0.0
-	for detour_degrees: float in DETOUR_DEGREES:
+	var detours: Array[float] = TWO_SHOT_DETOUR_DEGREES if _duo >= 0.5 else DETOUR_DEGREES
+	for detour_degrees: float in detours:
 		var detour: float = deg_to_rad(detour_degrees * side)
-		if _allows_detour(detour) and _is_clear(usual_yaw + detour):
+		if _is_clear(usual_yaw + detour):
 			return detour
 	return 0.0
-
-
-func _allows_detour(detour: float) -> bool:
-	return _duo < 0.5 or absf(detour) <= deg_to_rad(TWO_SHOT_MAX_DETOUR_DEGREES) + 0.001
 
 
 ## In a two-shot, clear at the distance that fits both, not the shot's own.
@@ -472,6 +470,8 @@ func _clear_distance(yaw: float, wanted_distance: float) -> float:
 	return maxf(clear_distance - obstacle_margin, min_distance)
 
 
+## Thin props that nothing walks into (the gazebo's posts) have bodies on layer 20 for this
+## ray alone: the navigation bake leaves that layer out.
 func _distance_to_first_body(direction: Vector3, wanted_distance: float) -> float:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		_pivot, _pivot + direction * wanted_distance
