@@ -1,11 +1,13 @@
 class_name DayCounter
 extends Node
 
-## How many days her world has lived, as a small "Dia 7" tag at the top of the picture,
+## How many whole days her world has lived, as a small "Dia 7" tag at the top of the picture,
 ## with a sun by day and a moon by night (from WorldSky). It shows on the screen, or inside
 ## the vertical picture while it is drawn there (draw_in), and so also in clips.
-## Day 1 is the first day the world ran on this computer; a take's script can show another
-## day ("dia: 7").
+## Day 1 is the day the world first ran on this computer. A day is one whole turn of her
+## sky, as long as WorldSky says (24 real hours, or less with the brain's fast clock): the
+## number goes up at her midnight, when a day and a night are over. A take's script can
+## show another day ("dia: 7"), and then the number stays as it said.
 
 const GROUP_NAME: StringName = &"day_counter"
 const SAVE_PATH: String = "user://day_counter.cfg"
@@ -30,14 +32,15 @@ var _label: Label
 var _icon: SkyIcon
 ## Where the tag goes: the top of the screen or the top of the vertical picture.
 var _top: float = SCREEN_TOP_MARGIN
+var _is_day_set_by_script: bool = false
+## Local seconds of the moment the world first ran, from SAVE_PATH.
+var _started_at: float = 0.0
 
 
 func _ready() -> void:
 	add_to_group(GROUP_NAME)
 	_build()
-	# shortcut: counted once at start, so a world left running past midnight shows the
-	# day it started on until it restarts.
-	show_day(_days_lived())
+	_started_at = _load_start()
 	if ClipMode.is_on():
 		_place_in_picture(get_viewport().get_visible_rect().size)
 	else:
@@ -45,6 +48,7 @@ func _ready() -> void:
 
 
 func show_day(day: int) -> void:
+	_is_day_set_by_script = true
 	_label.text = TEMPLATE % day
 
 
@@ -65,6 +69,9 @@ func _process(_delta: float) -> void:
 	var sky: WorldSky = get_tree().get_first_node_in_group(WorldSky.GROUP_NAME) as WorldSky
 	if sky != null:
 		_icon.set_daylight(sky.current_daylight)
+	if not _is_day_set_by_script:
+		var day_length: float = sky.day_length_seconds() if sky != null else float(SECONDS_PER_DAY)
+		_label.text = TEMPLATE % days_lived(_started_at, _local_seconds(), day_length)
 	# Centered by hand: the layer's scale and viewport change, and the text width with it.
 	var area_width: float = _layer_area_width() / _layer.scale.x
 	_tag.position = Vector2((area_width - _tag.size.x) / 2.0, _top)
@@ -131,21 +138,30 @@ static func _tag_style() -> StyleBoxFlat:
 	return style
 
 
-## Days since the first day saved in SAVE_PATH, counting that day as 1.
-func _days_lived() -> int:
-	var today: int = _local_day_number()
+## Her midnights passed from started_at to now, plus 1 for the day she started on. Her
+## days start at local midnight and follow each other, as in the brain's clock.
+static func days_lived(started_at: float, now: float, day_length: float) -> int:
+	return int(floorf(now / day_length) - floorf(started_at / day_length)) + 1
+
+
+## The moment the world first ran, saved the first time. An older save kept only the day
+## (first_day): its local midnight stands for the moment.
+func _load_start() -> float:
 	var config: ConfigFile = ConfigFile.new()
 	config.load(SAVE_PATH)
-	if not config.has_section_key("days", "first_day"):
-		config.set_value("days", "first_day", today)
-		config.save(SAVE_PATH)
-	return today - int(config.get_value("days", "first_day")) + 1
+	if config.has_section_key("days", "started_at"):
+		return float(config.get_value("days", "started_at"))
+	var started_at: float = _local_seconds()
+	if config.has_section_key("days", "first_day"):
+		started_at = float(config.get_value("days", "first_day")) * SECONDS_PER_DAY
+	config.set_value("days", "started_at", started_at)
+	config.save(SAVE_PATH)
+	return started_at
 
 
-## The local date as a whole number of days, so a new day starts at local midnight.
-static func _local_day_number() -> int:
-	var local_date: Dictionary = Time.get_date_dict_from_system()
-	return int(Time.get_unix_time_from_datetime_dict(local_date) / SECONDS_PER_DAY)
+## Seconds since 1970 on the local clock, so a local midnight is a whole number of days.
+static func _local_seconds() -> float:
+	return Time.get_unix_time_from_system() + Time.get_time_zone_from_system()["bias"] * 60.0
 
 
 ## A sun with short rays by day, a crescent moon by night, drawn from circles.
