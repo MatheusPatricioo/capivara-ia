@@ -21,7 +21,7 @@ extends CharacterBody3D
 ## Close enough to her spot to stop walking, in meters.
 @export var arrival_tolerance: float = 0.2
 ## How much lighter her fur is than her mother's: 0 the same, 1 twice as bright.
-@export_range(0.0, 1.0) var fur_lightness: float = 0.3
+@export_range(0.0, 1.0) var fur_lightness: float = 0.65
 ## She never comes closer to the computer than this, in meters.
 @export var computer_keep_away_meters: float = 1.5
 
