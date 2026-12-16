@@ -118,12 +118,26 @@ mesh = SubResource("Mesh_post")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 0.78, -0.9526)
 mesh = SubResource("Mesh_post")
 
+[node name="WalkBlocker" type="NavigationObstacle3D" parent="Posts/Post0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, 0)
+vertices = PackedVector3Array(0.35, 0, 0, 0.247, 0, 0.247, 0, 0, 0.35, -0.247, 0, 0.247, -0.35, 0, 0, -0.247, 0, -0.247, 0, 0, -0.35, 0.247, 0, -0.247)
+affect_navigation_mesh = true
+carve_navigation_mesh = true
+avoidance_enabled = false
+
 [node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post0"]
 collision_layer = 524288
 collision_mask = 0
 
 [node name="Shape" type="CollisionShape3D" parent="Posts/Post0/CameraBlocker"]
 shape = SubResource("Shape_post")
+
+[node name="WalkBlocker" type="NavigationObstacle3D" parent="Posts/Post1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, 0)
+vertices = PackedVector3Array(0.35, 0, 0, 0.247, 0, 0.247, 0, 0, 0.35, -0.247, 0, 0.247, -0.35, 0, 0, -0.247, 0, -0.247, 0, 0, -0.35, 0.247, 0, -0.247)
+affect_navigation_mesh = true
+carve_navigation_mesh = true
+avoidance_enabled = false
 
 [node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post1"]
 collision_layer = 524288
@@ -132,12 +146,26 @@ collision_mask = 0
 [node name="Shape" type="CollisionShape3D" parent="Posts/Post1/CameraBlocker"]
 shape = SubResource("Shape_post")
 
+[node name="WalkBlocker" type="NavigationObstacle3D" parent="Posts/Post2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, 0)
+vertices = PackedVector3Array(0.35, 0, 0, 0.247, 0, 0.247, 0, 0, 0.35, -0.247, 0, 0.247, -0.35, 0, 0, -0.247, 0, -0.247, 0, 0, -0.35, 0.247, 0, -0.247)
+affect_navigation_mesh = true
+carve_navigation_mesh = true
+avoidance_enabled = false
+
 [node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post2"]
 collision_layer = 524288
 collision_mask = 0
 
 [node name="Shape" type="CollisionShape3D" parent="Posts/Post2/CameraBlocker"]
 shape = SubResource("Shape_post")
+
+[node name="WalkBlocker" type="NavigationObstacle3D" parent="Posts/Post3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, 0)
+vertices = PackedVector3Array(0.35, 0, 0, 0.247, 0, 0.247, 0, 0, 0.35, -0.247, 0, 0.247, -0.35, 0, 0, -0.247, 0, -0.247, 0, 0, -0.35, 0.247, 0, -0.247)
+affect_navigation_mesh = true
+carve_navigation_mesh = true
+avoidance_enabled = false
 
 [node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post3"]
 collision_layer = 524288
@@ -146,12 +174,26 @@ collision_mask = 0
 [node name="Shape" type="CollisionShape3D" parent="Posts/Post3/CameraBlocker"]
 shape = SubResource("Shape_post")
 
+[node name="WalkBlocker" type="NavigationObstacle3D" parent="Posts/Post4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, 0)
+vertices = PackedVector3Array(0.35, 0, 0, 0.247, 0, 0.247, 0, 0, 0.35, -0.247, 0, 0.247, -0.35, 0, 0, -0.247, 0, -0.247, 0, 0, -0.35, 0.247, 0, -0.247)
+affect_navigation_mesh = true
+carve_navigation_mesh = true
+avoidance_enabled = false
+
 [node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post4"]
 collision_layer = 524288
 collision_mask = 0
 
 [node name="Shape" type="CollisionShape3D" parent="Posts/Post4/CameraBlocker"]
 shape = SubResource("Shape_post")
+
+[node name="WalkBlocker" type="NavigationObstacle3D" parent="Posts/Post5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, 0)
+vertices = PackedVector3Array(0.35, 0, 0, 0.247, 0, 0.247, 0, 0, 0.35, -0.247, 0, 0.247, -0.35, 0, 0, -0.247, 0, -0.247, 0, 0, -0.35, 0.247, 0, -0.247)
+affect_navigation_mesh = true
+carve_navigation_mesh = true
+avoidance_enabled = false
 
 [node name="CameraBlocker" type="StaticBody3D" parent="Posts/Post5"]
 collision_layer = 524288
