@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://scripts/capybara_cub.gd" id="1_capybara_cub"]
 [ext_resource type="Script" path="res://scripts/capybara_body_animation.gd" id="2_capybara_body_animation"]
 [ext_resource type="PackedScene" path="res://assets/capybara/capybara.glb" id="3_capybara_model"]
+[ext_resource type="Script" path="res://scripts/capybara_cub_antics.gd" id="4_capybara_cub_antics"]
+[ext_resource type="Script" path="res://scripts/cub_sleep_z.gd" id="5_cub_sleep_z"]
 
 [node name="CapybaraCub" type="CharacterBody3D"]
 collision_layer = 0
@@ -28,3 +30,10 @@ path_desired_distance = 0.3
 target_desired_distance = 0.2
 radius = 0.2
 height = 0.4
+
+[node name="Antics" type="Node" parent="."]
+script = ExtResource("4_capybara_cub_antics")
+
+[node name="SleepZ" type="Node3D" parent="."]
+position = Vector3(0, 0.22, 0)
+script = ExtResource("5_cub_sleep_z")
