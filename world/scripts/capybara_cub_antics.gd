@@ -5,6 +5,7 @@ extends Node
 ## seconds she picks one at random (never the same twice in a row) and plays it. Some of
 ## them her mother answers, turning her head to look at her. When her mother walks off,
 ## the antic stops and the cub follows again; riding on her back goes on until it ends.
+## Not every pause brings one (antic_chance), in script mode too; a script step can still ask.
 ##
 ## Each antic is one Tween over the cub's body channels (CapybaraBodyAnimation) and her
 ## spot near her mother (CapybaraCub.antic_spot): stopping one kills its Tween and eases
@@ -35,6 +36,9 @@ const MOTHER_MAX_TURN_DEGREES: float = 50.0
 @export var first_antic_after_seconds: float = 2.0
 @export var min_pause_seconds: float = 3.0
 @export var max_pause_seconds: float = 8.0
+## Chance, from 0 to 1, that she plays an antic when a pause ends; otherwise she waits
+## another pause, so they come now and then rather than like clockwork.
+@export_range(0.0, 1.0) var antic_chance: float = 0.5
 ## Spots in her mother's space (her front is -z, her right +x), close enough to touch.
 @export var pounce_spot: Vector3 = Vector3(0.34, 0.0, -0.15)
 @export var nuzzle_spot: Vector3 = Vector3(0.33, 0.0, -0.32)
@@ -81,7 +85,15 @@ func _process(delta: float) -> void:
 		return
 	_seconds_to_next -= delta
 	if _seconds_to_next <= 0.0:
-		play_now(_pick())
+		if randf() < antic_chance:
+			play_now(_pick())
+		else:
+			_seconds_to_next = randf_range(min_pause_seconds, max_pause_seconds)
+
+
+## The antic she plays now, or empty.
+func playing_antic() -> StringName:
+	return _playing
 
 
 ## Plays this antic now, stopping the one in progress.
@@ -133,8 +145,6 @@ func _can_start() -> bool:
 		and _cub.visible
 		and not _cub.is_walking()
 		and not _mother_walks()
-		# In script mode only the script starts antics (play_now).
-		and not _cub.mother.is_scripted
 	)
 
 

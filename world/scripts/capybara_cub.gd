@@ -272,6 +272,11 @@ func play_antic(antic: StringName) -> void:
 	_antics.play_now(antic)
 
 
+## The antic she plays now (CapybaraCubAntics.ANTICS), or empty.
+func playing_antic() -> StringName:
+	return _antics.playing_antic()
+
+
 ## Out of the house, she shows up at its door first.
 func _start(new_activity: Activity) -> void:
 	if new_activity != Activity.HOME and not visible:
