@@ -39,6 +39,13 @@ func _on_listening_requested(seconds: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_listening():
 		return
+	# A take's script that starts while she listens takes her over: turning to the camera
+	# every frame would keep her from walking. Quietly, so her home does not send her
+	# anywhere either (listening_finished); the script hands her back at its end.
+	if _capybara.is_scripted:
+		_seconds_left = 0.0
+		_wander.resume()
+		return
 	_seconds_left -= delta
 	if not is_listening():
 		_finish_listening()
