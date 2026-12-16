@@ -125,6 +125,8 @@ func _perform(step: TakeScript.Step, play_number: int) -> void:
 				return
 			await _wait(_paper_cut.show_note(step.text), play_number)
 			_paper_cut.cut_back()
+		"dia":
+			get_tree().call_group(DayCounter.GROUP_NAME, "show_day", step.turns)
 
 
 static func _has_screen_step(take_script: TakeScript) -> bool:

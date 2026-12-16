@@ -24,6 +24,7 @@
 #   chorar: <segundos>         deita de lado com lágrimas escorrendo do olho, e depois levanta
 #   anotar: <texto>            vai até a escrivaninha e mostra o texto num papel, aparecendo
 #                              aos poucos (não grava nada no diário)
+#   dia: <número>              mostra esse número no contador de dias, no alto da tela
 #
 # Depois da contagem 3, 2, 1, ela segue os passos em ordem e para sozinha no fim.
 
@@ -58,6 +59,10 @@ chorar: 6
 pesquisar: vaga-lumes
 tela: descobertas, 4
 tela: desenhos
+
+# Contador de dias
+dia: 7
+esperar: 1
 
 # Papel
 anotar: Testando o papel da escrivaninha.

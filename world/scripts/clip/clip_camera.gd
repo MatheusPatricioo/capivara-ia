@@ -13,11 +13,21 @@ extends Camera3D
 ## Between shots it can cut (cut_to) or glide (glide_to): a glide travels from one framing
 ## to the other, starting and stopping gently, like an operator moving the camera. Within a
 ## shot it plays the shot's own slow movement (an arc, a dolly, a tilt) on top.
+## With a companion (film_with) out, it frames both of them, always: it stands across the
+## line between them and backs off until both fit the picture's width. favor() leans the
+## picture toward one of them (closer to the middle, a little nearer the camera) while the
+## other stays in; the change is a slow pan, never a cut.
 
 ## Angles tried around her, in degrees, when the usual spot is blocked: nearest first.
 const DETOUR_DEGREES: Array[float] = [35.0, -35.0, 70.0, -70.0, 110.0, -110.0]
+## The same with both framed: the other side of the line between them (180) still shows
+## both, so it comes before the wide detours, which line them up one behind the other.
+const TWO_SHOT_DETOUR_DEGREES: Array[float] = [35.0, -35.0, 180.0, 70.0, -70.0, 110.0, -110.0]
 ## Meters between the ground points checked against the navigation map.
 const MAP_CHECK_STEP: float = 0.4
+const SEE_THROUGH_GROUP: StringName = &"camera_see_through"
+## Meters from her where the navigation map check starts.
+const MAP_CHECK_START: float = 1.0
 ## A ground point this far from where she can walk, in meters, is inside an obstacle. The
 ## map keeps about half a meter from objects, so a little less than that still counts as free.
 const MAP_TOLERANCE: float = 0.45
@@ -31,6 +41,32 @@ const STANDING_SPEED: float = 0.05
 ## The lowest the camera goes, in meters above her feet, after the Reels lens shift lowers
 ## it: a camera under the ground films the sky from below.
 const MIN_CAMERA_HEIGHT: float = 0.15
+## On the cub alone the aim height would be scaled by this: she is smaller.
+const COMPANION_HEIGHT_SCALE: float = 0.55
+## Half of each body seen from any side, in meters, plus a little air: what must fit.
+const MOTHER_HALF_WIDTH: float = 0.45
+const CUB_HALF_WIDTH: float = 0.22
+## The two take up to this fraction of the picture's width; the rest is air at the edges.
+const TWO_SHOT_FILL: float = 0.9
+## The farthest the two-shot backs off, in meters, when they are far apart: farther, more
+## things come between the camera and them.
+const TWO_SHOT_MAX_DISTANCE: float = 6.0
+## favor() share range: never past this toward one of them, so the other stays in.
+const FAVOR_MIN: float = 0.2
+const FAVOR_MAX: float = 0.8
+## At the far end of favor(), the camera turns this far from square on, so the favored one
+## stands a little nearer the camera than the other.
+const FAVOR_TURN_DEGREES: float = 30.0
+## The two-shot moves to the other side of them only when her face points that way by
+## more than this (the cosine of about 70 degrees from the line).
+const SIDE_CHANGE_DOT: float = 0.35
+## The closest the camera comes in a two-shot when something is in the way, in meters.
+const TWO_SHOT_MIN_DISTANCE: float = 0.9
+## The widest the lens opens, in degrees (vertical), to keep both in when the camera
+## cannot back off: wider bends the picture's edges.
+const MAX_TWO_SHOT_FOV: float = 75.0
+## Below this distance between them, in meters, there is no line to stand across.
+const MIN_TWO_SHOT_GAP: float = 0.3
 
 ## How quickly the camera catches up with her position. Higher follows tighter.
 @export var follow_sharpness: float = 6.0
@@ -61,6 +97,10 @@ const MIN_CAMERA_HEIGHT: float = 0.15
 ## Reels app covers the bottom 35% and the top 14%, so the middle of what is left sits at
 ## about 40% of the height, not 50%.
 @export var reels_frame_shift: float = 0.11
+## How quickly the framing leans from one of the two to the other. Low pans calmly.
+@export var companion_sharpness: float = 0.6
+## How quickly the two-shot opens when the cub comes out, or closes when she is put away.
+@export var duo_sharpness: float = 1.0
 
 var _target: Capybara = null
 ## The framing of this frame, movement included: everything that places the camera reads it.
@@ -86,10 +126,32 @@ var _glide_from: ClipShot = null
 var _glide_target: ClipShot = null
 var _glide_seconds: float = 0.0
 var _glide_elapsed: float = 0.0
+var _companion: CapybaraCub = null
+## 1 while both are framed, 0 with the mother alone; eased between the two.
+var _duo: float = 0.0
+## Where the picture leans, from the mother (FAVOR_MIN) to the cub (FAVOR_MAX); eased.
+var _favor: float = 0.5
+var _favor_wanted: float = 0.5
+## Which side of the line between them the camera stands on: 1 or -1. Chosen only when the
+## framing changes (favor), so the camera does not swing round them back and forth.
+var _two_shot_side: float = 1.0
+## The opened lens of the two-shot, eased; fov never goes below the shot's own.
+var _two_shot_fov: float = 0.0
 
 
 func follow(target: Capybara) -> void:
 	_target = target
+
+
+func film_with(companion: CapybaraCub) -> void:
+	_companion = companion
+
+
+## Leans the two-shot toward the mother (0) or the cub (1), 0.5 both alike; kept between
+## FAVOR_MIN and FAVOR_MAX so both stay in the picture. The camera pans there slowly.
+func favor(share: float) -> void:
+	_favor_wanted = clampf(share, FAVOR_MIN, FAVOR_MAX)
+	_choose_two_shot_side()
 
 
 ## On, the picture moves up into the part of a Reels video the app leaves clear. Only for
@@ -126,7 +188,7 @@ func cut_to(shot: ClipShot) -> void:
 	_detour = 0.0
 	_detour = _choose_detour(_desired_yaw())
 	_yaw = _desired_yaw() + _detour
-	_distance = _clear_distance(_yaw, _shot.distance)
+	_distance = _clear_distance(_yaw, _subject_distance())
 	_place()
 
 
@@ -154,18 +216,25 @@ func _process(delta: float) -> void:
 	if _target == null:
 		return
 	_advance_framing(delta)
+	var duo_wanted: float = 1.0 if _can_film_companion() else 0.0
+	if _duo == 0.0 and duo_wanted > 0.0:
+		_choose_two_shot_side()
+	_duo = move_toward(lerpf(_duo, duo_wanted, _smoothing(duo_sharpness, delta)), duo_wanted, 0.001)
+	_favor = lerpf(_favor, _favor_wanted, _smoothing(companion_sharpness, delta))
 	_pivot =_pivot.lerp(_aim_point(), _smoothing(follow_sharpness, delta))
 	_detour = _choose_detour(_desired_yaw())
 	if _is_catching_up and not is_lagging_behind():
 		_is_catching_up = false
 	var sharpness: float = catch_up_sharpness if _is_catching_up else turn_sharpness
 	_yaw = lerp_angle(_yaw, _desired_yaw() + _detour, _smoothing(sharpness, delta))
-	var clear_distance: float = _clear_distance(_yaw, _shot.distance)
+	var clear_distance: float = _clear_distance(_yaw, _subject_distance())
 	# In at once, so the view is never blocked; out slowly, so it does not pop.
 	if clear_distance < _distance:
 		_distance = clear_distance
 	else:
 		_distance = lerpf(_distance, clear_distance, _smoothing(release_sharpness, delta))
+	_two_shot_fov = lerpf(_two_shot_fov, _two_shot_field_of_view(), _smoothing(release_sharpness, delta))
+	fov = maxf(fov, _two_shot_fov)
 	_place()
 
 
@@ -271,7 +340,90 @@ func _aim_point() -> Vector3:
 ## The point the picture centers on: her body, shifted ahead of her by the look room, so
 ## she sits behind the center with space in front of her.
 func _framed_point() -> Vector3:
-	return _target.global_position + _look_room() + Vector3.UP * _shot.aim_height
+	var height: float = _shot.aim_height * lerpf(1.0, COMPANION_HEIGHT_SCALE, _cub_share())
+	return _subject_position() + _look_room() + Vector3.UP * height
+
+
+## How far the picture's middle is from the mother toward the cub, from 0 to 1.
+func _cub_share() -> float:
+	return _favor * _duo
+
+
+func _subject_position() -> Vector3:
+	if _duo <= 0.0:
+		return _target.global_position
+	return _target.global_position.lerp(_companion.global_position, _cub_share())
+
+
+## The shot's distance, or farther back in a two-shot until both fit the picture's width.
+func _subject_distance() -> float:
+	if _duo <= 0.0:
+		return _shot.distance
+	var fit: float = _two_shot_half_width() / (tan(_horizontal_half_fov()) * TWO_SHOT_FILL)
+	var two_shot: float = clampf(fit, _shot.distance, TWO_SHOT_MAX_DISTANCE)
+	return lerpf(_shot.distance, two_shot, _duo)
+
+
+## Half the width the two of them take across the picture, air at the edges left out.
+func _two_shot_half_width() -> float:
+	var middle: Vector3 = _subject_position()
+	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
+	return maxf(
+		absf((_target.global_position - middle).dot(right)) + MOTHER_HALF_WIDTH,
+		absf((_companion.global_position - middle).dot(right)) + CUB_HALF_WIDTH
+	)
+
+
+## When something in the way keeps the camera closer than the two-shot needs, the lens
+## opens instead (a wider field of view), up to MAX_TWO_SHOT_FOV, so both still fit.
+func _two_shot_field_of_view() -> float:
+	if _duo <= 0.0:
+		return _shot.field_of_view
+	var half_across: float = atan(_two_shot_half_width() / (maxf(_distance, 0.1) * TWO_SHOT_FILL))
+	var needed: float = rad_to_deg(2.0 * atan(tan(half_across) / _picture_aspect()))
+	var wider: float = clampf(needed, _shot.field_of_view, maxf(MAX_TWO_SHOT_FOV, _shot.field_of_view))
+	return lerpf(_shot.field_of_view, wider, _duo)
+
+
+## Half the picture's width as an angle, with the shot's own lens (not one opened by
+## _two_shot_field_of_view, which would let the camera stay close and wide).
+func _horizontal_half_fov() -> float:
+	return atan(tan(deg_to_rad(_shot.field_of_view) / 2.0) * _picture_aspect())
+
+
+## Width over height. A vertical clip is 9:16 even when the window is not (the picture is
+## drawn elsewhere, see frame_for_reels).
+func _picture_aspect() -> float:
+	var size: Vector2 = get_viewport().get_visible_rect().size
+	return 9.0 / 16.0 if _is_framing_for_reels else size.x / maxf(size.y, 1.0)
+
+
+## Flat and unit length, from the mother toward the cub; zero when they are too close.
+func _toward_cub() -> Vector3:
+	var to_cub: Vector3 = _companion.global_position - _target.global_position
+	to_cub.y = 0.0
+	return to_cub.normalized() if to_cub.length() > MIN_TWO_SHOT_GAP else Vector3.ZERO
+
+
+## The side her face looks toward, unless only the other side is clear. The side changes
+## only when her face is clearly on the other one: facing the cub, she looks along the
+## line, and the choice would flip back and forth, swinging the camera round them.
+func _choose_two_shot_side() -> void:
+	if _companion == null or _target == null or _toward_cub() == Vector3.ZERO:
+		return
+	var across: Vector3 = _toward_cub().cross(Vector3.UP)
+	var preferred: float = _two_shot_side
+	if across.dot(_target.facing_direction()) * _two_shot_side < -SIDE_CHANGE_DOT:
+		preferred = -_two_shot_side
+	var preferred_yaw: float = atan2(across.x * preferred, across.z * preferred)
+	if not _is_clear(preferred_yaw) and _is_clear(preferred_yaw + PI):
+		preferred = -preferred
+	_two_shot_side = preferred
+
+
+## Not while the camera frames her with an object, nor while the cub is put away.
+func _can_film_companion() -> bool:
+	return _companion != null and _companion.is_out() and _companion.visible and not _has_focus
 
 
 func _look_room() -> Vector3:
@@ -284,7 +436,10 @@ func _look_room() -> Vector3:
 
 
 func _ground_velocity() -> Vector3:
-	return Vector3(_target.velocity.x, 0.0, _target.velocity.z)
+	var subject_velocity: Vector3 = _target.velocity
+	if _duo > 0.0:
+		subject_velocity = subject_velocity.lerp(_companion.velocity, _cub_share())
+	return Vector3(subject_velocity.x, 0.0, subject_velocity.z)
 
 
 ## The angle around her where the camera stands: in front of her face, turned a little to
@@ -296,10 +451,20 @@ func _desired_yaw() -> float:
 
 func _desired_yaw_for(shot: ClipShot) -> float:
 	var front: Vector3 = _target.facing_direction()
+	var side_angle: float = side * deg_to_rad(shot.yaw_degrees)
+	var toward_cub: Vector3 = _toward_cub() if _duo > 0.0 else Vector3.ZERO
+	if toward_cub != Vector3.ZERO:
+		# Across the line between them, so neither hides the other, turned a little so the
+		# favored one stands nearer the camera.
+		var across: Vector3 = toward_cub.cross(Vector3.UP) * _two_shot_side
+		var turn: float = deg_to_rad(FAVOR_TURN_DEGREES) * (_favor - 0.5) / (FAVOR_MAX - 0.5)
+		var duo_front: Vector3 = across * cos(turn) + toward_cub * sin(turn)
+		front = front.slerp(duo_front, _duo)
+		side_angle *= 1.0 - _duo
 	if _has_focus:
 		var to_focus: Vector3 = _focus_point - _target.global_position
 		front = Vector3(to_focus.x, 0.0, to_focus.z).normalized()
-	return atan2(front.x, front.z) + side * deg_to_rad(shot.yaw_degrees)
+	return atan2(front.x, front.z) + side_angle
 
 
 func _direction_to_camera(yaw: float) -> Vector3:
@@ -316,15 +481,26 @@ func _choose_detour(usual_yaw: float) -> float:
 		return _detour
 	if _is_clear(usual_yaw):
 		return 0.0
-	for detour_degrees: float in DETOUR_DEGREES:
+	var detours: Array[float] = TWO_SHOT_DETOUR_DEGREES if _duo >= 0.5 else DETOUR_DEGREES
+	var roomiest_detour: float = 0.0
+	var most_room: float = _clear_distance(usual_yaw, _subject_distance())
+	for detour_degrees: float in detours:
 		var detour: float = deg_to_rad(detour_degrees * side)
 		if _is_clear(usual_yaw + detour):
 			return detour
-	return 0.0
+		var room: float = _clear_distance(usual_yaw + detour, _subject_distance())
+		if room > most_room:
+			most_room = room
+			roomiest_detour = detour
+	# Blocked all round: the side with the most room, so the camera comes in front of the
+	# nearest obstacle, not behind it.
+	return roomiest_detour
 
 
+## In a two-shot, clear at the distance that fits both, not the shot's own.
 func _is_clear(yaw: float) -> bool:
-	return _clear_distance(yaw, _shot.distance) >= _shot.distance * clear_fraction
+	var wanted_distance: float = _subject_distance()
+	return _clear_distance(yaw, wanted_distance) >= wanted_distance * clear_fraction
 
 
 ## How far the camera can be, at this angle around her, with nothing between it and her
@@ -338,14 +514,29 @@ func _clear_distance(yaw: float, wanted_distance: float) -> float:
 	)
 	if clear_distance >= wanted_distance:
 		return wanted_distance
-	return maxf(clear_distance - obstacle_margin, min_distance)
+	# In a two-shot the camera may come nearer than min_distance, so it stays in front of
+	# an obstacle close to them instead of behind it; the opened lens keeps both in.
+	var closest: float = lerpf(min_distance, TWO_SHOT_MIN_DISTANCE, _duo)
+	return maxf(clear_distance - obstacle_margin, closest)
+
+
+## Thin props that nothing walks into (the gazebo's posts) have bodies on layer 20 for this
+## ray alone: the navigation bake leaves that layer out.
+## Her own body, and bodies that only keep her out of somewhere flat (the pond's water):
+## the camera sees over them.
+func _see_through_bodies() -> Array[RID]:
+	var bodies: Array[RID] = [_target.get_rid()]
+	for node: Node in get_tree().get_nodes_in_group(SEE_THROUGH_GROUP):
+		if node is CollisionObject3D:
+			bodies.append((node as CollisionObject3D).get_rid())
+	return bodies
 
 
 func _distance_to_first_body(direction: Vector3, wanted_distance: float) -> float:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		_pivot, _pivot + direction * wanted_distance
 	)
-	query.exclude = [_target.get_rid()]
+	query.exclude = _see_through_bodies()
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return wanted_distance
@@ -360,7 +551,9 @@ func _distance_to_first_obstacle_on_the_map(direction: Vector3, wanted_distance:
 	# The map is built after the first physics frame; until then it knows nothing.
 	if NavigationServer3D.map_get_iteration_id(navigation_map) == 0:
 		return wanted_distance
-	var walked: float = MAP_CHECK_STEP
+	# Near her the ground is where she stands, at the edge of the map by the pond or a
+	# fence: only farther out does a point off the map mean something in the way.
+	var walked: float = MAP_CHECK_START
 	while walked <= wanted_distance:
 		var point: Vector3 = _pivot + direction * walked
 		var ground_point: Vector3 = Vector3(point.x, _target.global_position.y, point.z)
@@ -370,10 +563,21 @@ func _distance_to_first_obstacle_on_the_map(direction: Vector3, wanted_distance:
 		var off_map: Vector2 = Vector2(
 			closest_walkable.x - ground_point.x, closest_walkable.z - ground_point.z
 		)
-		if off_map.length() > MAP_TOLERANCE:
+		if off_map.length() > MAP_TOLERANCE and not _over_see_through(ground_point):
 			return walked
 		walked += MAP_CHECK_STEP
 	return wanted_distance
+
+
+## Water is off the walking map but the camera can look across it.
+func _over_see_through(point: Vector3) -> bool:
+	var query: PhysicsPointQueryParameters3D = PhysicsPointQueryParameters3D.new()
+	query.position = point + Vector3.UP * 0.3  # inside the water box, not on its floor
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_point(query):
+		var collider: Object = hit["collider"]
+		if collider is Node and (collider as Node).is_in_group(SEE_THROUGH_GROUP):
+			return true
+	return false
 
 
 ## The fraction of the way to move this frame. Written with exp, the camera moves the same

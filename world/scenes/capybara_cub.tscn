@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/capybara_cub.gd" id="1_capybara_cub"]
+[ext_resource type="Script" path="res://scripts/capybara_body_animation.gd" id="2_capybara_body_animation"]
+[ext_resource type="PackedScene" path="res://assets/capybara/capybara.glb" id="3_capybara_model"]
+[ext_resource type="Script" path="res://scripts/capybara_cub_antics.gd" id="4_capybara_cub_antics"]
+[ext_resource type="Script" path="res://scripts/cub_sleep_z.gd" id="5_cub_sleep_z"]
+
+[node name="CapybaraCub" type="CharacterBody3D"]
+collision_layer = 0
+collision_mask = 0
+input_ray_pickable = false
+script = ExtResource("1_capybara_cub")
+
+[node name="Body" type="Node3D" parent="."]
+script = ExtResource("2_capybara_body_animation")
+stride_length = 0.2
+full_gait_speed = 1.5
+step_bob_height = 0.006
+hop_peak = 0.15
+fastest_hop_peak = 0.08
+
+[node name="Model" parent="Body" instance=ExtResource("3_capybara_model")]
+position = Vector3(0, 0.122, 0)
+rotation = Vector3(0, 1.5707964, 0)
+scale = Vector3(0.36, 0.36, 0.36)
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.3
+target_desired_distance = 0.2
+radius = 0.2
+height = 0.4
+
+[node name="Antics" type="Node" parent="."]
+script = ExtResource("4_capybara_cub_antics")
+
+[node name="SleepZ" type="Node3D" parent="."]
+position = Vector3(0, 0.22, 0)
+script = ExtResource("5_cub_sleep_z")

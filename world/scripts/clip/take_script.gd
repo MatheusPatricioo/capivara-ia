@@ -25,6 +25,7 @@ extends RefCounted
 ##                               from her eye, for some seconds
 ##     anotar: Comprar milho     walks to the writing desk and the picture switches to a
 ##                               paper where the words appear little by little
+##     dia: 7                    shows that number on the day counter
 ##
 ## Only reads and checks the text: TakeScriptPlayer makes her do it.
 
@@ -84,10 +85,11 @@ const BUCKET_ACTIONS: Dictionary[String, String] = {
 const DEFAULT_SCREEN_SECONDS: float = 5.0
 const COMMANDS: PackedStringArray = [
 	"ir", "correr", "esperar", "passear", "emote", "falar", "pesquisar", "tela",
-	"girar", "fogo", "balde", "deitar", "chorar", "anotar",
+	"girar", "fogo", "balde", "deitar", "chorar", "anotar", "dia",
 ]
 const MAX_SECONDS: float = 60.0
 const MAX_TURNS: int = 10
+const MAX_DAY: int = 9999
 const ACCENTS: Dictionary[String, String] = {
 	"á": "a", "à": "a", "â": "a", "ã": "a", "é": "e", "ê": "e", "í": "i",
 	"ó": "o", "ô": "o", "õ": "o", "ú": "u", "ç": "c",
@@ -102,7 +104,7 @@ class Step:
 	var seconds: float = 0.0
 	## For tela: which tab of the computer screen.
 	var tab_index: int = -1
-	## For girar: how many turns.
+	## For girar: how many turns; for dia: the day to show.
 	var turns: int = 0
 	## For falar, pesquisar and anotar: the words; for emote: the feeling; for fogo and
 	## balde: the action (a value of FIRE_ACTIONS or BUCKET_ACTIONS).
@@ -172,6 +174,10 @@ func _read_argument(step: Step, argument: String) -> String:
 			step.turns = _turns_of(argument)
 			if step.turns < 1 or step.turns > MAX_TURNS:
 				return "'%s' não é um número de voltas válido (escreva de 1 a %d)." % [argument, MAX_TURNS]
+		"dia":
+			step.turns = argument.to_int() if argument.strip_edges().is_valid_int() else 0
+			if step.turns < 1 or step.turns > MAX_DAY:
+				return "'%s' não é um dia válido (escreva de 1 a %d)." % [argument, MAX_DAY]
 		"fogo":
 			step.text = FIRE_ACTIONS.get(plain(argument), "")
 			if step.text.is_empty():

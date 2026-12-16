@@ -231,6 +231,7 @@ func _turn_on() -> void:
 	_stage.turn_on(clip_camera)
 	clip_director.start_live()
 	speech_balloon.draw_in(_stage.viewport())
+	get_tree().call_group(DayCounter.GROUP_NAME, "draw_in", _stage.viewport())
 	# The main window's 3D is hidden behind the stage: not drawing it spares the video card.
 	get_viewport().disable_3d = true
 	# The brain warning would cover the REC label; the Reels picture is about her, not the brain.
@@ -254,6 +255,7 @@ func _turn_off() -> void:
 	clip_director.stop()
 	_stage.turn_off()
 	speech_balloon.draw_on_screen()
+	get_tree().call_group(DayCounter.GROUP_NAME, "draw_on_screen")
 	get_viewport().disable_3d = false
 	BrainStatus.show()
 	_button.text = OFF_TEXT
