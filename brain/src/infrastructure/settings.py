@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     wikipedia_timeout_seconds: float = Field(default=10.0, gt=0)
     discoveries_dir: Path = PROJECT_ROOT / "discoveries"
     world_server_host: str = "127.0.0.1"
-    world_server_port: int = Field(default=8765, gt=0, lt=65536)
+    world_server_port: int = Field(default=8799, gt=0, lt=65536)
     autonomous_cycle_interval_seconds: float = Field(default=120.0, gt=0)
     max_tokens_per_hour: int = Field(default=60000, gt=0)
     max_remembered_discoveries: int = Field(default=20, gt=0)

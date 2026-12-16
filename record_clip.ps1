@@ -62,7 +62,7 @@ param(
     # Keeps the .avi straight from Godot next to the MP4s.
     [switch]$KeepAvi,
     [string]$BrainHost = "127.0.0.1",
-    [int]$BrainPort = 8765,
+    [int]$BrainPort = 8799,
     # The first start loads the model from disk, which can take a while.
     [int]$BrainWaitSeconds = 90
 )
