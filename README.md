@@ -152,6 +152,12 @@ Feitos um de cada vez, cada um com testes e evals:
 
 Na fila, do [roadmap](docs/roadmap.md): visão e desenhos inéditos com Sketch-RNN, aviso no celular por webhook, publicação programada dela e emergências no mundo (ela aprende a apagar o incêndio sozinha).
 
+**A filhote:** a filhote que aparece hoje no mundo é uma versão de teste. As versões mais inteligentes, a filhote 3 e a filhote 4, seguem uma abordagem diferente, como um estudo à parte, e estão sendo desenvolvidas fora deste repositório: ficam privadas enquanto estão em desenvolvimento.
+
+**Modo roteiro:** serve para testar comandos. Cada funcionalidade nova (por exemplo, pegar água com o balde) passa primeiro pelo modo roteiro, numa sequência fixa de passos, para conferir que não há bug de animação antes de ela usar sozinha ([como testar mecânicas com roteiro](docs/como-rodar.md#testar-mecânicas-com-roteiro)).
+
+**Estúdio de edição:** o projeto edita os vídeos dela sozinho (`studio/`): separa a narração, gera as legendas com Whisper e exporta o vídeo final. O volume segue critérios fixos: a voz, o som do vídeo e a música entram com 100%, 100% e 20% do volume normal (cada um de 0 a 200%, ajustável no `mixagem.json` de cada vídeo), e a mistura toda é levada a cerca de -14 LUFS, então baixar a música destaca a narração sem deixar o vídeo mais baixo. A publicação no Instagram já funciona pela tela de revisão, quando o criador aprova e clica em Postar; o próximo passo é a publicação programada, em que ela mesma publica no dia e horário marcados, com a revisão mantida como trava ([roadmap](docs/roadmap.md)).
+
 ## Status
 
 🚧 Em desenvolvimento ativo. O que já funciona e os próximos passos estão em [Roadmap e status](docs/roadmap.md).
