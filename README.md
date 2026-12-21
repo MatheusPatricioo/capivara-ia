@@ -150,7 +150,7 @@ Feitos um de cada vez, cada um com testes e evals:
 4. ~~**Red teaming, custo e latência:** casos de prompt injection (numa página, numa descoberta, numa carta) e o que o sistema faz em cada um; latência e tokens medidos por etapa do RAG, e onde cortar primeiro se a conta triplicasse ([red teaming e custo](docs/red-teaming-e-custo.md)).~~ Feito.
 5. ~~**Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning ([fine-tuning](docs/fine-tuning.md)).~~ Feito.
 
-Na fila, do [roadmap](docs/roadmap.md): visão e desenhos inéditos com Sketch-RNN, aviso no celular por webhook, publicação programada dela e emergências no mundo (ela aprende a apagar o incêndio sozinha).
+Na fila, do [roadmap](docs/roadmap.md): perguntas internas que nascem das investigações e puxam novas pesquisas, visão e desenhos inéditos com Sketch-RNN, aviso no celular por webhook, publicação programada dela e emergências no mundo (ela aprende a apagar o incêndio sozinha).
 
 **A filhote:** a filhote que aparece hoje no mundo é uma versão de teste. O treinamento (fine-tuning) e o resto da IA da filhote, incluindo as versões mais inteligentes (a filhote 3 e a filhote 4), são feitos num repositório privado à parte. Lá eu testo tudo e, quando fica do jeito que eu quero, passo para a Capivara. Por isso, parte do que aparece nos vídeos vem desse outro projeto e ainda não está neste repositório.
 
