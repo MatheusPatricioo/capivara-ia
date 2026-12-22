@@ -1,9 +1,11 @@
 """Evals of the garden scene: the whole loop, deterministic, without a language model."""
 
+from itertools import pairwise
+
 import pytest
 
 from src.application.society.garden_scene import run_garden_scene
-from src.application.society.rule_based_mind import OUTSIDE_IDEA
+from src.application.society.rule_based_mind import EVA_SPEECH_GAP_MINUTES, OUTSIDE_IDEA
 from src.application.society.social_loop import SocialLoop
 from src.domain.society.audit import AuditEntry, Stage
 from src.domain.society.episode import MemorySource
@@ -125,6 +127,26 @@ def test_mother_wakes_still_afraid_of_the_predator(
     loop, _ = played
 
     assert loop.society.profiles["mae"].emotion.fear >= 0.3
+
+
+def eva_speeches(entries: list[AuditEntry]) -> list[AuditEntry]:
+    return [e for e in entries if e.stage is Stage.SPEECH and e.agent == "eva"]
+
+
+def test_eva_never_says_the_same_line_twice_in_a_row(
+    played: tuple[SocialLoop, list[AuditEntry]],
+) -> None:
+    lines = [e.text for e in eva_speeches(played[1])]
+
+    assert all(first != second for first, second in pairwise(lines))
+
+
+def test_eva_waits_hours_before_speaking_again(
+    played: tuple[SocialLoop, list[AuditEntry]],
+) -> None:
+    times = [e.at for e in eva_speeches(played[1])]
+
+    assert min(b.minutes_since(a) for a, b in pairwise(times)) >= EVA_SPEECH_GAP_MINUTES
 
 
 def test_the_same_seed_tells_the_same_story() -> None:

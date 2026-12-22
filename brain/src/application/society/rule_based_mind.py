@@ -6,10 +6,10 @@ Plans are intentions revised at every event, not fixed orders. Each role keeps i
 rules; the engine is shared, the identity is not.
 """
 
-import random
 from collections.abc import Callable
 
-from src.domain.society.episode import EpisodicMemory, Recalled
+from src.domain.society.conversation import SAID_PREFIX
+from src.domain.society.episode import Episode, EpisodicMemory, Recalled
 from src.domain.society.garden_map import FENCE, GARDEN, PASSAGE
 from src.domain.society.profile import Action, AgentProfile, Plan
 from src.domain.society.sim_time import SimTime
@@ -23,9 +23,15 @@ CUB_ID = "filhote"
 MOTHER_ID = "mae"
 EVA_ID = "eva"
 EVA_LINES = (
-    "As respostas estao la fora, depois da cerca.",
     "O que voces procuram nao esta no jardim. Esta la fora.",
+    "As respostas estao la fora, depois da cerca.",
+    "Voces nunca se perguntaram o que tem do outro lado?",
 )
+"""Eva says them in turn, so she never repeats the line she said last."""
+EVA_SPEECH_GAP_MINUTES = 6 * 60
+"""Eva plants the idea and waits: she does not speak again within six simulated hours."""
+SAY = "dizer: "
+"""An intention to say exact words, written in the plan so the audit log shows them."""
 
 Role = Callable[
     [AgentProfile, list[Recalled], EpisodicMemory, WorldState, SimTime], tuple[str, ...]
@@ -53,8 +59,7 @@ class RuleBasedReflector:
 
 
 class RuleBasedPlanner:
-    def __init__(self, rng: random.Random) -> None:
-        self._rng = rng
+    def __init__(self) -> None:
         self._roles: dict[str, Role] = {
             "protetora": _mother,
             "curiosa": _cub,
@@ -78,10 +83,10 @@ class RuleBasedPlanner:
             return None
         first = profile.plan.intentions[0]
         me, here = profile.agent_id, state.positions.get(profile.agent_id, GARDEN)
+        if first.startswith(SAY):
+            return Attempt(me, Action.SPEAK, MOTHER_ID, first.removeprefix(SAY), OUTSIDE_IDEA)
         warning = "Volta pro jardim, filha. Tem um predador na passagem."
-        eva_line = self._rng.choice(EVA_LINES)
         for cue, attempt in (
-            ("plantar", Attempt(me, Action.SPEAK, MOTHER_ID, eva_line, OUTSIDE_IDEA)),
             ("atravessar", Attempt(me, Action.CROSS, PASSAGE)),
             ("longe da cerca", Attempt(me, Action.SPEAK, CUB_ID, warning, DANGER_IDEA)),
             ("observar", Attempt(me, Action.OBSERVE)),
@@ -153,11 +158,14 @@ def _snake(
     state: WorldState,
     now: SimTime,
 ) -> tuple[str, ...]:
+    """Speaks only to both capybaras together, at most once every few hours, and each time
+    with the next line: the idea is planted, never forced."""
     here = state.positions.get(profile.agent_id)
     audience = [a for a in (MOTHER_ID, CUB_ID) if state.positions.get(a) == here]
-    already_said = _mentions(recalled, "eu disse")
-    if len(audience) == 2 and not already_said:
-        return ("plantar a ideia de que as respostas estao la fora",)
+    said = _own_speeches(memory)
+    rested = not said or now.minutes_since(said[-1].at) >= EVA_SPEECH_GAP_MINUTES
+    if len(audience) == 2 and rested:
+        return (SAY + EVA_LINES[len(said) % len(EVA_LINES)],)
     return ("observar as capivaras",)
 
 
@@ -172,6 +180,10 @@ def _predator(
         a for a, p in state.positions.items() if p in (FENCE, PASSAGE) and a != profile.agent_id
     ]
     return ("guardar a passagem",) if near else ("rondar a passagem",)
+
+
+def _own_speeches(memory: EpisodicMemory) -> list[Episode]:
+    return [e for e in memory.all() if e.summary.startswith(SAID_PREFIX)]
 
 
 def _go_or_look(me: str, here: str, place: str) -> Attempt:

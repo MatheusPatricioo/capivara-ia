@@ -29,7 +29,7 @@ def build_loop(
     rng = random.Random(seed)
     society = Society.of(founding_agents(), WorldState(dict(START_POSITIONS)))
     reflector = RuleBasedReflector() if reflection else None
-    return SocialLoop(society, RuleBasedPlanner(rng), trail, rng, reflector, body)
+    return SocialLoop(society, RuleBasedPlanner(), trail, rng, reflector, body)
 
 
 def at(day: int, hour: int, minute: int = 0) -> SimTime:
