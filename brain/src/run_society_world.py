@@ -4,7 +4,7 @@ rules (society_action). Every step is printed and written to a JSONL audit log.
 
     cd brain
     python -m src.run_society_world --seed 7
-    # then open the world with CAPYBARA_BRAIN_URL=ws://127.0.0.1:8766
+    # then open the world with CAPYBARA_BRAIN_URL=ws://127.0.0.1:8798
 
 No language model, no GPU: the minds are simple rules. Stop with Ctrl+C.
 """
@@ -15,20 +15,40 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from src.application.society.garden_scene import build_loop
-from src.application.society.world_session import SocietyWorldSession
+import psycopg
+
+from src.application.society.founding_agents import remembering_old_feelings
+from src.application.society.garden_scene import build_loop, resume_loop
+from src.application.society.ports import SocietyStore
+from src.application.society.snapshot import SocietySnapshot
+from src.application.society.world_session import SocietyWorldSession, StateListener
+from src.capybara_heart import FEELINGS_FILE_NAME
+from src.domain.society.sheet import AgentSheet
+from src.domain.society.sim_time import SimTime
+from src.infrastructure.settings import PROJECT_ROOT
 from src.infrastructure.society_audit_trail import (
     ConsoleAuditTrail,
     JsonlAuditTrail,
     TeeAuditTrail,
 )
-from src.infrastructure.society_event_message import SocietyEventMessage, WebSocketSocietyBody
+from src.infrastructure.society_database import apply_society_schema, society_database_settings
+from src.infrastructure.society_event_message import (
+    SocietyEventMessage,
+    WebSocketSocietyBody,
+    WebSocketSocietyThoughts,
+    society_state_message,
+)
+from src.infrastructure.society_past_life import OldBrainPastLife, old_feelings
+from src.infrastructure.society_sheets import read_sheets
+from src.infrastructure.society_store import PostgresSocietyStore
 from src.infrastructure.world_messages import WorldEvent
 from src.infrastructure.world_server import WorldServer
 
 DEFAULT_LOG = Path("..") / "logs" / "society" / "mundo.jsonl"
-SOCIETY_PORT = 8766
-"""Not the capybara brain's 8765: the world points at it with CAPYBARA_BRAIN_URL, which
+DEFAULT_WORLD = "jardim"
+SOCIETY_PORT = 8798
+"""Not the capybara brain's port (8765, or 8799 since that brain moved off a port other
+programs hold; 8766 is held by one too): the world points at it with CAPYBARA_BRAIN_URL, which
 also keeps the world from starting the full brain (and its model) on its own."""
 
 
@@ -38,19 +58,84 @@ def main() -> None:
     parser.add_argument("--sem-reflexao", action="store_true", help="desliga a reflexao")
     parser.add_argument("--log", type=Path, default=DEFAULT_LOG)
     parser.add_argument("--port", type=int, default=SOCIETY_PORT)
+    parser.add_argument("--mundo", default=DEFAULT_WORLD, help="nome do mundo guardado")
+    parser.add_argument(
+        "--sem-persistencia", action="store_true", help="comeca do zero e nao guarda nada"
+    )
+    parser.add_argument(
+        "--descobertas",
+        type=Path,
+        default=PROJECT_ROOT / "discoveries",
+        help="pasta do cerebro antigo que a mae consulta, so leitura",
+    )
     arguments = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    trail = TeeAuditTrail(ConsoleAuditTrail(), JsonlAuditTrail(arguments.log))
-    # The body talks through the server, and the server hands events to the session that
-    # owns the body: the lambda looks the server up only when the first action is sent.
+    # The body, the thought panel and the state talk through the server, and the server
+    # hands events to the session that owns them: the lambdas look the server up when used.
+    thoughts = WebSocketSocietyThoughts(lambda message: server.broadcast(message))
+    trail = TeeAuditTrail(ConsoleAuditTrail(), JsonlAuditTrail(arguments.log), thoughts)
     body = WebSocketSocietyBody(lambda message: server.broadcast(message))
-    session = SocietyWorldSession(
-        build_loop(arguments.seed, trail, not arguments.sem_reflexao, body)
+    reflection = not arguments.sem_reflexao
+    store = None if arguments.sem_persistencia else open_store()
+    saved = None if store is None else store.load(arguments.mundo)
+    past_life = OldBrainPastLife(arguments.descobertas)
+    loop = (
+        build_loop(
+            arguments.seed, trail, _sheets(arguments.descobertas), reflection, body, past_life
+        )
+        if saved is None
+        else resume_loop(saved, trail, reflection, body, read_sheets(), past_life)
     )
+    listeners: list[StateListener] = [
+        lambda snapshot: server.broadcast(society_state_message(snapshot), remember=True)
+    ]
+    if store is not None:
+        listeners.append(saving_to(store, arguments.mundo))
+    session = SocietyWorldSession(loop, listeners)
     server = WorldServer("127.0.0.1", arguments.port, on_event=society_events_to(session))
     with server:
+        server.broadcast(society_state_message(loop.snapshot()), remember=True)
+        print(_start_line(saved is not None, loop.clock, arguments.mundo))
         print(f"Sociedade do jardim esperando o mundo em ws://127.0.0.1:{server.port}")
         threading.Event().wait()
+
+
+def _sheets(discoveries_dir: Path) -> list[AgentSheet]:
+    """The sheets, with how the mother last felt in the older brain when it left a trace."""
+    feelings = old_feelings(discoveries_dir / FEELINGS_FILE_NAME)
+    sheets = read_sheets()
+    return sheets if feelings is None else remembering_old_feelings(sheets, feelings)
+
+
+def open_store() -> PostgresSocietyStore | None:
+    """The project's PostgreSQL with the society's tables added, or None when it is offline:
+    the society then runs as before, without keeping its state."""
+    settings = society_database_settings()
+    try:
+        apply_society_schema(settings)
+    except psycopg.Error as error:
+        print(f"Sem PostgreSQL ({error.__class__.__name__}): a sociedade nao guarda o estado.")
+        return None
+    print("PostgreSQL ligado: o estado da sociedade fica guardado no banco do projeto.")
+    return PostgresSocietyStore(settings.memory_db_conninfo())
+
+
+def saving_to(store: SocietyStore, world_id: str) -> StateListener:
+    """A failed save is reported and the world goes on; the next event saves it all again."""
+
+    def save(snapshot: SocietySnapshot) -> None:
+        try:
+            store.save(world_id, snapshot)
+        except psycopg.Error as error:
+            print(f"Nao consegui guardar o estado ({error.__class__.__name__}).", flush=True)
+
+    return save
+
+
+def _start_line(resumed: bool, clock: SimTime, world_id: str) -> str:
+    if resumed:
+        return f"Mundo '{world_id}' retomado em {clock.label()}, com a historia guardada."
+    return f"Mundo '{world_id}' comecando do zero."
 
 
 def society_events_to(session: SocietyWorldSession) -> Callable[[WorldEvent], None]:
