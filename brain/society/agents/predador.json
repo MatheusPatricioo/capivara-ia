@@ -1,0 +1,16 @@
+{
+  "agent_id": "predador",
+  "name": "Predador",
+  "species": "predador",
+  "role": "guardia",
+  "traits": ["territorial", "atento"],
+  "limits": ["risco do mundo, nao vilao", "nao precisa atacar"],
+  "permissions": ["move", "observe", "guard", "wait"],
+  "tendencies": ["guarda a passagem"],
+  "credulity": 0.0,
+  "goals": [
+    {"text": "guardar o territorio da passagem", "why": "e onde ele vive"}
+  ],
+  "emotion": {"fear": 0.0, "curiosity": 0.2},
+  "start_place": "floresta"
+}

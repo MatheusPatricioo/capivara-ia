@@ -5,6 +5,7 @@ from src.domain.society.episode import (
     EpisodicMemory,
     ForeignMemoryError,
     MemorySource,
+    RecallWeights,
 )
 from src.domain.society.profile import (
     SELF,
@@ -104,6 +105,38 @@ def test_recall_prefers_the_important_memory_when_both_fit() -> None:
     memory.remember(episode("big", "mae", "vi a cerca", MORNING, 0.9))
 
     assert memory.recall("cerca", MORNING)[0].episode.episode_id == "big"
+
+
+def test_recall_shows_each_signal_and_their_weighted_sum() -> None:
+    weights = RecallWeights(relevance=2.0, recency=0.5, importance=3.0)
+    memory = EpisodicMemory("mae", weights)
+    memory.remember(episode("e1", "mae", "predador na cerca", MORNING, 0.4))
+
+    recalled = memory.recall("predador na passagem", MORNING.later(360))[0]
+
+    assert (recalled.relevance, recalled.recency, recalled.importance, recalled.score) == (
+        pytest.approx(2 / 3),
+        pytest.approx(0.5),
+        0.4,
+        pytest.approx(2 * 2 / 3 + 0.5 * 0.5 + 3 * 0.4),
+    )
+
+
+@pytest.mark.parametrize(
+    ("weights", "first"),
+    [
+        (RecallWeights(relevance=1.0, recency=0.0, importance=0.0), "relevant"),
+        (RecallWeights(relevance=0.0, recency=1.0, importance=0.0), "recent"),
+        (RecallWeights(relevance=0.0, recency=0.0, importance=1.0), "important"),
+    ],
+)
+def test_the_weights_decide_which_signal_wins(weights: RecallWeights, first: str) -> None:
+    memory = EpisodicMemory("mae", weights)
+    memory.remember(episode("relevant", "mae", "predador na passagem", MORNING, 0.1))
+    memory.remember(episode("important", "mae", "a filha nasceu", MORNING, 0.9))
+    memory.remember(episode("recent", "mae", "comi capim", MORNING.later(600), 0.1))
+
+    assert memory.recall("predador na passagem", MORNING.later(600))[0].episode.episode_id == first
 
 
 def test_part_of_day_follows_the_simulated_clock() -> None:
