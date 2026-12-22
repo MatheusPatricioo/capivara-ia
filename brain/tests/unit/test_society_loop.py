@@ -2,9 +2,10 @@ import random
 
 import pytest
 
+from src.application.society.ports import Moment
 from src.application.society.social_loop import SocialLoop, Society
 from src.domain.society.audit import Stage
-from src.domain.society.episode import EpisodicMemory, Recalled
+from src.domain.society.episode import MemoryKind
 from src.domain.society.garden_map import FENCE, FOREST, GARDEN, PASSAGE
 from src.domain.society.profile import Action, AgentCore, AgentProfile, Plan
 from src.domain.society.sim_time import SimTime
@@ -17,15 +18,8 @@ PREDATOR = WorldEvent("e1", EventKind.PREDATOR_APPEARED, "predador", PASSAGE, NI
 
 
 class WaitingPlanner:
-    def plan(
-        self,
-        profile: AgentProfile,
-        recalled: list[Recalled],
-        memory: EpisodicMemory,
-        state: WorldState,
-        now: SimTime,
-    ) -> Plan:
-        return Plan(("esperar",), "teste", now)
+    def plan(self, moment: Moment) -> Plan:
+        return Plan(("esperar",), "teste", moment.now)
 
     def next_attempt(self, profile: AgentProfile, state: WorldState) -> Attempt | None:
         return Attempt(profile.agent_id, Action.WAIT)
@@ -51,7 +45,10 @@ def loop(trail: InMemoryAuditTrail) -> SocialLoop:
 def test_only_agents_in_sight_remember_the_event(loop: SocialLoop) -> None:
     loop.handle(PREDATOR)
 
-    remembered = {a: len(m.all()) for a, m in loop.society.memories.items()}
+    remembered = {
+        a: len([e for e in m.all() if e.kind is MemoryKind.OBSERVATION])
+        for a, m in loop.society.memories.items()
+    }
     assert remembered == {"mae": 1, "filhote": 0, "predador": 1}
 
 
@@ -66,6 +63,7 @@ def test_a_perceiver_goes_through_every_step_of_the_loop_in_order(
         Stage.EMOTION,
         Stage.RECALL,
         Stage.PLAN,
+        Stage.MEMORY,
         Stage.ACTION,
         Stage.VERDICT,
         Stage.RESULT,

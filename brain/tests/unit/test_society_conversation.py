@@ -57,6 +57,30 @@ def test_a_rumour_keeps_who_said_it_first(cub: AgentProfile) -> None:
     )
 
 
+def test_a_rumour_is_never_held_surer_than_the_teller_held_it(cub: AgentProfile) -> None:
+    unsure = Utterance("eva", "Acho que tem algo la fora.", "tem algo la fora", confidence=0.2)
+
+    heard = hear(cub, unsure, "cerca", MORNING, ("ep1", "b1"))
+
+    assert heard.belief and heard.belief.confidence == 0.2
+
+
+def test_what_is_passed_on_as_a_doubt_is_held_as_a_hypothesis(cub: AgentProfile) -> None:
+    doubt = Utterance("eva", "Acho que vi uma sombra.", "tem uma sombra", as_doubt=True)
+
+    heard = hear(cub, doubt, "cerca", MORNING, ("ep1", "b1"))
+
+    assert heard.belief and heard.belief.is_hypothesis
+
+
+def test_a_retold_rumour_keeps_its_confidence_and_its_doubt(cub: AgentProfile) -> None:
+    doubt = Utterance("jurema", "Acho que vi uma sombra.", "tem uma sombra", "", 0.3, True)
+
+    told = retell("antonio", doubt, ()).told
+
+    assert (told.origin, told.confidence, told.as_doubt) == ("jurema", 0.3, True)
+
+
 def test_what_the_teller_leaves_out_is_named_and_never_passed_on() -> None:
     warning = Utterance("mae", "Tem um predador na passagem, e a cerca esta aberta.")
 

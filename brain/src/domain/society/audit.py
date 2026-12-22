@@ -22,6 +22,7 @@ class Stage(StrEnum):
     RESULT = "resultado"
     SPEECH = "fala"
     OMISSION = "omissao"
+    SPATIAL = "memoria espacial"
 
 
 @dataclass(frozen=True)

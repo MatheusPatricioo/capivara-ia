@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/society/garden_society.gd" id="1_society"]
 
@@ -34,25 +34,70 @@ size = Vector3(0.15, 1, 6)
 [sub_resource type="StandardMaterial3D" id="Mat_fence"]
 albedo_color = Color(0.6, 0.45, 0.3, 1)
 
+[sub_resource type="BoxShape3D" id="Shape_side_zone"]
+size = Vector3(4, 3, 1.4)
+
+[sub_resource type="PlaneMesh" id="Mesh_lake"]
+size = Vector2(8, 1.4)
+
+[sub_resource type="StandardMaterial3D" id="Mat_lake"]
+albedo_color = Color(0.25, 0.5, 0.85, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_shelter"]
+size = Vector3(1.6, 0.8, 1.2)
+
+[sub_resource type="BoxShape3D" id="Shape_lake_zone"]
+size = Vector3(3, 3, 1.4)
+
+[sub_resource type="BoxShape3D" id="Shape_branch_zone"]
+size = Vector3(2, 1, 1.4)
+
+[sub_resource type="BoxMesh" id="Mesh_branch"]
+size = Vector3(2, 0.15, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="Mat_duck"]
+albedo_color = Color(0.95, 0.95, 0.85, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_axolotl"]
+albedo_color = Color(0.95, 0.6, 0.7, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_hen"]
+albedo_color = Color(0.85, 0.35, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_owl"]
+albedo_color = Color(0.9, 0.8, 0.6, 1)
+
 [node name="GardenSociety" type="Node3D"]
 script = ExtResource("1_society")
 agents = Dictionary[String, NodePath]({
+"antonio": NodePath("Antonio"),
+"carlinhos": NodePath("Carlinhos"),
 "eva": NodePath("Eva"),
 "filhote": NodePath("Filhote"),
+"jurema": NodePath("Jurema"),
 "mae": NodePath("Mae"),
+"peninha": NodePath("Peninha"),
 "predador": NodePath("Predador")
 })
 places = Dictionary[String, NodePath]({
+"abrigo": NodePath("Places/Abrigo"),
 "cerca": NodePath("Places/Cerca"),
 "floresta": NodePath("Places/Floresta"),
 "jardim": NodePath("Places/Jardim"),
+"dentro_do_lago": NodePath("Places/DentroDoLago"),
+"galho_alto": NodePath("Places/GalhoAlto"),
+"margem_do_lago": NodePath("Places/MargemDoLago"),
 "macieira": NodePath("Places/Macieira"),
 "passagem": NodePath("Places/Passagem")
 })
 zones = Dictionary[String, NodePath]({
+"abrigo": NodePath("Zones/Abrigo"),
 "cerca": NodePath("Zones/Cerca"),
 "floresta": NodePath("Zones/Floresta"),
 "jardim": NodePath("Zones/Jardim"),
+"dentro_do_lago": NodePath("Zones/DentroDoLago"),
+"galho_alto": NodePath("Zones/GalhoAlto"),
+"margem_do_lago": NodePath("Zones/MargemDoLago"),
 "macieira": NodePath("Zones/Macieira"),
 "passagem": NodePath("Zones/Passagem")
 })
@@ -90,6 +135,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.6, 0)
 [node name="Macieira" type="Marker3D" parent="Places"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 0.6, 0)
 
+[node name="MargemDoLago" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 0.6, -4.2)
+
+[node name="DentroDoLago" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.3, -4.2)
+
+[node name="GalhoAlto" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 4, 4.2)
+
+[node name="Abrigo" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.6, 4.2)
+
 [node name="Zones" type="Node3D" parent="."]
 
 [node name="Jardim" type="Area3D" parent="Zones"]
@@ -121,6 +178,45 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 1.5, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Zones/Macieira"]
 shape = SubResource("Shape_zone")
+
+[node name="MargemDoLago" type="Area3D" parent="Zones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 1.5, -4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/MargemDoLago"]
+shape = SubResource("Shape_lake_zone")
+
+[node name="DentroDoLago" type="Area3D" parent="Zones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, -4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/DentroDoLago"]
+shape = SubResource("Shape_lake_zone")
+
+[node name="GalhoAlto" type="Area3D" parent="Zones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 4, 4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/GalhoAlto"]
+shape = SubResource("Shape_branch_zone")
+
+[node name="Abrigo" type="Area3D" parent="Zones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.5, 4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Abrigo"]
+shape = SubResource("Shape_side_zone")
+
+[node name="Lake" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.01, -4.2)
+mesh = SubResource("Mesh_lake")
+surface_material_override/0 = SubResource("Mat_lake")
+
+[node name="Shelter" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.4, 4.2)
+mesh = SubResource("Mesh_shelter")
+surface_material_override/0 = SubResource("Mat_fence")
+
+[node name="Branch" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 3.35, 4.2)
+mesh = SubResource("Mesh_branch")
+surface_material_override/0 = SubResource("Mat_fence")
 
 [node name="Mae" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.6, -1)
@@ -181,3 +277,63 @@ surface_material_override/0 = SubResource("Mat_predator")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 billboard = 1
 text = "predador"
+
+[node name="Antonio" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, -10.5, 0.6, -4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Antonio"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Antonio"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_duck")
+
+[node name="Name" type="Label3D" parent="Antonio"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+billboard = 1
+text = "Antônio"
+
+[node name="Carlinhos" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, -6, 0.3, -4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Carlinhos"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Carlinhos"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_axolotl")
+
+[node name="Name" type="Label3D" parent="Carlinhos"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+billboard = 1
+text = "Carlinhos"
+
+[node name="Jurema" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -7, 0.45, 4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Jurema"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Jurema"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_hen")
+
+[node name="Name" type="Label3D" parent="Jurema"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+billboard = 1
+text = "Jully"
+
+[node name="Peninha" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -8, 4, 4.2)
+
+[node name="Shape" type="CollisionShape3D" parent="Peninha"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Peninha"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_owl")
+
+[node name="Name" type="Label3D" parent="Peninha"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+billboard = 1
+text = "Peninha"

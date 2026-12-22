@@ -1,12 +1,13 @@
 """What one agent says becomes, for each listener, a memory "ouvi de fulano" and a belief
 with the speaker as origin. Never a fact: its confidence depends on how much the listener
 trusts the speaker and how easily it takes in what others say. A rumour keeps the first
-origin; an agent may leave things out when it retells, and the audit log shows what.
+origin and never grows surer than the teller was; what one passes on as a doubt is heard as
+a hypothesis. An agent may leave things out when it retells, and the audit log shows what.
 """
 
 from dataclasses import dataclass
 
-from src.domain.society.episode import Episode, MemorySource
+from src.domain.society.episode import Episode, MemoryKind, MemorySource
 from src.domain.society.profile import AgentProfile, Belief
 from src.domain.society.sim_time import SimTime
 
@@ -23,6 +24,10 @@ class Utterance:
     """The idea the words carry, held as a belief by whoever hears them."""
     first_origin: str = ""
     """For a rumour: who said it first. Empty means the speaker."""
+    confidence: float = 1.0
+    """How sure the speaker is: a listener never ends up surer than this."""
+    as_doubt: bool = False
+    """Said as a doubt: the listener holds it as a hypothesis."""
 
     @property
     def origin(self) -> str:
@@ -35,8 +40,9 @@ class Heard:
     belief: Belief | None
 
 
-def heard_confidence(listener: AgentProfile, speaker: str) -> float:
-    return round(listener.core.credulity * listener.relation_to(speaker).trusts, 2)
+def heard_confidence(listener: AgentProfile, speaker: str, ceiling: float = 1.0) -> float:
+    trust = listener.core.credulity * listener.relation_to(speaker).trusts
+    return round(min(trust, ceiling), 2)
 
 
 def hear(
@@ -44,7 +50,7 @@ def hear(
 ) -> Heard:
     """ids: the new episode's id and the new belief's id."""
     episode_id, belief_id = ids
-    confidence = heard_confidence(listener, utterance.speaker)
+    confidence = heard_confidence(listener, utterance.speaker, utterance.confidence)
     rumour = f" (contando o que {utterance.origin} disse)" if utterance.first_origin else ""
     episode = Episode(
         episode_id=episode_id,
@@ -58,11 +64,18 @@ def hear(
         source=MemorySource.HEARD_FROM,
         confidence=confidence,
         source_agent=utterance.speaker,
+        kind=MemoryKind.CONVERSATION,
     )
     belief = None
     if utterance.claim:
         belief = Belief(
-            belief_id, utterance.claim, utterance.origin, confidence, at, evidence_for=(episode_id,)
+            belief_id,
+            utterance.claim,
+            utterance.origin,
+            confidence,
+            at,
+            evidence_for=(episode_id,),
+            is_hypothesis=utterance.as_doubt,
         )
     return Heard(episode, belief)
 
@@ -78,5 +91,12 @@ def retell(teller: str, original: Utterance, omit: tuple[str, ...]) -> Retelling
     words = original.words
     for part in omit:
         words = words.replace(part, "").strip(" ,.;")
-    told = Utterance(teller, words, original.claim, first_origin=original.origin)
+    told = Utterance(
+        teller,
+        words,
+        original.claim,
+        original.origin,
+        original.confidence,
+        original.as_doubt,
+    )
     return Retelling(told, tuple(part for part in omit if part in original.words))

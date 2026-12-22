@@ -7,45 +7,74 @@ two runs with the same seed give the same audit log.
 """
 
 import random
+from collections.abc import Sequence
 
-from src.application.society.founding_agents import founding_agents
-from src.application.society.ports import AuditTrail, Body
+from src.application.society.founding_agents import found_society
+from src.application.society.ports import AuditTrail, Body, PastLife
 from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
-from src.application.society.social_loop import SocialLoop, Society
+from src.application.society.snapshot import SocietySnapshot
+from src.application.society.social_loop import SocialLoop
 from src.domain.society.conversation import Utterance
 from src.domain.society.garden_map import FENCE, GARDEN, PASSAGE
+from src.domain.society.sheet import AgentSheet
 from src.domain.society.sim_time import SimTime
 from src.domain.society.world_event import EventKind, WorldEvent
-from src.domain.society.world_rules import WorldState
 
-START_POSITIONS = {"mae": GARDEN, "filhote": GARDEN, "eva": FENCE, "predador": "floresta"}
 MOTHER_WARNING = "Tem um predador na passagem, e a cerca esta aberta."
 LEFT_OUT = "e a cerca esta aberta"
 
 
 def build_loop(
-    seed: int, trail: AuditTrail, reflection: bool = True, body: Body | None = None
+    seed: int,
+    trail: AuditTrail,
+    sheets: Sequence[AgentSheet],
+    reflection: bool = True,
+    body: Body | None = None,
+    past_life: PastLife | None = None,
 ) -> SocialLoop:
+    """A new garden society, as its sheets describe it."""
     rng = random.Random(seed)
-    society = Society.of(founding_agents(), WorldState(dict(START_POSITIONS)))
+    society = found_society(sheets)
     reflector = RuleBasedReflector() if reflection else None
-    return SocialLoop(society, RuleBasedPlanner(), trail, rng, reflector, body)
+    return SocialLoop(society, RuleBasedPlanner(), trail, rng, reflector, body, past_life)
+
+
+def resume_loop(
+    snapshot: SocietySnapshot,
+    trail: AuditTrail,
+    reflection: bool = True,
+    body: Body | None = None,
+    newcomers: Sequence[AgentSheet] = (),
+    past_life: PastLife | None = None,
+) -> SocialLoop:
+    """The garden society where a saved run stopped, with the same minds as build_loop.
+    Sheets of animals the saved world does not have yet bring them in."""
+    reflector = RuleBasedReflector() if reflection else None
+    loop = SocialLoop.resume(snapshot, RuleBasedPlanner(), trail, reflector, body, past_life)
+    for sheet in newcomers:
+        if sheet.agent_id not in loop.society.profiles:
+            loop.welcome(
+                sheet.profile(), sheet.episodes(), sheet.spatial_memory(), sheet.start_place
+            )
+    return loop
 
 
 def at(day: int, hour: int, minute: int = 0) -> SimTime:
     return SimTime(day, hour * 60 + minute)
 
 
-def run_garden_scene(seed: int, trail: AuditTrail, reflection: bool = True) -> SocialLoop:
-    loop = build_loop(seed, trail, reflection)
-    for event in _first_day():
+def run_garden_scene(
+    seed: int, trail: AuditTrail, sheets: Sequence[AgentSheet], reflection: bool = True
+) -> SocialLoop:
+    loop = build_loop(seed, trail, sheets, reflection)
+    for event in first_day():
         loop.handle(event)
     loop.retell("mae", Utterance("mae", MOTHER_WARNING), (LEFT_OUT,), at(1, 19, 30))
     loop.new_day(WorldEvent("e12", EventKind.DAY_STARTED, "world", GARDEN, at(2, 6), "amanheceu"))
     return loop
 
 
-def _first_day() -> list[WorldEvent]:
+def first_day() -> list[WorldEvent]:
     return [
         WorldEvent("e1", EventKind.DAY_STARTED, "world", GARDEN, at(1, 6), "amanheceu no jardim"),
         WorldEvent(

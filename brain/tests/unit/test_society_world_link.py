@@ -14,6 +14,7 @@ from src.infrastructure.society_event_message import (
     SocietyEventMessage,
     WebSocketSocietyBody,
 )
+from src.infrastructure.society_sheets import read_sheets
 from src.infrastructure.world_messages import NoticedMessage
 from src.run_society_world import society_events_to
 
@@ -31,7 +32,7 @@ def trail() -> InMemoryAuditTrail:
 
 @pytest.fixture
 def session(trail: InMemoryAuditTrail) -> SocietyWorldSession:
-    return SocietyWorldSession(build_loop(7, trail))
+    return SocietyWorldSession(build_loop(7, trail, read_sheets()))
 
 
 def test_a_blocked_action_reaches_the_world_as_blocked() -> None:
@@ -68,7 +69,7 @@ def wake_ups(loop: SocialLoop) -> list[str]:
 
 
 def test_only_a_later_dawn_wakes_everyone_up(trail: InMemoryAuditTrail) -> None:
-    loop = build_loop(7, trail)
+    loop = build_loop(7, trail, read_sheets())
     session = SocietyWorldSession(loop)
 
     session.receive(dawn(1))
@@ -76,7 +77,7 @@ def test_only_a_later_dawn_wakes_everyone_up(trail: InMemoryAuditTrail) -> None:
     first_day = len(wake_ups(loop))
     session.receive(dawn(2))
 
-    assert (first_day, len(wake_ups(loop))) == (0, 4)
+    assert (first_day, len(wake_ups(loop))) == (0, len(loop.society.profiles))
 
 
 def test_only_garden_events_reach_the_society(

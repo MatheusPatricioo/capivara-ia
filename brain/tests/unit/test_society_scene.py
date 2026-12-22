@@ -10,13 +10,14 @@ from src.application.society.social_loop import SocialLoop
 from src.domain.society.audit import AuditEntry, Stage
 from src.domain.society.episode import MemorySource
 from src.infrastructure.society_audit_trail import InMemoryAuditTrail
+from src.infrastructure.society_sheets import read_sheets
 
 ASK_EVA = "perguntar a Eva o que ela ganha"
 
 
 def scene(seed: int = 7, reflection: bool = True) -> tuple[SocialLoop, list[AuditEntry]]:
     trail = InMemoryAuditTrail()
-    loop = run_garden_scene(seed, trail, reflection)
+    loop = run_garden_scene(seed, trail, read_sheets(), reflection)
     return loop, trail.entries
 
 

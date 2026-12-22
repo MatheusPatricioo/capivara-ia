@@ -18,6 +18,7 @@ from src.infrastructure.society_audit_trail import (
     JsonlAuditTrail,
     TeeAuditTrail,
 )
+from src.infrastructure.society_sheets import read_sheets
 
 
 def main() -> None:
@@ -28,7 +29,7 @@ def main() -> None:
     arguments = parser.parse_args()
     memory = InMemoryAuditTrail()
     trail = TeeAuditTrail(memory, JsonlAuditTrail(arguments.log)) if arguments.log else memory
-    run_garden_scene(arguments.seed, trail, reflection=not arguments.sem_reflexao)
+    run_garden_scene(arguments.seed, trail, read_sheets(), reflection=not arguments.sem_reflexao)
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     for entry in memory.entries:
         print(entry.narrated())

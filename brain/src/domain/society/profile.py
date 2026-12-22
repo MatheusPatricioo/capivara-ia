@@ -1,6 +1,7 @@
 """The living profile of one agent, in layers that change at different speeds.
 
-- core: who the agent is (name, species, role, traits, limits, permissions); fixed.
+- core: who the agent is (name, species, role, traits, fears, desires, limits,
+  permissions, way of speaking, tendencies); fixed.
 - beliefs: what it holds true, each with origin, confidence and evidence; a new belief
   supersedes an old one, never overwrites it.
 - relations, goals, emotion: change with evidence, every change logged.
@@ -27,6 +28,47 @@ class Action(StrEnum):
     GUARD = "guard"
     OPEN_FENCE = "open_fence"
     CHANGE_RULE = "change_rule"
+    RECALL_PAST = "recall_past"
+    """A tool, not a step in the garden: ask the older brain what was lived about a cue."""
+
+
+@dataclass(frozen=True)
+class Bounds:
+    """Limits from the sheet that the world's rules enforce, never the agent's wishes."""
+
+    cross_needs_company: bool = False
+    """Crosses the fence only with someone it trusts beside it."""
+    home: str = ""
+    max_minutes_away: int | None = None
+    """Alone, away from home longer than this, it may only move back toward home."""
+    active_hours: tuple[int, int] | None = None
+    """(from hour, to hour); outside them it stays put at home. (18, 6) is the night."""
+    sight_range: int = 1
+    """How many places away it notices movement (1: its place and the neighbouring ones)."""
+    retells_as_doubt: bool = False
+    """What it passes on is heard as a doubt (a hypothesis), never as a fact."""
+
+    def active_at(self, minute: int) -> bool:
+        if self.active_hours is None:
+            return True
+        start, end = (hour * 60 for hour in self.active_hours)
+        return start <= minute < end if start < end else minute >= start or minute < end
+
+
+@dataclass(frozen=True)
+class Reaction:
+    """One entry of an agent's reaction vocabulary: a name, the world action it tries, at
+    what, and in which situations. New ones come from data; the world still judges them."""
+
+    name: str
+    action: Action
+    target: str
+    """aqui, lugar_do_evento, longe, protegido, casa, comida or quem_esta_aqui."""
+    when: tuple[str, ...]
+    """Situations: ameaca, protegido_em_perigo, novidade, companhia, fora_do_limite, fome,
+    cansaco, sem_novidade or sempre."""
+    priority: int
+    """Lower goes first when several fit."""
 
 
 @dataclass(frozen=True)
@@ -42,6 +84,15 @@ class AgentCore:
     permissions: frozenset[Action]
     credulity: float
     """How much of what others say it takes in (0 to 1): the cub is easily influenced."""
+    fears: tuple[str, ...] = ()
+    desires: tuple[str, ...] = ()
+    speech_style: str = ""
+    """How it talks, in a few words, for whoever writes its lines."""
+    tendencies: tuple[str, ...] = ()
+    """What it tends to do ("segue a mae", "foge do predador"), for the planner."""
+    bounds: Bounds = field(default_factory=Bounds)
+    reactions: tuple[Reaction, ...] = ()
+    """Its reaction vocabulary, only with actions it is permitted."""
 
 
 @dataclass(frozen=True)
@@ -91,11 +142,15 @@ class EmotionalState:
 
 @dataclass(frozen=True)
 class Plan:
-    """Short intentions, not fixed orders: revised at every new event."""
+    """In layers, revised at every new event: the intent for this part of the day, the steps
+    toward it (intentions) and, first among them, what it does now."""
 
     intentions: tuple[str, ...]
     reason: str
     made_at: SimTime
+    period: str = ""
+    reaction: str = ""
+    """The reaction that shaped the steps, when one did."""
 
 
 @dataclass(frozen=True)
