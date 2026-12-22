@@ -13,6 +13,7 @@
 - **Observabilidade com OpenTelemetry:** cada ciclo, chamada ao modelo (prompt, resposta, tokens, tempo) e ferramenta vira um trace, visto num Langfuse local, com a versão dos prompts em cada trace ([observabilidade](docs/observabilidade.md)).
 - **Sistema emocional:** emoções por appraisal que esfriam com o tempo, necessidades com histerese, saudade, diário e cartas para o criador ([vida emocional](docs/vida-emocional.md)).
 - **Multiagente:** pesquisadora, revisora de fontes (cita o trecho de cada fato, conferido em código) e artista num fluxo orquestrado e medido pelos evals ([multiagente](docs/multiagente.md)).
+- **Sociedade de agentes:** mãe, filhote, a cobra Eva e um predador num jardim cercado, cada um com memória, crenças, relações e plano próprios; tudo o que acontece fica num registro auditável ([sociedade do jardim](#sociedade-do-jardim)).
 - **API HTTP do RAG (FastAPI):** uma pergunta entra e sai a resposta tirada das descobertas, com a fonte citada, pelo mesmo pipeline de busca híbrida e rerank. Entrada e saída validadas por Pydantic ([API](docs/api.md)). Sobe num container com healthcheck e logs, pronta para qualquer servidor com Docker ([deploy](docs/deploy.md)).
 - **Servidor MCP:** as descobertas, a memória (RAG), o diário, as cartas e a busca dela para qualquer cliente MCP, como o Claude Code, somente leitura ([servidor MCP](docs/mcp.md)).
 - **Voz local:** Piper ou Kokoro para falar e faster-whisper para ouvir, offline ([conversar por voz](docs/como-rodar.md#conversar-por-voz)).
@@ -118,6 +119,39 @@ O canteiro de flores vermelhas, o mais perto do lago, pode pegar fogo, e a capiv
 
 São teclas de teste: servem para conferir se o fogo e o balde funcionam sem esperar a capivara decidir sozinha. Não funcionam enquanto você digita no chat.
 
+## Sociedade do jardim
+
+Uma simulação pequena com vários agentes, inspirada na ideia dos Generative Agents. O motor é compartilhado; a identidade não: cada agente tem a própria memória, e nenhum lê a memória do outro.
+
+- **Ficha viva:** núcleo fixo (nome, papel, traços, limites, permissões), episódios, crenças com origem, confiança e evidências, relações (confia, teme, protege), objetivos com o porquê, estado afetivo e plano curto. Uma crença nova substitui a anterior sem apagá-la, e cada mudança importante fica registrada com o motivo.
+- **Percepção:** o mundo manda eventos estruturados (tipo, origem, lugar, hora simulada) e o cérebro decide quem percebe: só quem está perto vê o predador, só quem está no mesmo lugar ouve uma fala.
+- **Memória episódica:** cada lembrança guarda dono, lugar, hora, importância, emoção, origem (percepção própria, "ouvi de", reflexão) e confiança. A recuperação soma relevância, recência e importância.
+- **Reflexão:** quando as lembranças pesam, o agente tira uma conclusão marcada como hipótese, ligada às lembranças que a geraram. Hipótese não vira fato por repetição.
+- **Plano:** intenções curtas, revistas a cada evento.
+- **Conversa:** o que um agente diz vira, para quem ouve, uma lembrança e uma crença com a origem de quem falou. A confiança depende de quanto quem ouve confia em quem fala: a mesma frase da Eva vale 0,12 para a mãe e 0,54 para a filhote. Um boato mantém a origem, e o que alguém deixa de contar aparece no registro.
+- **Regras do mundo:** o jardim começa seguro; a cerca só abre pelo criador ou por um evento do mundo; atravessar só a partir da cerca aberta, nunca com o predador guardando a passagem; quem atravessa não volta sozinho, e à noite o risco é maior. Ação inválida é bloqueada e registrada, e nenhum agente muda as regras nem ganha permissão nova por desejo ou reflexão.
+- **Tempo simulado:** manhã, tarde e noite; fome, cansaço, medo e curiosidade variam, e no dia seguinte cada um acorda com as lembranças de ontem.
+- **Influência sem insistência:** a Eva só fala com a mãe e a filhote juntas, espera algumas horas simuladas antes de falar de novo e nunca repete a frase da vez anterior.
+- **Ligada ao mundo:** o Godot manda pelo WebSocket o que acontece no jardim (`society_event`: alguém entrou num lugar, amanheceu, anoiteceu, a cerca abriu, o predador apareceu) e recebe de volta a ação de cada agente já julgada pelas regras (`society_action`). Ação permitida, o mundo executa: anda até o lugar, mostra a fala. Ação bloqueada, mostra o motivo. Nenhuma decisão fica no Godot.
+- **Registro auditável:** cada passo do ciclo (evento, percepção, memória, lembrança usada, reflexão, crença, emoção, plano, ação, validação, resultado, fala, omissão) vira uma linha legível e, se pedido, um arquivo JSONL.
+
+A primeira versão da mente é feita de regras simples e determinísticas, atrás de interfaces que um modelo de linguagem pode ocupar depois. O estado afetivo é simulado e persistente, não consciência. Para rodar a cena de teste (de dentro de `brain/`):
+
+```powershell
+python -m src.run_garden_scene --seed 7                 # o registro na tela
+python -m src.run_garden_scene --seed 7 --sem-reflexao  # a mesma cena sem reflexão
+python -m src.run_garden_scene --log ..\logs\society\cena.jsonl
+```
+
+Para ver a sociedade no mundo, suba o servidor dela e abra a cena `world/scenes/society/garden_society.tscn` apontando o Godot para ele (F6 abre a cerca, F7 traz o predador):
+
+```powershell
+python -m src.run_society_world --seed 7               # porta 8766, registro em logs/society/mundo.jsonl
+$env:CAPYBARA_BRAIN_URL = "ws://127.0.0.1:8766"        # no terminal que abre o Godot
+```
+
+Os testes conferem, entre outras coisas, a origem e a confiança do que cada um ouviu, a travessia bloqueada com o predador na passagem, a mudança de plano da mãe, a omissão no registro, a mesma semente contando a mesma história e a cena sem reflexão produzindo um plano mais pobre.
+
 ## Documentação
 
 | Documento | Conteúdo |
@@ -179,6 +213,7 @@ Na fila, do [roadmap](docs/roadmap.md): perguntas internas que nascem das invest
 - Kits de natureza e móveis por [Kenney](https://kenney.nl) (CC0)
 - Rabiscos de referência dos desenhos: amostra do dataset [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset) do Google, sob licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Os traços foram convertidos para pares `[x, y]` e só 30 rabiscos por categoria foram guardados (`brain/doodles/quickdraw_sample.json`, gerado por `python -m src.download_quickdraw_sample`).
 - Modelo da capivara gerado com TRELLIS (Microsoft, MIT)
+- A sociedade do jardim adapta a ideia de memória, reflexão e plano de [Generative Agents](https://arxiv.org/abs/2304.03442) (Park et al., 2023); nenhum código foi copiado
 
 ## Licença
 
