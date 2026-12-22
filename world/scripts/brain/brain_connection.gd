@@ -58,6 +58,12 @@ signal reply_received(reply: Dictionary)
 ## Dictionary with agent, action, target, words, allowed, reason and consequence. The world
 ## carries out an allowed action and shows a blocked one as blocked.
 signal society_action_received(action: Dictionary)
+## One step of the garden society's loop (agent, stage, text, day, minute): what an agent
+## perceived, planned, said or was refused, for the thought panel.
+signal society_thought_received(thought: Dictionary)
+## Where the garden society stands (day, minute, positions, fence_open), sent on connecting
+## and after each event, so a reopened world picks up the brain's clock and places.
+signal society_state_received(state: Dictionary)
 
 const DEFAULT_URL: String = "ws://127.0.0.1:8765"
 ## Set this environment variable to use another address, like ws://127.0.0.1:8799.
@@ -291,6 +297,10 @@ func _handle_message(text: String) -> void:
 				creator_message_sent.emit(heard_text)
 		"society_action":
 			society_action_received.emit(message)
+		"society_thought":
+			society_thought_received.emit(message)
+		"society_state":
+			society_state_received.emit(message)
 		_:
 			push_warning("Unknown message type from the brain: %s" % message.get("type"))
 

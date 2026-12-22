@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from src.application.society.snapshot import SocietySnapshot
+from src.domain.society.audit import AuditEntry
 from src.domain.society.profile import Action
 from src.domain.society.sim_time import MINUTES_PER_DAY, SimTime
 from src.domain.society.world_event import EventKind, WorldEvent
@@ -78,6 +80,58 @@ def society_action_message(attempt: Attempt, verdict: Verdict, at: SimTime) -> S
         day=at.day,
         minute=at.minute,
     )
+
+
+class SocietyThoughtMessage(BaseModel):
+    """One step of the social loop (what an agent perceived, recalled, planned or said),
+    for the world's thought panel. Agent is empty for the world's own events."""
+
+    type: Literal["society_thought"] = "society_thought"
+    agent: str = ""
+    stage: str
+    text: str
+    day: int = Field(ge=1)
+    minute: int = Field(ge=0, lt=MINUTES_PER_DAY)
+
+
+class SocietyStateMessage(BaseModel):
+    """Where the society stands after each event (and on connecting): the world sets its
+    clock and puts each agent at its place, so a restarted brain and a reopened world agree.
+    """
+
+    type: Literal["society_state"] = "society_state"
+    day: int = Field(ge=1)
+    minute: int = Field(ge=0, lt=MINUTES_PER_DAY)
+    positions: dict[str, str]
+    """Agent id to place id."""
+    fence_open: bool
+
+
+def society_state_message(snapshot: SocietySnapshot) -> SocietyStateMessage:
+    return SocietyStateMessage(
+        day=snapshot.clock.day,
+        minute=snapshot.clock.minute,
+        positions=dict(snapshot.state.positions),
+        fence_open=snapshot.state.fence_open,
+    )
+
+
+class WebSocketSocietyThoughts:
+    """The AuditTrail port over the world server: every loop step goes to the world."""
+
+    def __init__(self, broadcast: Callable[[SocietyThoughtMessage], None]) -> None:
+        self._broadcast = broadcast
+
+    def record(self, entry: AuditEntry) -> None:
+        self._broadcast(
+            SocietyThoughtMessage(
+                agent=entry.agent,
+                stage=entry.stage.value,
+                text=entry.text,
+                day=entry.at.day,
+                minute=entry.at.minute,
+            )
+        )
 
 
 class WebSocketSocietyBody:

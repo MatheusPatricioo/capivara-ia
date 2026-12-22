@@ -14,7 +14,12 @@ from src.domain.diary import DiaryDay, DiaryEntry
 from src.domain.feelings.emotion import EmotionalState
 from src.domain.letter import MAX_LETTER_LENGTH, Reply, SavedLetter
 from src.domain.speech import VoiceMode
-from src.infrastructure.society_event_message import SocietyActionMessage, SocietyEventMessage
+from src.infrastructure.society_event_message import (
+    SocietyActionMessage,
+    SocietyEventMessage,
+    SocietyStateMessage,
+    SocietyThoughtMessage,
+)
 
 WORLD_DATE_FORMAT = "%Y-%m-%dT%H:%M"
 
@@ -170,6 +175,8 @@ WorldMessage = (
     | AwakeMessage
     | RestMessage
     | SocietyActionMessage
+    | SocietyThoughtMessage
+    | SocietyStateMessage
 )
 
 MAX_THING_ID_LENGTH = 64

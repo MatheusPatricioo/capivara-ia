@@ -3,9 +3,14 @@ import json
 import pytest
 from pydantic import ValidationError
 
+from src.domain.society.audit import AuditEntry, Stage
 from src.domain.society.sim_time import SimTime
 from src.domain.society.world_event import EventKind
-from src.infrastructure.society_event_message import parse_society_event
+from src.infrastructure.society_event_message import (
+    SocietyThoughtMessage,
+    WebSocketSocietyThoughts,
+    parse_society_event,
+)
 
 MESSAGE = {
     "type": "society_event",
@@ -35,3 +40,16 @@ def test_a_valid_message_becomes_a_world_event_keeping_the_raw_json() -> None:
 def test_a_message_that_breaks_the_protocol_is_refused(broken: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         parse_society_event(json.dumps({**MESSAGE, **broken}))
+
+
+def test_each_loop_step_goes_to_the_world_as_a_thought() -> None:
+    sent: list[SocietyThoughtMessage] = []
+    thoughts = WebSocketSocietyThoughts(sent.append)
+
+    thoughts.record(AuditEntry(3, SimTime(1, 1200), Stage.PLAN, "mae", "proteger a filhote"))
+
+    assert sent == [
+        SocietyThoughtMessage(
+            agent="mae", stage="plano", text="proteger a filhote", day=1, minute=1200
+        )
+    ]

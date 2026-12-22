@@ -17,7 +17,12 @@ from src.domain.society.world_event import EventKind
 from src.domain.speech import VoiceMode
 from src.export_protocol_schema import PROTOCOL_DOCS_DIR
 from src.infrastructure.protocol_schema import BRAIN_TO_WORLD_FILE_NAME, WORLD_TO_BRAIN_FILE_NAME
-from src.infrastructure.society_event_message import SocietyActionMessage, SocietyEventMessage
+from src.infrastructure.society_event_message import (
+    SocietyActionMessage,
+    SocietyEventMessage,
+    SocietyStateMessage,
+    SocietyThoughtMessage,
+)
 from src.infrastructure.world_messages import (
     AwakeMessage,
     ConversationEndedMessage,
@@ -111,6 +116,10 @@ BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
         day=1,
         minute=1110,
     ),
+    SocietyThoughtMessage(
+        agent="mae", stage="plano", text="proteger a filhote", day=1, minute=1110
+    ),
+    SocietyStateMessage(day=2, minute=400, positions={"mae": "jardim"}, fence_open=True),
     DiscoveryListReply(
         request_id="world-1",
         folder="discoveries",

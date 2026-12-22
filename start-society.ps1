@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Starts the garden society: its brain (in its own window) and the Godot world on the
-    garden scene, talking to each other on port 8766.
+    garden scene, talking to each other on port 8798.
 
 .DESCRIPTION
     1. Opens the society's brain (python -m src.run_society_world) in a new PowerShell
@@ -28,7 +28,7 @@ param(
     # Starts only the society's brain.
     [switch]$SkipWorld,
     [int]$Seed = 7,
-    [int]$Port = 8766,
+    [int]$Port = 8798,
     [int]$WaitSeconds = 20
 )
 
