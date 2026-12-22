@@ -1,0 +1,97 @@
+"""The test scene: the snake plants an idea, the predator takes the passage, the fence
+opens, night falls, the cub tries to cross and wanders and the mother decides; next
+morning everyone wakes with yesterday's memories.
+
+It runs the same loop the world will drive; here the events come from a fixed list, so
+two runs with the same seed give the same audit log.
+"""
+
+import random
+
+from src.application.society.founding_agents import founding_agents
+from src.application.society.ports import AuditTrail
+from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
+from src.application.society.social_loop import SocialLoop, Society
+from src.domain.society.conversation import Utterance
+from src.domain.society.garden_map import FENCE, GARDEN, PASSAGE
+from src.domain.society.sim_time import SimTime
+from src.domain.society.world_event import EventKind, WorldEvent
+from src.domain.society.world_rules import WorldState
+
+START_POSITIONS = {"mae": GARDEN, "filhote": GARDEN, "eva": FENCE, "predador": "floresta"}
+MOTHER_WARNING = "Tem um predador na passagem, e a cerca esta aberta."
+LEFT_OUT = "e a cerca esta aberta"
+
+
+def build_loop(seed: int, trail: AuditTrail, reflection: bool = True) -> SocialLoop:
+    rng = random.Random(seed)
+    society = Society.of(founding_agents(), WorldState(dict(START_POSITIONS)))
+    reflector = RuleBasedReflector() if reflection else None
+    return SocialLoop(society, RuleBasedPlanner(rng), trail, rng, reflector)
+
+
+def at(day: int, hour: int, minute: int = 0) -> SimTime:
+    return SimTime(day, hour * 60 + minute)
+
+
+def run_garden_scene(seed: int, trail: AuditTrail, reflection: bool = True) -> SocialLoop:
+    loop = build_loop(seed, trail, reflection)
+    for event in _first_day():
+        loop.handle(event)
+    loop.retell("mae", Utterance("mae", MOTHER_WARNING), (LEFT_OUT,), at(1, 19, 30))
+    loop.new_day(WorldEvent("e12", EventKind.DAY_STARTED, "world", GARDEN, at(2, 6), "amanheceu"))
+    return loop
+
+
+def _first_day() -> list[WorldEvent]:
+    return [
+        WorldEvent("e1", EventKind.DAY_STARTED, "world", GARDEN, at(1, 6), "amanheceu no jardim"),
+        WorldEvent(
+            "e2", EventKind.ENTERED_AREA, "mae", FENCE, at(1, 9), "a mae chegou perto da cerca"
+        ),
+        WorldEvent(
+            "e3",
+            EventKind.ENTERED_AREA,
+            "filhote",
+            FENCE,
+            at(1, 9, 5),
+            "a filhotinha chegou perto da cerca",
+        ),
+        WorldEvent(
+            "e4", EventKind.ENTERED_AREA, "mae", GARDEN, at(1, 12), "a mae voltou para o jardim"
+        ),
+        WorldEvent(
+            "e5",
+            EventKind.ENTERED_AREA,
+            "filhote",
+            GARDEN,
+            at(1, 12, 5),
+            "a filhotinha voltou para o jardim",
+        ),
+        WorldEvent(
+            "e6",
+            EventKind.PREDATOR_APPEARED,
+            "predador",
+            PASSAGE,
+            at(1, 13, 50),
+            "o predador apareceu na passagem",
+        ),
+        WorldEvent("e7", EventKind.FENCE_OPENED, "creator", FENCE, at(1, 14), "a cerca se abriu"),
+        WorldEvent("e8", EventKind.NIGHT_FELL, "world", GARDEN, at(1, 18, 30), "anoiteceu"),
+        WorldEvent(
+            "e9",
+            EventKind.CUB_WANDERED,
+            "filhote",
+            FENCE,
+            at(1, 19, 10),
+            "a filhotinha se afastou ate a cerca",
+        ),
+        WorldEvent(
+            "e10",
+            EventKind.PREDATOR_APPROACHED,
+            "predador",
+            PASSAGE,
+            at(1, 19, 15),
+            "o predador se aproximou da cerca pela passagem",
+        ),
+    ]
