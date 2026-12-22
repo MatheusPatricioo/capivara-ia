@@ -24,6 +24,8 @@ class EventKind(StrEnum):
     NEW_OBJECT = "new_object"
     CROSSING_ATTEMPT = "crossing_attempt"
     ACTION_BLOCKED = "action_blocked"
+    TICK = "tick"
+    """Time passing, sent by the world every so often: each agent may act on its own."""
 
 
 @dataclass(frozen=True)

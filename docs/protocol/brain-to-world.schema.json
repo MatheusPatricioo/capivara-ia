@@ -13,7 +13,8 @@
         "cross",
         "guard",
         "open_fence",
-        "change_rule"
+        "change_rule",
+        "recall_past"
       ],
       "title": "Action",
       "type": "string"
@@ -854,6 +855,92 @@
       "title": "SocietyActionMessage",
       "type": "object"
     },
+    "SocietyStateMessage": {
+      "description": "Where the society stands after each event (and on connecting): the world sets its\nclock and puts each agent at its place, so a restarted brain and a reopened world agree.",
+      "properties": {
+        "type": {
+          "const": "society_state",
+          "default": "society_state",
+          "title": "Type",
+          "type": "string"
+        },
+        "day": {
+          "minimum": 1,
+          "title": "Day",
+          "type": "integer"
+        },
+        "minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "positions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Positions",
+          "type": "object"
+        },
+        "fence_open": {
+          "title": "Fence Open",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "day",
+        "minute",
+        "positions",
+        "fence_open"
+      ],
+      "title": "SocietyStateMessage",
+      "type": "object"
+    },
+    "SocietyThoughtMessage": {
+      "description": "One step of the social loop (what an agent perceived, recalled, planned or said),\nfor the world's thought panel. Agent is empty for the world's own events.",
+      "properties": {
+        "type": {
+          "const": "society_thought",
+          "default": "society_thought",
+          "title": "Type",
+          "type": "string"
+        },
+        "agent": {
+          "default": "",
+          "title": "Agent",
+          "type": "string"
+        },
+        "stage": {
+          "title": "Stage",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "day": {
+          "minimum": 1,
+          "title": "Day",
+          "type": "integer"
+        },
+        "minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "stage",
+        "text",
+        "day",
+        "minute"
+      ],
+      "title": "SocietyThoughtMessage",
+      "type": "object"
+    },
     "SpeechAudio": {
       "description": "Her voice: 16-bit mono PCM, little endian, in base64, because JSON only carries text.\nThe world plays it from these bytes, without writing a file.",
       "properties": {
@@ -936,6 +1023,8 @@
       "search_history": "#/$defs/SearchHistoryReply",
       "sky": "#/$defs/SkyMessage",
       "society_action": "#/$defs/SocietyActionMessage",
+      "society_state": "#/$defs/SocietyStateMessage",
+      "society_thought": "#/$defs/SocietyThoughtMessage",
       "speech": "#/$defs/SpeechMessage"
     },
     "propertyName": "type"
@@ -973,6 +1062,12 @@
     },
     {
       "$ref": "#/$defs/SocietyActionMessage"
+    },
+    {
+      "$ref": "#/$defs/SocietyThoughtMessage"
+    },
+    {
+      "$ref": "#/$defs/SocietyStateMessage"
     },
     {
       "$ref": "#/$defs/DiscoveryListReply"

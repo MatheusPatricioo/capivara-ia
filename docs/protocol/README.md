@@ -37,7 +37,7 @@ O cliente nunca lê a pasta de descobertas. Ele trata o `id` como uma etiqueta o
 
 ## Sociedade do jardim
 
-A sociedade de agentes roda num servidor à parte (`python -m src.run_society_world`, porta 8766). O mundo manda `society_event` com o que aconteceu, e o cérebro responde a todos os clientes com um `society_action` por ação julgada. Se `allowed` vier verdadeiro, o mundo executa; se vier falso, mostra o `reason`.
+A sociedade de agentes roda num servidor à parte (`python -m src.run_society_world`, porta 8798). O mundo manda `society_event` com o que aconteceu, e o cérebro responde a todos os clientes com um `society_action` por ação julgada e um `society_thought` por passo do ciclo (percepção, lembrança, plano, fala, validação), para o painel de pensamentos. Ao conectar e depois de cada evento, manda também `society_state` (dia, minuto, onde cada agente está e se a cerca está aberta), para o mundo retomar o relógio e os lugares de um cérebro que guardou a história. Se `allowed` vier verdadeiro, o mundo executa; se vier falso, mostra o `reason`. A cada 30 minutos simulados o mundo manda um `society_event` de tipo `tick` (origem `world`): o tempo passou, e cada agente sente fome e cansaço e revê o plano. Um `tick` que não muda nada não gera ação.
 
 ```json
 {"type": "society_event", "event_id": "w7", "kind": "predator_appeared", "origin": "predador",

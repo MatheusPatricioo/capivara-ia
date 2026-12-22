@@ -61,5 +61,25 @@ def wake_up(emotion: EmotionalState, yesterday: list[Episode]) -> EmotionalState
     )
 
 
+HUNGER_PER_HOUR = 0.1
+TIREDNESS_PER_HOUR = 0.05
+EATING = 0.4
+RESTING = 0.15
+HUNGRY_ENOUGH_TO_EAT = 0.5
+
+
+def passing_time(
+    emotion: EmotionalState, minutes: int, at_food: bool, resting: bool
+) -> EmotionalState:
+    """Time weighs: hunger and tiredness grow by the hour; a hungry agent where there is
+    food eats, and one resting at home gets less tired."""
+    hours = max(minutes, 0) / 60
+    hunger = emotion.hunger + HUNGER_PER_HOUR * hours
+    if at_food and hunger >= HUNGRY_ENOUGH_TO_EAT:
+        hunger -= EATING
+    tiredness = emotion.tiredness + (-RESTING if resting else TIREDNESS_PER_HOUR * hours)
+    return replace(emotion, hunger=round(clamp(hunger), 2), tiredness=round(clamp(tiredness), 2))
+
+
 def _wobble(rng: random.Random, shift: float) -> float:
     return rng.uniform(-WOBBLE, WOBBLE) if shift else 0.0

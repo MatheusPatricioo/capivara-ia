@@ -80,7 +80,8 @@
         "night_fell",
         "new_object",
         "crossing_attempt",
-        "action_blocked"
+        "action_blocked",
+        "tick"
       ],
       "title": "EventKind",
       "type": "string"
