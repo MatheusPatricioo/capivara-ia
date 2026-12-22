@@ -18,6 +18,7 @@ const AUTOSTART_ENVIRONMENT_VARIABLE: String = "CAPYBARA_BRAIN_AUTOSTART"
 const GRACE_SECONDS: float = 4.0
 
 var _is_connected: bool = false
+var _stood_down: bool = false
 
 
 func _ready() -> void:
@@ -25,6 +26,12 @@ func _ready() -> void:
 	if not _can_autostart():
 		return
 	get_tree().create_timer(GRACE_SECONDS).timeout.connect(_launch_if_still_disconnected)
+
+
+## For a scene that talks to another brain (the garden society): the capybara's brain, with
+## its model, Ollama and Docker, is not started for it.
+func stand_down() -> void:
+	_stood_down = true
 
 
 func _on_connection_changed(is_connected: bool) -> void:
@@ -49,7 +56,7 @@ func _start_script_path() -> String:
 ## start.ps1 waits for Ollama and Docker, so it runs as a separate process and the world
 ## keeps going meanwhile. The brain still opens in its own window, with its logs visible.
 func _launch_if_still_disconnected() -> void:
-	if _is_connected:
+	if _is_connected or _stood_down:
 		return
 	var start_script: String = _start_script_path()
 	var arguments: PackedStringArray = [

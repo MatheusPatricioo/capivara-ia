@@ -143,12 +143,14 @@ python -m src.run_garden_scene --seed 7 --sem-reflexao  # a mesma cena sem refle
 python -m src.run_garden_scene --log ..\logs\society\cena.jsonl
 ```
 
-Para ver a sociedade no mundo, suba o servidor dela e abra a cena `world/scenes/society/garden_society.tscn` apontando o Godot para ele (F6 abre a cerca, F7 traz o predador):
+Para ver a sociedade no mundo, rode `start-society.ps1`. Ele abre o cérebro da sociedade numa janela própria (porta 8766, registro em `logs/society/mundo.jsonl`) e o Godot direto na cena do jardim, já ligado a esse cérebro. Não usa modelo, GPU nem Docker. No mundo, F6 abre a cerca e F7 traz o predador, e cada evento aparece na janela do cérebro.
 
 ```powershell
-python -m src.run_society_world --seed 7               # porta 8766, registro em logs/society/mundo.jsonl
-$env:CAPYBARA_BRAIN_URL = "ws://127.0.0.1:8766"        # no terminal que abre o Godot
+.\start-society.ps1            # cérebro da sociedade + cena do jardim
+.\start-society.ps1 -Editor    # cérebro da sociedade + editor do Godot neste projeto
 ```
+
+Pelo editor, abra `world/scenes/society/garden_society.tscn` e rode a cena atual (F6). A cena se liga sozinha ao cérebro da sociedade, impede que o cérebro completo da capivara suba junto e, se a sociedade ainda não estiver rodando, inicia por conta própria. O relógio do jardim só começa quando a conexão está feita, para nenhum evento se perder.
 
 Os testes conferem, entre outras coisas, a origem e a confiança do que cada um ouviu, a travessia bloqueada com o predador na passagem, a mudança de plano da mãe, a omissão no registro, a mesma semente contando a mesma história e a cena sem reflexão produzindo um plano mais pobre.
 

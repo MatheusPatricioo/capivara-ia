@@ -27,19 +27,50 @@ const BLOCKED_COLOR: Color = Color(0.9, 0.2, 0.2)
 const SPEECH_COLOR: Color = Color(1, 1, 1)
 const LABEL_HEIGHT: float = 1.6
 
+## The society's own brain (python -m src.run_society_world), not the capybara's.
+const SOCIETY_URL: String = "ws://127.0.0.1:8766"
+const START_SCRIPT_RELATIVE_PATH: String = "../start-society.ps1"
+## Longer than one reconnection attempt (3 s), so a society already running connects first.
+const START_GRACE_SECONDS: float = 4.0
+
 var day: int = 1
 var minute: float = DAWN_MINUTE - 1.0
 var _event_count: int = 0
+var _connected: bool = false
 
 
 func _ready() -> void:
+	_use_society_brain()
 	Brain.society_action_received.connect(_on_society_action)
 	for place: String in zones:
 		var zone: Area3D = get_node(zones[place]) as Area3D
 		zone.body_entered.connect(_on_body_entered.bind(place))
 
 
+## Played from the editor, the scene points the world at the society's brain, keeps the
+## capybara's brain (and its model) from starting, and starts the society if none answers.
+func _use_society_brain() -> void:
+	BrainLauncher.stand_down()
+	Brain.connection_changed.connect(func(is_connected: bool) -> void: _connected = is_connected)
+	var custom_url: String = OS.get_environment(Brain.URL_ENVIRONMENT_VARIABLE)
+	Brain.use_url(SOCIETY_URL if custom_url.is_empty() else custom_url)
+	if OS.has_feature("editor") and OS.get_name() == "Windows" and custom_url.is_empty():
+		get_tree().create_timer(START_GRACE_SECONDS).timeout.connect(_start_society_if_absent)
+
+
+func _start_society_if_absent() -> void:
+	var script_path: String = ProjectSettings.globalize_path("res://").path_join(START_SCRIPT_RELATIVE_PATH).simplify_path()
+	if _connected or not FileAccess.file_exists(script_path):
+		return
+	var arguments: PackedStringArray = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script_path, "-SkipWorld"]
+	var process_id: int = OS.create_process("powershell.exe", arguments)
+	print("Starting the garden society: %s -SkipWorld (process %d)" % [script_path, process_id])
+
+
+## The clock waits for the society's brain: an event nobody receives is lost.
 func _process(delta: float) -> void:
+	if not _connected:
+		return
 	var before: int = int(minute)
 	minute += delta * minutes_per_second
 	if before < DAWN_MINUTE and int(minute) >= DAWN_MINUTE:
@@ -67,7 +98,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## Sends one event to the brain, stamped with the simulated day and minute.
 func report(kind: String, origin: String, place: String, description: String, target: String = "") -> void:
 	_event_count += 1
-	Brain.report_society_event({
+	print("Garden event: %s (%s em %s)" % [kind, origin, place])
+	var sent: bool = Brain.report_society_event({
 		"event_id": "w%d" % _event_count,
 		"kind": kind,
 		"origin": origin,
@@ -77,11 +109,14 @@ func report(kind: String, origin: String, place: String, description: String, ta
 		"description": description,
 		"target": target,
 	})
+	if not sent:
+		push_warning("The garden society's brain is offline: %s was not perceived" % kind)
 
 
 func _on_body_entered(body: Node3D, place: String) -> void:
 	var agent: String = _agent_of(body)
-	if agent.is_empty():
+	# Before the brain connects, the agents are where the brain already starts them.
+	if agent.is_empty() or not _connected:
 		return
 	report("entered_area", agent, place, "%s chegou em %s" % [agent, place])
 

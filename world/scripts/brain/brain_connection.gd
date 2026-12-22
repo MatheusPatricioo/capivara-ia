@@ -114,6 +114,17 @@ func _process(delta: float) -> void:
 				_connect_to_brain()
 
 
+## Talks to another brain from now on, like the garden society's on its own port. A scene
+## calls it when it needs that brain; the connection starts again at the new address.
+func use_url(url: String) -> void:
+	if url == _url:
+		return
+	_url = url
+	_socket.close()
+	_set_connected(false)
+	_connect_to_brain()
+
+
 ## A fresh peer per attempt: a closed WebSocketPeer is not reused.
 func _connect_to_brain() -> void:
 	_seconds_until_reconnect = RECONNECT_DELAY_SECONDS
