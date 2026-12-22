@@ -9,7 +9,7 @@ two runs with the same seed give the same audit log.
 import random
 
 from src.application.society.founding_agents import founding_agents
-from src.application.society.ports import AuditTrail
+from src.application.society.ports import AuditTrail, Body
 from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
 from src.application.society.social_loop import SocialLoop, Society
 from src.domain.society.conversation import Utterance
@@ -23,11 +23,13 @@ MOTHER_WARNING = "Tem um predador na passagem, e a cerca esta aberta."
 LEFT_OUT = "e a cerca esta aberta"
 
 
-def build_loop(seed: int, trail: AuditTrail, reflection: bool = True) -> SocialLoop:
+def build_loop(
+    seed: int, trail: AuditTrail, reflection: bool = True, body: Body | None = None
+) -> SocialLoop:
     rng = random.Random(seed)
     society = Society.of(founding_agents(), WorldState(dict(START_POSITIONS)))
     reflector = RuleBasedReflector() if reflection else None
-    return SocialLoop(society, RuleBasedPlanner(rng), trail, rng, reflector)
+    return SocialLoop(society, RuleBasedPlanner(rng), trail, rng, reflector, body)
 
 
 def at(day: int, hour: int, minute: int = 0) -> SimTime:

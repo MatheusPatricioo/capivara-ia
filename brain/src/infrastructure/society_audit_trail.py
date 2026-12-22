@@ -27,6 +27,13 @@ class JsonlAuditTrail:
             log.write(json.dumps(entry.as_record(), ensure_ascii=False) + "\n")
 
 
+class ConsoleAuditTrail:
+    """Prints each entry as it happens, one readable line, for watching a live world."""
+
+    def record(self, entry: AuditEntry) -> None:
+        print(entry.narrated(), flush=True)
+
+
 class TeeAuditTrail:
     """Sends each entry to several trails."""
 

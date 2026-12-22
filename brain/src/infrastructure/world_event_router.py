@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 
 from src.domain.speech import VoiceMode
+from src.infrastructure.society_event_message import SocietyEventMessage
 from src.infrastructure.world_messages import (
     ConversationEndedMessage,
     CreatorSaidMessage,
@@ -77,6 +78,12 @@ class WorldEventRouter:
                 self._creator_talking(event.talking)
             case ConversationEndedMessage():
                 self._conversation_ended()
+            case SocietyEventMessage():
+                logger.warning(
+                    "A garden society event reached the capybara's brain; the society runs "
+                    "apart (python -m src.run_society_world): %s",
+                    event.event_id,
+                )
 
     def _inventory_received(self, inventory: WorldInventoryMessage) -> None:
         if self._on_inventory is None:

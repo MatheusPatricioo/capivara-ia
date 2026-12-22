@@ -12,9 +12,12 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel
 
+from src.domain.society.profile import Action
+from src.domain.society.world_event import EventKind
 from src.domain.speech import VoiceMode
 from src.export_protocol_schema import PROTOCOL_DOCS_DIR
 from src.infrastructure.protocol_schema import BRAIN_TO_WORLD_FILE_NAME, WORLD_TO_BRAIN_FILE_NAME
+from src.infrastructure.society_event_message import SocietyActionMessage, SocietyEventMessage
 from src.infrastructure.world_messages import (
     AwakeMessage,
     ConversationEndedMessage,
@@ -99,6 +102,15 @@ BRAIN_TO_WORLD_SAMPLES: list[BaseModel] = [
     HeardMessage(text=""),
     AwakeMessage(),
     RestMessage(state="sheltering"),
+    SocietyActionMessage(
+        agent="filhote",
+        action=Action.CROSS,
+        target="passagem",
+        allowed=False,
+        reason="o predador guarda a passagem",
+        day=1,
+        minute=1110,
+    ),
     DiscoveryListReply(
         request_id="world-1",
         folder="discoveries",
@@ -148,6 +160,15 @@ WORLD_TO_BRAIN_SAMPLES: list[BaseModel] = [
     VoiceModeMessage(mode=VoiceMode.MUTE),
     CreatorTalkingMessage(talking=True),
     ConversationEndedMessage(),
+    SocietyEventMessage(
+        event_id="ev7",
+        kind=EventKind.PREDATOR_APPEARED,
+        origin="predador",
+        place="passagem",
+        day=1,
+        minute=1200,
+        description="o predador apareceu na passagem",
+    ),
     ListDiscoveriesRequest(request_id="world-1", folder="suggestions"),
     GetDiscoveryRequest(request_id="world-2", folder="discoveries", id="2026-11-23-gato.md"),
     ListDrawingsRequest(request_id="world-3"),

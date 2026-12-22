@@ -35,6 +35,17 @@ O pedido `publish_post` publica o vídeo legendado de um clipe (o mundo só o ma
 
 O cliente nunca lê a pasta de descobertas. Ele trata o `id` como uma etiqueta opaca, só para pedir o item depois, e mostra o `title`, que já vem pronto do cérebro. O `folder_path` serve apenas para exibir a pasta ou abri-la quando o cérebro roda na mesma máquina.
 
+## Sociedade do jardim
+
+A sociedade de agentes roda num servidor à parte (`python -m src.run_society_world`, porta 8766). O mundo manda `society_event` com o que aconteceu, e o cérebro responde a todos os clientes com um `society_action` por ação julgada. Se `allowed` vier verdadeiro, o mundo executa; se vier falso, mostra o `reason`.
+
+```json
+{"type": "society_event", "event_id": "w7", "kind": "predator_appeared", "origin": "predador",
+ "place": "passagem", "day": 1, "minute": 830, "description": "o predador apareceu na passagem"}
+{"type": "society_action", "agent": "filhote", "action": "cross", "target": "passagem", "words": "",
+ "allowed": false, "reason": "o predador guarda a passagem", "consequence": "", "day": 1, "minute": 1110}
+```
+
 ## Gerar de novo
 
 Os schemas são gerados a partir dos modelos Pydantic em `brain/src/infrastructure/world_messages.py` e `world_requests.py`. Nunca edite os arquivos à mão. Depois de mudar uma mensagem, rode:

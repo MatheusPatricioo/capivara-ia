@@ -7,7 +7,7 @@ from src.domain.society.audit import AuditEntry
 from src.domain.society.episode import EpisodicMemory, Recalled
 from src.domain.society.profile import AgentProfile, Plan
 from src.domain.society.sim_time import SimTime
-from src.domain.society.world_rules import Attempt, WorldState
+from src.domain.society.world_rules import Attempt, Verdict, WorldState
 
 
 class AuditTrail(Protocol):
@@ -35,3 +35,10 @@ class Planner(Protocol):
         ...
 
     def next_attempt(self, profile: AgentProfile, state: WorldState) -> Attempt | None: ...
+
+
+class Body(Protocol):
+    """The world that shows what the rules decided: it carries out an allowed action and
+    shows a blocked one as blocked. It never decides anything."""
+
+    def perform(self, attempt: Attempt, verdict: Verdict, at: SimTime) -> None: ...

@@ -12,7 +12,7 @@ import itertools
 import random
 from dataclasses import dataclass
 
-from src.application.society.ports import AuditTrail, Planner, Reflector
+from src.application.society.ports import AuditTrail, Body, Planner, Reflector
 from src.domain.society.appraisal import appraise, heard_idea, wake_up
 from src.domain.society.audit import AuditEntry, Stage
 from src.domain.society.conversation import SAID_PREFIX, Retelling, Utterance, hear, retell
@@ -51,7 +51,9 @@ class SocialLoop:
         trail: AuditTrail,
         rng: random.Random,
         reflector: Reflector | None = None,
+        body: Body | None = None,
     ) -> None:
+        self._body = body
         self._society = society
         self._planner = planner
         self._trail = trail
@@ -256,6 +258,8 @@ class SocialLoop:
             allowed=str(verdict.allowed).lower(),
             consequence=verdict.consequence or "-",
         )
+        if self._body is not None:
+            self._body.perform(attempt, verdict, now)
         if not verdict.allowed:
             self._remember(
                 profile.agent_id,

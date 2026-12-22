@@ -54,6 +54,10 @@ signal rest_changed(rest: StringName)
 ## The answer to a request sent with send_request(): it carries the same request_id.
 ## Use BrainQuestion.ask() to send a request and wait for its own reply.
 signal reply_received(reply: Dictionary)
+## What one agent of the garden society does, already judged by the brain's rules: a
+## Dictionary with agent, action, target, words, allowed, reason and consequence. The world
+## carries out an allowed action and shows a blocked one as blocked.
+signal society_action_received(action: Dictionary)
 
 const DEFAULT_URL: String = "ws://127.0.0.1:8765"
 ## Set this environment variable to use another address, like ws://127.0.0.1:8799.
@@ -154,6 +158,18 @@ func send_creator_message(text: String) -> bool:
 		return false
 	_socket.send_text(JSON.stringify({"type": "creator_said", "text": text}))
 	creator_message_sent.emit(text)
+	return true
+
+
+## Tells the garden society something happened (a Dictionary with event_id, kind, origin,
+## place, day, minute, description and, optionally, target). False while the brain is
+## offline: nobody perceived it.
+func report_society_event(event: Dictionary) -> bool:
+	if not _is_connected:
+		return false
+	var message: Dictionary = event.duplicate()
+	message["type"] = "society_event"
+	_socket.send_text(JSON.stringify(message))
 	return true
 
 
@@ -262,6 +278,8 @@ func _handle_message(text: String) -> void:
 			creator_heard.emit(heard_text)
 			if not heard_text.is_empty():
 				creator_message_sent.emit(heard_text)
+		"society_action":
+			society_action_received.emit(message)
 		_:
 			push_warning("Unknown message type from the brain: %s" % message.get("type"))
 

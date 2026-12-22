@@ -63,6 +63,28 @@
       "title": "CreatorTalkingMessage",
       "type": "object"
     },
+    "EventKind": {
+      "enum": [
+        "entered_area",
+        "left_area",
+        "saw_agent",
+        "heard_speech",
+        "fence_opened",
+        "fence_closed",
+        "apple_tree_seen",
+        "predator_appeared",
+        "predator_approached",
+        "predator_left",
+        "cub_wandered",
+        "day_started",
+        "night_fell",
+        "new_object",
+        "crossing_attempt",
+        "action_blocked"
+      ],
+      "title": "EventKind",
+      "type": "string"
+    },
     "GetDiscoveryRequest": {
       "properties": {
         "type": {
@@ -366,6 +388,72 @@
       "title": "PublishPostRequest",
       "type": "object"
     },
+    "SocietyEventMessage": {
+      "description": "Sent by the world when something happens in the garden, for the agents to perceive.",
+      "properties": {
+        "type": {
+          "const": "society_event",
+          "default": "society_event",
+          "title": "Type",
+          "type": "string"
+        },
+        "event_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EventKind"
+        },
+        "origin": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Origin",
+          "type": "string"
+        },
+        "place": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Place",
+          "type": "string"
+        },
+        "day": {
+          "minimum": 1,
+          "title": "Day",
+          "type": "integer"
+        },
+        "minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "description": {
+          "maxLength": 300,
+          "title": "Description",
+          "type": "string"
+        },
+        "target": {
+          "default": "",
+          "maxLength": 32,
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "event_id",
+        "kind",
+        "origin",
+        "place",
+        "day",
+        "minute",
+        "description"
+      ],
+      "title": "SocietyEventMessage",
+      "type": "object"
+    },
     "SuggestPostRequest": {
       "description": "Asks her to write the caption and hashtags of a Reels video, from what her creator\nsaid while recording it (empty when the take has no narration).",
       "properties": {
@@ -465,6 +553,7 @@
       "list_drawings": "#/$defs/ListDrawingsRequest",
       "noticed": "#/$defs/NoticedMessage",
       "publish_post": "#/$defs/PublishPostRequest",
+      "society_event": "#/$defs/SocietyEventMessage",
       "suggest_post": "#/$defs/SuggestPostRequest",
       "voice_mode": "#/$defs/VoiceModeMessage",
       "world_inventory": "#/$defs/WorldInventoryMessage"
@@ -495,6 +584,9 @@
     },
     {
       "$ref": "#/$defs/ConversationEndedMessage"
+    },
+    {
+      "$ref": "#/$defs/SocietyEventMessage"
     },
     {
       "$ref": "#/$defs/ListDiscoveriesRequest"

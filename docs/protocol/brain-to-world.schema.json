@@ -3,6 +3,21 @@
   "title": "Capivara IA: cérebro para mundo",
   "description": "Mensagens que o cérebro manda a um cliente visual: ordens para o corpo (para todos os clientes) e respostas a pedidos (só para o cliente que perguntou).",
   "$defs": {
+    "Action": {
+      "description": "What an agent may try in the garden. Permissions are a set of these.",
+      "enum": [
+        "move",
+        "speak",
+        "observe",
+        "wait",
+        "cross",
+        "guard",
+        "open_fence",
+        "change_rule"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
     "AwakeMessage": {
       "description": "Her model finished loading (or gave up trying), so she can think: the world lets her\nout of her house. Remembered, so a world opened later knows she is already awake.",
       "properties": {
@@ -776,6 +791,69 @@
       "title": "SkyMessage",
       "type": "object"
     },
+    "SocietyActionMessage": {
+      "description": "What one agent does, after the rules judged it. The world carries out an allowed\naction (walks to target, says the words) and shows a blocked one as blocked.",
+      "properties": {
+        "type": {
+          "const": "society_action",
+          "default": "society_action",
+          "title": "Type",
+          "type": "string"
+        },
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "target": {
+          "default": "",
+          "title": "Target",
+          "type": "string"
+        },
+        "words": {
+          "default": "",
+          "title": "Words",
+          "type": "string"
+        },
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "consequence": {
+          "default": "",
+          "title": "Consequence",
+          "type": "string"
+        },
+        "day": {
+          "minimum": 1,
+          "title": "Day",
+          "type": "integer"
+        },
+        "minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "agent",
+        "action",
+        "allowed",
+        "reason",
+        "day",
+        "minute"
+      ],
+      "title": "SocietyActionMessage",
+      "type": "object"
+    },
     "SpeechAudio": {
       "description": "Her voice: 16-bit mono PCM, little endian, in base64, because JSON only carries text.\nThe world plays it from these bytes, without writing a file.",
       "properties": {
@@ -857,6 +935,7 @@
       "rest": "#/$defs/RestMessage",
       "search_history": "#/$defs/SearchHistoryReply",
       "sky": "#/$defs/SkyMessage",
+      "society_action": "#/$defs/SocietyActionMessage",
       "speech": "#/$defs/SpeechMessage"
     },
     "propertyName": "type"
@@ -891,6 +970,9 @@
     },
     {
       "$ref": "#/$defs/RestMessage"
+    },
+    {
+      "$ref": "#/$defs/SocietyActionMessage"
     },
     {
       "$ref": "#/$defs/DiscoveryListReply"
