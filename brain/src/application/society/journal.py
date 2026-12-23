@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
+from src.application.society.model_mind import ModelChooser, ModelReflector
 from src.application.society.ports import (
     AuditTrail,
     Body,
@@ -22,9 +23,16 @@ from src.application.society.ports import (
     Reflector,
     SocietyStore,
 )
+from src.application.society.rule_based_mind import RuleBasedPlanner
 from src.application.society.snapshot import SocietySnapshot
 from src.application.society.social_loop import SocialLoop
 from src.application.society.world_session import SocietyWorldSession
+from src.domain.language_model import (
+    ChatMessage,
+    LanguageModelError,
+    StructuredLanguageModel,
+    StructuredReply,
+)
 from src.domain.society.past_life import PastFinding
 from src.domain.society.world_event import WorldEvent
 
@@ -34,6 +42,8 @@ class Checkpoint:
     snapshot: SocietySnapshot
     with_past: bool = True
     """Whether the world ran with the older brain's tool, so a replay asks it the same."""
+    with_model: bool = False
+    """Whether a local model chose and reflected, so a replay takes its journaled answers."""
 
 
 @dataclass(frozen=True)
@@ -49,7 +59,15 @@ class PastAnswer:
     found: tuple[PastFinding, ...]
 
 
-JournalEntry = Checkpoint | Happened | PastAnswer
+@dataclass(frozen=True)
+class ModelAnswer:
+    """What the local model answered (None when it failed), so a replay never asks it."""
+
+    prompt: str
+    data: dict[str, object] | None
+
+
+JournalEntry = Checkpoint | Happened | PastAnswer | ModelAnswer
 
 
 class JournalError(ValueError):
@@ -92,6 +110,50 @@ class RecordedPastLife:
         return list(answer.found)[:limit]
 
 
+class JournalingModel:
+    """The local model, with each answer (or failure) written to the journal as it comes."""
+
+    def __init__(
+        self, inner: StructuredLanguageModel, record: Callable[[JournalEntry], None]
+    ) -> None:
+        self._inner = inner
+        self._record = record
+
+    def complete_json(
+        self, messages: list[ChatMessage], schema: dict[str, object]
+    ) -> StructuredReply:
+        try:
+            reply = self._inner.complete_json(messages, schema)
+        except LanguageModelError:
+            self._record(ModelAnswer(_prompt(messages), None))
+            raise
+        self._record(ModelAnswer(_prompt(messages), reply.data))
+        return reply
+
+
+class RecordedModel:
+    """The local model's answers as the journal kept them, in the order they were given."""
+
+    def __init__(self, answers: Iterable[ModelAnswer]) -> None:
+        self._answers = deque(answers)
+
+    def complete_json(
+        self, messages: list[ChatMessage], schema: dict[str, object]
+    ) -> StructuredReply:
+        if not self._answers:
+            raise JournalError("the journal has no more answers of the local model")
+        answer = self._answers.popleft()
+        if answer.prompt != _prompt(messages):
+            raise JournalError("the replay asked the local model something else")
+        if answer.data is None:
+            raise LanguageModelError("the local model failed here when the world lived")
+        return StructuredReply(answer.data)
+
+
+def _prompt(messages: list[ChatMessage]) -> str:
+    return messages[-1].content
+
+
 def events_in(entries: list[JournalEntry]) -> int:
     return sum(isinstance(e, Happened) for e in entries)
 
@@ -110,6 +172,7 @@ def replay(
     checkpoint, start, seen = _last_checkpoint(entries, target)
     events: list[WorldEvent] = []
     answers: list[PastAnswer] = []
+    thoughts: list[ModelAnswer] = []
     for entry in entries[start + 1 :]:
         if isinstance(entry, Checkpoint) or (isinstance(entry, Happened) and seen == target):
             break
@@ -118,6 +181,12 @@ def replay(
             seen += 1
         if isinstance(entry, PastAnswer):
             answers.append(entry)
+        if isinstance(entry, ModelAnswer):
+            thoughts.append(entry)
+    if checkpoint.with_model:
+        model = RecordedModel(thoughts)
+        planner = RuleBasedPlanner(ModelChooser(model))
+        reflector = None if reflector is None else ModelReflector(model, reflector)
     loop = SocialLoop.resume(
         copy.deepcopy(checkpoint.snapshot),  # the live loop changes it; the journal must not
         planner,

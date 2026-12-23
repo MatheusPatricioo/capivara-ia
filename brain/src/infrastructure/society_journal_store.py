@@ -9,7 +9,13 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import TypeAdapter
 
-from src.application.society.journal import Checkpoint, Happened, JournalEntry, PastAnswer
+from src.application.society.journal import (
+    Checkpoint,
+    Happened,
+    JournalEntry,
+    ModelAnswer,
+    PastAnswer,
+)
 from src.application.society.snapshot import SocietySnapshot
 from src.domain.society.episode import Episode
 from src.domain.society.past_life import PastFinding
@@ -68,18 +74,25 @@ class PostgresSocietyJournal:
 
 def to_row(entry: JournalEntry) -> tuple[str, dict[str, Any]]:
     if isinstance(entry, Checkpoint):
-        return "checkpoint", {**_snapshot_json(entry.snapshot), "with_past": entry.with_past}
+        flags = {"with_past": entry.with_past, "with_model": entry.with_model}
+        return "checkpoint", {**_snapshot_json(entry.snapshot), **flags}
     if isinstance(entry, Happened):
         return "event", _EVENT.dump_python(entry.event, mode="json")
+    if isinstance(entry, ModelAnswer):
+        return "model_answer", {"prompt": entry.prompt, "data": entry.data}
     found = [{"text": f.text, "sources": list(f.sources)} for f in entry.found]
     return "past_answer", {"cue": entry.cue, "found": found}
 
 
 def from_row(kind: str, body: dict[str, Any]) -> JournalEntry:
     if kind == "checkpoint":
-        return Checkpoint(_snapshot_from(body), bool(body["with_past"]))
+        return Checkpoint(
+            _snapshot_from(body), bool(body["with_past"]), bool(body.get("with_model", False))
+        )
     if kind == "event":
         return Happened(_EVENT.validate_python(body))
+    if kind == "model_answer":
+        return ModelAnswer(str(body["prompt"]), body["data"])
     # Answers journaled before the findings had sources kept only "lines".
     found = body.get("found") or [{"text": line} for line in body.get("lines", [])]
     return PastAnswer(

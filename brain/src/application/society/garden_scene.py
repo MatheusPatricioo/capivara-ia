@@ -10,10 +10,12 @@ import random
 from collections.abc import Sequence
 
 from src.application.society.founding_agents import found_society
-from src.application.society.ports import AuditTrail, Body, PastLife
+from src.application.society.model_mind import ModelChooser, ModelReflector
+from src.application.society.ports import AuditTrail, Body, PastLife, Reflector
 from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
 from src.application.society.snapshot import SocietySnapshot
 from src.application.society.social_loop import SocialLoop
+from src.domain.language_model import StructuredLanguageModel
 from src.domain.society.conversation import Utterance
 from src.domain.society.garden_map import FENCE, GARDEN, PASSAGE
 from src.domain.society.sheet import AgentSheet
@@ -31,12 +33,13 @@ def build_loop(
     reflection: bool = True,
     body: Body | None = None,
     past_life: PastLife | None = None,
+    model: StructuredLanguageModel | None = None,
 ) -> SocialLoop:
     """A new garden society, as its sheets describe it."""
     rng = random.Random(seed)
     society = found_society(sheets)
-    reflector = RuleBasedReflector() if reflection else None
-    return SocialLoop(society, RuleBasedPlanner(), trail, rng, reflector, body, past_life)
+    planner, reflector = minds(reflection, model)
+    return SocialLoop(society, planner, trail, rng, reflector, body, past_life)
 
 
 def resume_loop(
@@ -46,17 +49,29 @@ def resume_loop(
     body: Body | None = None,
     newcomers: Sequence[AgentSheet] = (),
     past_life: PastLife | None = None,
+    model: StructuredLanguageModel | None = None,
 ) -> SocialLoop:
     """The garden society where a saved run stopped, with the same minds as build_loop.
     Sheets of animals the saved world does not have yet bring them in."""
-    reflector = RuleBasedReflector() if reflection else None
-    loop = SocialLoop.resume(snapshot, RuleBasedPlanner(), trail, reflector, body, past_life)
+    planner, reflector = minds(reflection, model)
+    loop = SocialLoop.resume(snapshot, planner, trail, reflector, body, past_life)
     for sheet in newcomers:
         if sheet.agent_id not in loop.society.profiles:
             loop.welcome(
                 sheet.profile(), sheet.episodes(), sheet.spatial_memory(), sheet.start_place
             )
     return loop
+
+
+def minds(
+    reflection: bool, model: StructuredLanguageModel | None
+) -> tuple[RuleBasedPlanner, Reflector | None]:
+    """The rules alone, or with a local model choosing reactions and wording reflections."""
+    rules: Reflector | None = RuleBasedReflector() if reflection else None
+    if model is None:
+        return RuleBasedPlanner(), rules
+    reflector = None if rules is None else ModelReflector(model, rules)
+    return RuleBasedPlanner(ModelChooser(model)), reflector
 
 
 def at(day: int, hour: int, minute: int = 0) -> SimTime:

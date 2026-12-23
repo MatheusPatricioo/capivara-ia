@@ -45,11 +45,15 @@ class OllamaLanguageModel:
         model: str,
         generation_options: OllamaGenerationOptions | None = None,
         keep_alive: str | None = None,
+        think: bool | None = None,
     ) -> None:
+        """think=False turns off the reasoning pass of models that have one (qwen3): sent as
+        Ollama's "think"; None leaves the model's default."""
         self._client = client
         self._model = model
         self._generation_options = generation_options
         self._keep_alive = keep_alive
+        self._think = think
         self._recovered_tool_call_count = 0
 
     @property
@@ -117,6 +121,8 @@ class OllamaLanguageModel:
             payload["options"] = asdict(self._generation_options)
         if self._keep_alive is not None:
             payload["keep_alive"] = self._keep_alive
+        if self._think is not None:
+            payload["think"] = self._think
         return payload
 
     def _post_chat(self, payload: dict[str, object]) -> httpx.Response:

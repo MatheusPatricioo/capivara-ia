@@ -43,6 +43,15 @@ class Moment:
     names: Mapping[str, str]
 
 
+class Chooser(Protocol):
+    """Picks one of the steps an animal can carry out now, by who it is; the rules built
+    every option and still judge the one picked."""
+
+    def choose(self, moment: Moment, options: list[str]) -> int:
+        """The index of the option picked."""
+        ...
+
+
 class Planner(Protocol):
     def plan(self, moment: Moment) -> Plan: ...
 

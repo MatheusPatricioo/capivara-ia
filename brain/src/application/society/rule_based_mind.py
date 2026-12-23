@@ -13,7 +13,7 @@ the identity is not.
 
 from collections.abc import Callable
 
-from src.application.society.ports import Moment
+from src.application.society.ports import Chooser, Moment
 from src.application.society.rule_based_speech import OUTSIDE_IDEA, plant, tell, warn
 from src.domain.society.conversation import SAID_PREFIX
 from src.domain.society.episode import Episode, EpisodicMemory, Recalled
@@ -65,7 +65,10 @@ class RuleBasedReflector:
 
 
 class RuleBasedPlanner:
-    def __init__(self) -> None:
+    """chooser picks among the reactions an animal can carry out; without one, the first."""
+
+    def __init__(self, chooser: Chooser | None = None) -> None:
+        self._from_sheet: Role = lambda moment: _from_sheet(moment, chooser)
         self._roles: dict[str, Role] = {
             "protetora": _mother,
             "curiosa": _cub,
@@ -77,9 +80,9 @@ class RuleBasedPlanner:
 
     def plan(self, moment: Moment) -> Plan:
         profile = moment.profile
-        role = self._roles.get(profile.core.role, _from_sheet)
+        role = self._roles.get(profile.core.role, self._from_sheet)
         if moment.event.kind is EventKind.TICK and _driven(moment):
-            role = _from_sheet
+            role = self._from_sheet
         intentions, attempt, reaction = role(moment)
         plan = Plan(
             intentions,
@@ -209,18 +212,24 @@ def _driven(moment: Moment) -> bool:
     return bool(situation.names & DRIVES)
 
 
-def _from_sheet(moment: Moment) -> Steps:
+def _from_sheet(moment: Moment, chooser: Chooser | None = None) -> Steps:
     """Any animal without rules of its own: the situation picks reactions from its
-    vocabulary, and the first one it can carry out becomes its step."""
+    vocabulary, and of those it can carry out the chooser picks one (the first without)."""
     situation = read_situation(
         moment.profile, moment.event, moment.state, moment.spatial, moment.now
     )
-    for reaction in ranked(moment.profile.core.reactions, situation):
-        attempt = _carry_out(reaction, moment, situation)
-        if attempt is not None:
-            step = f"{reaction.name}: {_describe(attempt, moment)}"
-            return (step,), attempt, reaction.name
-    return ("esperar",), Attempt(moment.profile.agent_id, Action.WAIT), ""
+    doable = [
+        (f"{reaction.name}: {_describe(attempt, moment)}", attempt, reaction.name)
+        for reaction in ranked(moment.profile.core.reactions, situation)
+        if (attempt := _carry_out(reaction, moment, situation)) is not None
+    ]
+    if not doable:
+        return ("esperar",), Attempt(moment.profile.agent_id, Action.WAIT), ""
+    options = list(dict.fromkeys(step for step, _, _ in doable))
+    picked = chooser.choose(moment, options) if chooser and len(options) > 1 else 0
+    chosen = options[picked] if 0 <= picked < len(options) else options[0]
+    step, attempt, name = next(d for d in doable if d[0] == chosen)
+    return (step,), attempt, name
 
 
 def _carry_out(reaction: Reaction, moment: Moment, situation: Situation) -> Attempt | None:

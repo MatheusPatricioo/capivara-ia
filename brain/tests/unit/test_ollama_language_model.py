@@ -151,6 +151,19 @@ def test_asks_ollama_to_keep_the_model_loaded(received_requests: list[httpx.Requ
     assert json.loads(received_requests[0].content)["keep_alive"] == "30m"
 
 
+def test_can_turn_off_the_reasoning_pass(received_requests: list[httpx.Request]) -> None:
+    def reply_successfully(request: httpx.Request) -> httpx.Response:
+        received_requests.append(request)
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "Hi"}})
+
+    client = httpx.Client(base_url=OLLAMA_URL, transport=httpx.MockTransport(reply_successfully))
+    OllamaLanguageModel(client=client, model=MODEL_NAME, think=False).chat(MESSAGES)
+    OllamaLanguageModel(client=client, model=MODEL_NAME).chat(MESSAGES)
+
+    sent = [json.loads(request.content) for request in received_requests]
+    assert (sent[0]["think"], "think" in sent[1]) == (False, False)
+
+
 def test_sends_the_generation_options(received_requests: list[httpx.Request]) -> None:
     def reply_successfully(request: httpx.Request) -> httpx.Response:
         received_requests.append(request)

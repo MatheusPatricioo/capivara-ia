@@ -6,10 +6,18 @@ import uuid
 import pytest
 
 from src.application.society.garden_scene import build_loop, first_day, resume_loop
-from src.application.society.journal import Checkpoint, Happened, fork, replay
+from src.application.society.journal import (
+    Checkpoint,
+    Happened,
+    ModelAnswer,
+    PastAnswer,
+    fork,
+    replay,
+)
 from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
 from src.application.society.snapshot import SocietySnapshot
 from src.application.society.world_session import SocietyWorldSession
+from src.domain.society.past_life import PastFinding
 from src.infrastructure.settings import Settings
 from src.infrastructure.society_audit_trail import InMemoryAuditTrail
 from src.infrastructure.society_journal_store import PostgresSocietyJournal
@@ -120,3 +128,21 @@ def test_a_world_journaled_in_the_database_replays_and_forks_without_changing(
     assert replayed.snapshot().state == loop.snapshot().state
     assert journal.entries(world) == original
     assert store.load(f"{world}_b") is not None
+
+
+def test_the_local_model_answers_and_the_mother_findings_are_journaled_in_the_database(
+    conninfo: str,
+) -> None:
+    journal = PostgresSocietyJournal(conninfo)
+    world = f"{WORLD}_modelo"
+    entries = [
+        Checkpoint(build_loop(SEED, InMemoryAuditTrail(), read_sheets()).snapshot(), True, True),
+        PastAnswer("a cerca abriu", (PastFinding("no cerebro antigo pesquisei cercas", ("u",)),)),
+        ModelAnswer("qual reacao?", {"reacao": "observar: observar"}),
+        ModelAnswer("qual reacao?", None),
+    ]
+
+    for entry in entries:
+        journal.append(world, entry)
+
+    assert journal.entries(world) == entries
