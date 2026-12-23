@@ -29,7 +29,9 @@ jobs:
       # orjson 3.13.0, without a fixed version yet. The brain never calls it: only the client
       # of langgraph-sdk does, for a remote LangGraph server, and mypy, for its own cache.
       # Remove these as soon as a fixed orjson is released.
-      pip-audit-ignore: PYSEC-2026-4403 PYSEC-2026-4404 PYSEC-2026-4405 PYSEC-2026-4406
+      # CVE-2026-137940: pillow 13.0.0 crashes on an ImageMath divide or modulo by -1, without
+      # a fixed version yet. The capybara never uses ImageMath. Remove when pillow fixes it.
+      pip-audit-ignore: PYSEC-2026-4403 PYSEC-2026-4404 PYSEC-2026-4405 PYSEC-2026-4406 CVE-2026-137940
 
   brain:
     runs-on: ubuntu-latest
