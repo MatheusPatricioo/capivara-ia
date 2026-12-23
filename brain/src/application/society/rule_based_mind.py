@@ -18,6 +18,7 @@ from src.application.society.rule_based_speech import OUTSIDE_IDEA, plant, tell,
 from src.domain.society.conversation import SAID_PREFIX
 from src.domain.society.episode import Episode, EpisodicMemory, Recalled
 from src.domain.society.garden_map import FENCE, FOOD, GARDEN, PASSAGE, distance
+from src.domain.society.past_life import PAST_ORIGIN
 from src.domain.society.profile import Action, AgentProfile, Plan, Reaction
 from src.domain.society.reaction import DRIVES, Situation, ranked, read_situation
 from src.domain.society.world_event import EventKind
@@ -36,6 +37,7 @@ EVA_SPEECH_GAP_MINUTES = 6 * 60
 SAY = "dizer: "
 """An intention to say exact words, written in the plan so the audit log shows them."""
 RESTING = "ficar recolhida"
+USE_PAST = "levar em conta o que aprendi antes: "
 
 Steps = tuple[tuple[str, ...], Attempt | None, str]
 """The steps, the attempt already worked out for the first one (if any) and the reaction."""
@@ -132,6 +134,16 @@ def _from_cue(me: str, first: str, state: WorldState) -> Attempt:
 
 
 def _mother(moment: Moment) -> Steps:
+    """Her own steps, with what she last brought back from the older brain kept right after
+    the first one: it shapes the plan without taking the place of what she does now."""
+    steps, attempt, reaction = _mother_steps(moment)
+    learned = [b for b in moment.profile.current_beliefs() if b.origin == PAST_ORIGIN]
+    if learned:
+        steps = (*steps[:1], f"{USE_PAST}{learned[-1].statement}", *steps[1:])
+    return steps, attempt, reaction
+
+
+def _mother_steps(moment: Moment) -> Steps:
     profile, recalled, now = moment.profile, moment.recalled, moment.now
     saw_predator = _mentions(recalled, "predador")
     doubts_eva = any(
@@ -239,7 +251,11 @@ def _speech(reaction: Reaction, moment: Moment, situation: Situation) -> Attempt
     profile = moment.profile
     if reaction.target == "protegido" and situation.protected:
         listener = situation.protected
-        if moment.state.positions.get(listener) != moment.state.positions.get(profile.agent_id):
+        together = moment.state.positions.get(listener) == moment.state.positions.get(
+            profile.agent_id
+        )
+        # Resting, it calls out from where it is: the danger is in its sight.
+        if not together and "alerta_em_repouso" not in situation.names:
             return None
         return warn(profile, listener, moment.names[listener], moment.event.description)
     if reaction.target == "quem_esta_aqui" and situation.company:

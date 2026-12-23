@@ -23,5 +23,5 @@
   "start_place": "galho_alto",
   "known_places": ["abrigo", "jardim", "margem_do_lago", "dentro_do_lago", "cerca"],
   "bounds": {"home": "galho_alto", "active_hours": [18, 6]},
-  "reactions": ["mudar de rota", "proteger", "fugir", "manter", "observar"]
+  "reactions": ["avisar", "mudar de rota", "proteger", "fugir", "manter", "observar"]
 }

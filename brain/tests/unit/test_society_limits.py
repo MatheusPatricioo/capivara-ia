@@ -6,6 +6,8 @@ from dataclasses import replace
 
 import pytest
 
+from src.application.society.garden_scene import build_loop
+from src.domain.society.audit import Stage
 from src.domain.society.garden_map import (
     FENCE,
     GARDEN,
@@ -20,6 +22,8 @@ from src.domain.society.profile import Action, AgentCore, AgentProfile, Bounds, 
 from src.domain.society.sim_time import SimTime
 from src.domain.society.world_event import EventKind, WorldEvent
 from src.domain.society.world_rules import Attempt, WorldState, judge
+from src.infrastructure.society_audit_trail import InMemoryAuditTrail
+from src.infrastructure.society_sheets import read_sheets
 
 NOON = SimTime(1, 12 * 60)
 MIDNIGHT_ISH = SimTime(1, 23 * 60)
@@ -102,6 +106,42 @@ def test_outside_its_hours_it_stays_put(owl: AgentProfile) -> None:
     watching = judge(Attempt("peninha", Action.OBSERVE), owl, resting, NOON)
 
     assert (flying.reason, watching.allowed) == ("Peninha fica recolhida fora do seu horario", True)
+
+
+def test_resting_it_may_still_say_something_short(owl: AgentProfile) -> None:
+    resting = WorldState({"peninha": HIGH_BRANCH})
+
+    assert judge(
+        Attempt("peninha", Action.SPEAK, "filhote", "Cuidado!"), owl, resting, NOON
+    ).allowed
+
+
+def test_by_day_danger_in_her_sight_to_the_cub_makes_her_warn_from_the_branch() -> None:
+    trail = InMemoryAuditTrail()
+    loop = build_loop(7, trail, read_sheets())
+    loop.society.state.positions.update({"peninha": HIGH_BRANCH})
+    cub = WorldEvent("c1", EventKind.ENTERED_AREA, "filhote", GARDEN, NOON, "a filhote brincou")
+    danger = WorldEvent(
+        "p1", EventKind.PREDATOR_APPEARED, "predador", GARDEN, NOON, "o predador apareceu"
+    )
+
+    loop.handle(cub)
+    loop.handle(danger)
+
+    said = [e.text for e in trail.entries if e.stage is Stage.SPEECH and e.agent == "peninha"]
+    assert (len(said), loop.society.state.positions["peninha"]) == (1, HIGH_BRANCH)
+    assert said[0].count("Cuidado") == 1
+
+
+def test_by_day_far_from_danger_she_keeps_resting() -> None:
+    loop = build_loop(7, InMemoryAuditTrail(), read_sheets())
+    loop.society.state.positions.update({"peninha": HIGH_BRANCH, "filhote": FENCE})
+    danger = WorldEvent("p1", EventKind.PREDATOR_APPEARED, "predador", PASSAGE, NOON, "o predador")
+
+    loop.handle(danger)
+
+    plan = loop.society.profiles["peninha"].plan
+    assert (plan.reaction if plan else "") != "avisar"
 
 
 def test_at_night_it_is_free_to_move(owl: AgentProfile) -> None:

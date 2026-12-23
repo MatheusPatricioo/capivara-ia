@@ -1,7 +1,20 @@
-"""What the mother lived in the older brain, found by the words of a cue: no model, no GPU."""
+"""What the mother lived in the older brain: each finding with where it came from, and a way
+to find them by the words of a cue (no model, no GPU) when the older brain's database is away."""
 
 import unicodedata
+from dataclasses import dataclass
 
+
+@dataclass(frozen=True)
+class PastFinding:
+    text: str
+    """A short first-person sentence, as she remembers it."""
+    sources: tuple[str, ...] = ()
+    """Where the older brain learned it (links), so the audit log can show them."""
+
+
+PAST_ORIGIN = "cerebro_antigo"
+"""The origin of a belief she brought back from the older brain."""
 MIN_WORD = 4
 """Shorter words ("a", "na", "o") match everything."""
 STEM = 5

@@ -63,7 +63,7 @@ def loop() -> tuple[SocialLoop, InMemoryAuditTrail]:
 def test_a_sheet_picks_its_reactions_from_the_initial_vocabulary() -> None:
     names = list(dict.fromkeys(r.name for r in cast()["peninha"].core.reactions))
 
-    assert names == ["mudar de rota", "proteger", "fugir", "manter", "observar"]
+    assert names == ["avisar", "mudar de rota", "proteger", "fugir", "manter", "observar"]
 
 
 def test_a_sheet_adds_reactions_of_its_own() -> None:

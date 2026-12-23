@@ -25,6 +25,7 @@ from src.domain.society.episode import (
     Recalled,
 )
 from src.domain.society.garden_map import has_food
+from src.domain.society.past_life import PAST_ORIGIN
 from src.domain.society.perception import importance_of, perceivers
 from src.domain.society.profile import SELF, Action, AgentProfile, Belief, Plan
 from src.domain.society.sim_time import SimTime
@@ -43,6 +44,8 @@ PAST_CUE_IMPORTANCE = 0.5
 """Only what matters sends her to the older brain's memory, not every step someone takes."""
 PAST_LIMIT = 2
 PAST_IMPORTANCE = 0.5
+PAST_CONFIDENCE = 0.6
+"""What she learned before is believed, but less than what she sees now."""
 
 
 @dataclass
@@ -382,11 +385,12 @@ class SocialLoop:
             return
         known = {e.summary for e in self._society.memories[me].all()}
         lived = self._past_life.recall(event.description, PAST_LIMIT)
-        found = [text for text in lived if text not in known]
-        for text in found:
+        found = [f for f in lived if f.text not in known]
+        for finding in found:
+            sources = ", ".join(finding.sources) or "-"
             episode = self._remember(
                 me,
-                text,
+                finding.text,
                 self._society.state.positions[me],
                 now,
                 PAST_IMPORTANCE,
@@ -398,12 +402,28 @@ class SocialLoop:
                 now,
                 Stage.MEMORY,
                 me,
-                text,
+                finding.text,
                 episode=episode.episode_id,
                 source=MemorySource.HISTORY.value,
+                sources=sources,
             )
+            belief = Belief(
+                self._new_id("b"),
+                finding.text,
+                PAST_ORIGIN,
+                PAST_CONFIDENCE,
+                now,
+                (episode.episode_id,),
+            )
+            profile.hold(belief, now)
+            self._log(now, Stage.BELIEF, me, belief.statement, origin=PAST_ORIGIN, sources=sources)
         self._log(
-            now, Stage.RESULT, me, f"lembrou {len(found)} do cerebro antigo", found=str(len(lived))
+            now,
+            Stage.RESULT,
+            me,
+            f"lembrou {len(found)} do cerebro antigo",
+            found=str(len(lived)),
+            query=event.description,
         )
 
     def _reflect(self, profile: AgentProfile, recalled: list[Recalled], now: SimTime) -> None:

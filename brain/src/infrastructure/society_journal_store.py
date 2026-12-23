@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 from src.application.society.journal import Checkpoint, Happened, JournalEntry, PastAnswer
 from src.application.society.snapshot import SocietySnapshot
 from src.domain.society.episode import Episode
+from src.domain.society.past_life import PastFinding
 from src.domain.society.profile import AgentProfile
 from src.domain.society.sim_time import SimTime
 from src.domain.society.spatial import SpatialMemory
@@ -70,7 +71,8 @@ def to_row(entry: JournalEntry) -> tuple[str, dict[str, Any]]:
         return "checkpoint", {**_snapshot_json(entry.snapshot), "with_past": entry.with_past}
     if isinstance(entry, Happened):
         return "event", _EVENT.dump_python(entry.event, mode="json")
-    return "past_answer", {"cue": entry.cue, "lines": list(entry.lines)}
+    found = [{"text": f.text, "sources": list(f.sources)} for f in entry.found]
+    return "past_answer", {"cue": entry.cue, "found": found}
 
 
 def from_row(kind: str, body: dict[str, Any]) -> JournalEntry:
@@ -78,7 +80,12 @@ def from_row(kind: str, body: dict[str, Any]) -> JournalEntry:
         return Checkpoint(_snapshot_from(body), bool(body["with_past"]))
     if kind == "event":
         return Happened(_EVENT.validate_python(body))
-    return PastAnswer(str(body["cue"]), tuple(str(line) for line in body["lines"]))
+    # Answers journaled before the findings had sources kept only "lines".
+    found = body.get("found") or [{"text": line} for line in body.get("lines", [])]
+    return PastAnswer(
+        str(body["cue"]),
+        tuple(PastFinding(str(f["text"]), tuple(f.get("sources", ()))) for f in found),
+    )
 
 
 def _snapshot_json(snapshot: SocietySnapshot) -> dict[str, Any]:

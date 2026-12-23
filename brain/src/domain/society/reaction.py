@@ -40,6 +40,7 @@ SITUATIONS = frozenset(
         "cansaco",
         "sem_novidade",
         "sempre",
+        "alerta_em_repouso",
     }
 )
 DRIVES = frozenset({"fome", "cansaco", "fora_do_limite"})
@@ -51,6 +52,7 @@ TARGETS = frozenset(
 )
 
 INITIAL_VOCABULARY: tuple[Reaction, ...] = (
+    Reaction("avisar", Action.SPEAK, "protegido", ("alerta_em_repouso",), 0),
     Reaction("mudar de rota", Action.MOVE, "casa", ("fora_do_limite",), 0),
     Reaction("proteger", Action.MOVE, "protegido", ("protegido_em_perigo",), 1),
     Reaction("fugir", Action.MOVE, "longe", ("ameaca",), 2),
@@ -126,8 +128,11 @@ def read_situation(
     if profile.emotion.tiredness >= TIRED and home and here != home:
         names.add("cansaco")
     if not profile.core.bounds.active_at(now.minute):
-        # Resting outside its hours: nothing moves it but going home; the rest waits.
-        names &= {"sempre", "fora_do_limite"}
+        # Resting outside its hours: nothing moves it but going home, and only danger in
+        # its sight to someone it protects makes it speak (a short warning from where it is).
+        if protected and within_sight(here, event.place):
+            names.add("alerta_em_repouso")
+        names &= {"sempre", "fora_do_limite", "alerta_em_repouso"}
     if names <= {"sempre", "companhia"}:
         names.add("sem_novidade")
     return Situation(frozenset(names), protected, company)

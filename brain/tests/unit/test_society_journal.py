@@ -22,6 +22,7 @@ from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedR
 from src.application.society.social_loop import SocialLoop
 from src.application.society.world_session import SocietyWorldSession
 from src.domain.society.garden_map import FENCE, GARDEN
+from src.domain.society.past_life import PastFinding
 from src.domain.society.world_event import EventKind, WorldEvent
 from src.infrastructure.society_audit_trail import InMemoryAuditTrail
 from src.infrastructure.society_journal_store import InMemorySocietyJournal, from_row, to_row
@@ -33,11 +34,12 @@ from src.run_society_world import JournalWriter
 SEED = 7
 WORLD = "jardim"
 OLD_FENCE = "no cerebro antigo pesquisei cercas de jardim (cercas)"
+FOUND = PastFinding(OLD_FENCE, ("https://exemplo.org/cercas",))
 
 
 class OldBrain:
-    def recall(self, cue: str, limit: int) -> list[str]:
-        return [OLD_FENCE][:limit]
+    def recall(self, cue: str, limit: int) -> list[PastFinding]:
+        return [FOUND][:limit]
 
 
 def live(
@@ -115,11 +117,17 @@ def test_the_older_brain_is_answered_by_the_journal_not_read_again(
 
     answers = [e for e in journal.entries(WORLD) if isinstance(e, PastAnswer)]
     remembered = [e.summary for e in loop.society.memories["mae"].all()]
-    assert (answers[0].lines, OLD_FENCE in remembered) == ((OLD_FENCE,), True)
+    assert (answers[0].found, OLD_FENCE in remembered) == ((FOUND,), True)
+
+
+def test_an_answer_journaled_before_sources_existed_still_reads() -> None:
+    entry = from_row("past_answer", {"cue": "a cerca abriu", "lines": [OLD_FENCE]})
+
+    assert entry == PastAnswer("a cerca abriu", (PastFinding(OLD_FENCE),))
 
 
 def test_a_replay_that_asks_something_else_of_the_older_brain_stops() -> None:
-    recorded = RecordedPastLife([PastAnswer("a cerca abriu", (OLD_FENCE,))])
+    recorded = RecordedPastLife([PastAnswer("a cerca abriu", (FOUND,))])
 
     with pytest.raises(JournalError):
         recorded.recall("o predador apareceu", 2)

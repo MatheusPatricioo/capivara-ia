@@ -8,6 +8,7 @@ from typing import Protocol
 from src.application.society.snapshot import SocietySnapshot
 from src.domain.society.audit import AuditEntry
 from src.domain.society.episode import EpisodicMemory, Recalled
+from src.domain.society.past_life import PastFinding
 from src.domain.society.profile import AgentProfile, Plan
 from src.domain.society.sim_time import SimTime
 from src.domain.society.spatial import SpatialMemory
@@ -69,6 +70,6 @@ class PastLife(Protocol):
     """What the older brain lived, for an agent allowed to recall_past. It only reads:
     nothing found here is ever written back to the older brain."""
 
-    def recall(self, cue: str, limit: int) -> list[str]:
-        """Short first-person sentences that match the cue, the best first."""
+    def recall(self, cue: str, limit: int) -> list[PastFinding]:
+        """What matches the cue, the best first, each with its sources."""
         ...

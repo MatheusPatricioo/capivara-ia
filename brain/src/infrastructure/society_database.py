@@ -1,7 +1,8 @@
 """The garden society's way into the project's PostgreSQL, taking as little as it can.
 
-From brain/.env it reads only the database connection keys (MEMORY_DB_...), never an API
-key or another service's secret. In a git worktree, which has no brain/.env of its own,
+From brain/.env it reads only the database connection keys (MEMORY_DB_...) and where the
+older brain keeps its discoveries (DISCOVERIES_DIR), never an API key or another service's
+secret. In a git worktree, which has no brain/.env of its own,
 it reads the main checkout's. It only adds the society's own tables
 (brain/database/init/*_create_society*.sql): the capybara's are never touched from here.
 """
@@ -17,6 +18,8 @@ from src.infrastructure.settings import PROJECT_ROOT, Settings
 DATABASE_KEY_PREFIX = "MEMORY_DB_"
 SOCIETY_SCHEMA_GLOB = "*_create_society*.sql"
 WORKTREE_GITDIR_PREFIX = "gitdir:"
+DISCOVERIES_KEY = "DISCOVERIES_DIR"
+DEFAULT_DISCOVERIES = "discoveries"
 
 
 def society_database_settings(project_root: Path = PROJECT_ROOT) -> Settings:
@@ -30,6 +33,14 @@ def society_database_settings(project_root: Path = PROJECT_ROOT) -> Settings:
     }
     # model_validate takes only these values: no env file, no environment variable.
     return Settings.model_validate(connection)
+
+
+def society_discoveries_dir(project_root: Path = PROJECT_ROOT) -> Path:
+    """The older brain's discoveries folder: DISCOVERIES_DIR from the env file (the only other
+    key read from it), relative to the project root, or discoveries/ there by default."""
+    env_file = database_env_file(project_root)
+    value = None if env_file is None else dotenv_values(env_file).get(DISCOVERIES_KEY)
+    return project_root / (value or DEFAULT_DISCOVERIES)
 
 
 def database_env_file(project_root: Path) -> Path | None:

@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from src.infrastructure.society_database import database_env_file, society_database_settings
+from src.infrastructure.society_database import (
+    database_env_file,
+    society_database_settings,
+    society_discoveries_dir,
+)
 
 FAKE_ENV = "MEMORY_DB_PASSWORD=fake-db-password\nMEMORY_DB_PORT=5999\nANTHROPIC_API_KEY=fake-key\n"
 
@@ -38,3 +42,14 @@ def test_only_the_database_connection_keys_are_taken(worktree: Path) -> None:
         settings.memory_db_port,
         "fake-key" in settings.model_dump_json(),
     ) == ("fake-db-password", 5999, False)
+
+
+def test_the_discoveries_folder_comes_from_its_key_or_the_default(worktree: Path) -> None:
+    default = society_discoveries_dir(worktree)
+    env_file = worktree.parent / "main" / "brain" / ".env"
+    env_file.write_text(FAKE_ENV + "DISCOVERIES_DIR=descobertas\n", encoding="utf-8")
+
+    assert (default, society_discoveries_dir(worktree)) == (
+        worktree / "discoveries",
+        worktree / "descobertas",
+    )

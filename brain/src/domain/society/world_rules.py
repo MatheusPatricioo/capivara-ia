@@ -11,7 +11,7 @@
 - The limits in its sheet hold too: whoever crosses only in company needs someone it
   trusts at the fence; whoever may be away from home only for a while, once that time is
   up and nobody it trusts is with it, may only move back toward home; whoever rests
-  outside its hours stays put, except to go home.
+  outside its hours stays put, except to go home, and may still speak.
 """
 
 from dataclasses import dataclass, field
@@ -23,7 +23,8 @@ from src.domain.society.sim_time import SimTime
 CREATOR = "creator"
 COMPANY_TRUST = 0.5
 """It must trust someone more than this (more than a stranger) for company."""
-RESTING_ALLOWED = frozenset({Action.WAIT, Action.OBSERVE})
+RESTING_ALLOWED = frozenset({Action.WAIT, Action.OBSERVE, Action.SPEAK})
+"""Resting keeps it in place, not silent: it may still say something short."""
 
 
 @dataclass

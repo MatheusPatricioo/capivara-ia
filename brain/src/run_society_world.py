@@ -13,8 +13,11 @@ import argparse
 import sys
 import threading
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
+from typing import Final
 
+import httpx
 import psycopg
 
 from src.application.society.founding_agents import remembering_old_feelings
@@ -34,13 +37,19 @@ from src.capybara_heart import FEELINGS_FILE_NAME
 from src.domain.society.sheet import AgentSheet
 from src.domain.society.sim_time import SimTime
 from src.domain.society.world_event import WorldEvent as SocietyEvent
-from src.infrastructure.settings import PROJECT_ROOT
+from src.infrastructure.memory_database import CONNECT_TIMEOUT_SECONDS
+from src.infrastructure.ollama_text_embedder import OllamaTextEmbedder
+from src.infrastructure.postgres_discovery_memory import create_memory_pool
 from src.infrastructure.society_audit_trail import (
     ConsoleAuditTrail,
     JsonlAuditTrail,
     TeeAuditTrail,
 )
-from src.infrastructure.society_database import apply_society_schema, society_database_settings
+from src.infrastructure.society_database import (
+    apply_society_schema,
+    society_database_settings,
+    society_discoveries_dir,
+)
 from src.infrastructure.society_event_message import (
     SocietyEventMessage,
     WebSocketSocietyBody,
@@ -48,14 +57,16 @@ from src.infrastructure.society_event_message import (
     society_state_message,
 )
 from src.infrastructure.society_journal_store import PostgresSocietyJournal
-from src.infrastructure.society_past_life import OldBrainPastLife, old_feelings
+from src.infrastructure.society_past_life import OldBrainPastLife, RagPastLife, old_feelings
 from src.infrastructure.society_sheets import read_sheets
 from src.infrastructure.society_store import PostgresSocietyStore
 from src.infrastructure.world_messages import WorldEvent
 from src.infrastructure.world_server import WorldServer
+from src.long_term_memory import build_discovery_memory
 
 DEFAULT_LOG = Path("..") / "logs" / "society" / "mundo.jsonl"
 DEFAULT_WORLD = "jardim"
+COUNT_DISCOVERIES: Final = "SELECT count(*) FROM discoveries"
 SOCIETY_PORT = 8798
 """Not the capybara brain's port (8765, or 8799 since that brain moved off a port other
 programs hold; 8766 is held by one too): the world points at it with CAPYBARA_BRAIN_URL, which
@@ -75,11 +86,16 @@ def main() -> None:
     parser.add_argument(
         "--descobertas",
         type=Path,
-        default=PROJECT_ROOT / "discoveries",
-        help="pasta do cerebro antigo que a mae consulta, so leitura",
+        default=None,
+        help="pasta do cerebro antigo (padrao: DISCOVERIES_DIR do .env), so leitura",
     )
     arguments = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    with ExitStack() as stack:
+        live(arguments, open_past_life(arguments.descobertas or society_discoveries_dir(), stack))
+
+
+def live(arguments: argparse.Namespace, past_life: PastLife) -> None:
     # The body, the thought panel and the state talk through the server, and the server
     # hands events to the session that owns them: the lambdas look the server up when used.
     thoughts = WebSocketSocietyThoughts(lambda message: server.broadcast(message))
@@ -90,13 +106,11 @@ def main() -> None:
     store = None if opened is None else opened[0]
     saved = None if store is None else store.load(arguments.mundo)
     writer = None if opened is None else JournalWriter(opened[1], arguments.mundo)
-    past_life: PastLife = OldBrainPastLife(arguments.descobertas)
     if writer is not None:
         past_life = JournalingPastLife(past_life, writer.write)
+    discoveries = arguments.descobertas or society_discoveries_dir()
     loop = (
-        build_loop(
-            arguments.seed, trail, _sheets(arguments.descobertas), reflection, body, past_life
-        )
+        build_loop(arguments.seed, trail, _sheets(discoveries), reflection, body, past_life)
         if saved is None
         else resume_loop(saved, trail, reflection, body, read_sheets(), past_life)
     )
@@ -122,6 +136,39 @@ def _sheets(discoveries_dir: Path) -> list[AgentSheet]:
     feelings = old_feelings(discoveries_dir / FEELINGS_FILE_NAME)
     sheets = read_sheets()
     return sheets if feelings is None else remembering_old_feelings(sheets, feelings)
+
+
+def open_past_life(discoveries: Path, stack: ExitStack) -> PastLife:
+    """The mother's tool: the older brain's PostgreSQL/pgvector memory when it holds her
+    discoveries, or else the discoveries folder read by words. Only reads either one."""
+    folder = OldBrainPastLife(discoveries)
+    settings = society_database_settings()
+    try:
+        with psycopg.connect(
+            settings.memory_db_conninfo(), connect_timeout=CONNECT_TIMEOUT_SECONDS
+        ) as connection:
+            row = connection.execute(COUNT_DISCOVERIES).fetchone()
+    except psycopg.Error as error:
+        print(f"Sem a memoria do cerebro antigo ({error.__class__.__name__}): a mae le a pasta.")
+        return folder
+    count = row[0] if row else 0
+    if not count:
+        print("A memoria do cerebro antigo esta vazia: a mae le a pasta.")
+        return folder
+    http = stack.enter_context(
+        httpx.Client(base_url=settings.ollama_base_url, timeout=settings.ollama_timeout_seconds)
+    )
+    pool = stack.enter_context(
+        create_memory_pool(settings.memory_db_conninfo(), settings.memory_db_timeout_seconds)
+    )
+    memory = build_discovery_memory(
+        pool,
+        OllamaTextEmbedder(http, settings.ollama_embedding_model),
+        settings.memory_task_prefixes,
+        settings.memory_search_mode,
+    )
+    print(f"A mae consulta {count} descobertas do cerebro antigo pelo PostgreSQL/pgvector.")
+    return RagPastLife(memory, settings.memory_recall_min_similarity, folder)
 
 
 def open_store() -> tuple[PostgresSocietyStore, PostgresSocietyJournal] | None:

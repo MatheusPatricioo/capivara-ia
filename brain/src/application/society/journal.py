@@ -25,6 +25,7 @@ from src.application.society.ports import (
 from src.application.society.snapshot import SocietySnapshot
 from src.application.society.social_loop import SocialLoop
 from src.application.society.world_session import SocietyWorldSession
+from src.domain.society.past_life import PastFinding
 from src.domain.society.world_event import WorldEvent
 
 
@@ -45,7 +46,7 @@ class PastAnswer:
     """What the older brain answered, so a replay never reads its files again."""
 
     cue: str
-    lines: tuple[str, ...]
+    found: tuple[PastFinding, ...]
 
 
 JournalEntry = Checkpoint | Happened | PastAnswer
@@ -70,10 +71,10 @@ class JournalingPastLife:
         self._inner = inner
         self._record = record
 
-    def recall(self, cue: str, limit: int) -> list[str]:
-        lines = self._inner.recall(cue, limit)
-        self._record(PastAnswer(cue, tuple(lines)))
-        return lines
+    def recall(self, cue: str, limit: int) -> list[PastFinding]:
+        found = self._inner.recall(cue, limit)
+        self._record(PastAnswer(cue, tuple(found)))
+        return found
 
 
 class RecordedPastLife:
@@ -82,13 +83,13 @@ class RecordedPastLife:
     def __init__(self, answers: Iterable[PastAnswer]) -> None:
         self._answers = deque(answers)
 
-    def recall(self, cue: str, limit: int) -> list[str]:
+    def recall(self, cue: str, limit: int) -> list[PastFinding]:
         if not self._answers:
             raise JournalError(f"the journal has no answer of the older brain for '{cue}'")
         answer = self._answers.popleft()
         if answer.cue != cue:
             raise JournalError(f"the journal answered '{answer.cue}', the replay asked '{cue}'")
-        return list(answer.lines)[:limit]
+        return list(answer.found)[:limit]
 
 
 def events_in(entries: list[JournalEntry]) -> int:
