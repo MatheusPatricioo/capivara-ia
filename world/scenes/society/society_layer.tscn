@@ -1,0 +1,328 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/society/garden_society.gd" id="1_society"]
+
+[sub_resource type="CapsuleShape3D" id="Shape_agent"]
+radius = 0.35
+height = 1.2
+
+[sub_resource type="CapsuleMesh" id="Mesh_agent"]
+radius = 0.35
+height = 1.2
+
+[sub_resource type="BoxShape3D" id="Zone_Jardim"]
+size = Vector3(3, 3, 3)
+
+[sub_resource type="BoxShape3D" id="Zone_MargemDoLago"]
+size = Vector3(1.6, 3, 1.2)
+
+[sub_resource type="BoxShape3D" id="Zone_DentroDoLago"]
+size = Vector3(2.4, 3, 2.4)
+
+[sub_resource type="BoxShape3D" id="Zone_Abrigo"]
+size = Vector3(1.6, 3, 1.6)
+
+[sub_resource type="BoxShape3D" id="Zone_GalhoAlto"]
+size = Vector3(1.2, 1, 1.2)
+
+[sub_resource type="BoxShape3D" id="Zone_Cerca"]
+size = Vector3(1.2, 3, 2)
+
+[sub_resource type="BoxShape3D" id="Zone_Passagem"]
+size = Vector3(1.6, 3, 2)
+
+[sub_resource type="BoxShape3D" id="Zone_Floresta"]
+size = Vector3(3, 3, 3)
+
+[sub_resource type="BoxShape3D" id="Zone_Macieira"]
+size = Vector3(2, 3, 2)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Filhote"]
+albedo_color = Color(0.8, 0.6, 0.38, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Eva"]
+albedo_color = Color(0.2, 0.65, 0.25, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Predador"]
+albedo_color = Color(0.25, 0.25, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Antonio"]
+albedo_color = Color(0.95, 0.95, 0.85, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Carlinhos"]
+albedo_color = Color(0.95, 0.6, 0.7, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Jurema"]
+albedo_color = Color(0.85, 0.35, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Peninha"]
+albedo_color = Color(0.9, 0.8, 0.6, 1)
+
+[node name="Society" type="Node3D"]
+script = ExtResource("1_society")
+agents = Dictionary[String, NodePath]({
+"filhote": NodePath("Filhote"),
+"eva": NodePath("Eva"),
+"predador": NodePath("Predador"),
+"antonio": NodePath("Antonio"),
+"carlinhos": NodePath("Carlinhos"),
+"jurema": NodePath("Jurema"),
+"peninha": NodePath("Peninha"),
+"mae": NodePath("../Capybara")
+})
+places = Dictionary[String, NodePath]({
+"jardim": NodePath("Places/Jardim"),
+"margem_do_lago": NodePath("Places/MargemDoLago"),
+"dentro_do_lago": NodePath("Places/DentroDoLago"),
+"abrigo": NodePath("Places/Abrigo"),
+"galho_alto": NodePath("Places/GalhoAlto"),
+"cerca": NodePath("Places/Cerca"),
+"passagem": NodePath("Places/Passagem"),
+"floresta": NodePath("Places/Floresta"),
+"macieira": NodePath("Places/Macieira")
+})
+zones = Dictionary[String, NodePath]({
+"jardim": NodePath("Zones/Jardim"),
+"margem_do_lago": NodePath("Zones/MargemDoLago"),
+"dentro_do_lago": NodePath("Zones/DentroDoLago"),
+"abrigo": NodePath("Zones/Abrigo"),
+"galho_alto": NodePath("Zones/GalhoAlto"),
+"cerca": NodePath("Zones/Cerca"),
+"passagem": NodePath("Zones/Passagem"),
+"floresta": NodePath("Zones/Floresta"),
+"macieira": NodePath("Zones/Macieira")
+})
+stand_alone = false
+driven_elsewhere = PackedStringArray("mae")
+show_panel = false
+
+[node name="Places" type="Node3D" parent="."]
+
+[node name="Jardim" type="Marker3D" parent="Places"]
+position = Vector3(1, 0.6, 2.5)
+
+[node name="MargemDoLago" type="Marker3D" parent="Places"]
+position = Vector3(-3.6, 0.6, 1)
+
+[node name="DentroDoLago" type="Marker3D" parent="Places"]
+position = Vector3(-3.6, 0.3, 3.4)
+
+[node name="Abrigo" type="Marker3D" parent="Places"]
+position = Vector3(3.2, 0.6, -3)
+
+[node name="GalhoAlto" type="Marker3D" parent="Places"]
+position = Vector3(-5.2, 3, -5.2)
+
+[node name="Cerca" type="Marker3D" parent="Places"]
+position = Vector3(-5.4, 0.6, 1.5)
+
+[node name="Passagem" type="Marker3D" parent="Places"]
+position = Vector3(-7.2, 0.6, 1.5)
+
+[node name="Floresta" type="Marker3D" parent="Places"]
+position = Vector3(-10, 0.6, 1.5)
+
+[node name="Macieira" type="Marker3D" parent="Places"]
+position = Vector3(-12, 0.6, -2.5)
+
+[node name="Zones" type="Node3D" parent="."]
+
+[node name="Jardim" type="Area3D" parent="Zones"]
+position = Vector3(1, 1.5, 2.5)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Jardim"]
+shape = SubResource("Zone_Jardim")
+
+[node name="MargemDoLago" type="Area3D" parent="Zones"]
+position = Vector3(-3.6, 1.5, 1)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/MargemDoLago"]
+shape = SubResource("Zone_MargemDoLago")
+
+[node name="DentroDoLago" type="Area3D" parent="Zones"]
+position = Vector3(-3.6, 1.2, 3.4)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/DentroDoLago"]
+shape = SubResource("Zone_DentroDoLago")
+
+[node name="Abrigo" type="Area3D" parent="Zones"]
+position = Vector3(3.2, 1.5, -3)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Abrigo"]
+shape = SubResource("Zone_Abrigo")
+
+[node name="GalhoAlto" type="Area3D" parent="Zones"]
+position = Vector3(-5.2, 3.9, -5.2)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/GalhoAlto"]
+shape = SubResource("Zone_GalhoAlto")
+
+[node name="Cerca" type="Area3D" parent="Zones"]
+position = Vector3(-5.4, 1.5, 1.5)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Cerca"]
+shape = SubResource("Zone_Cerca")
+
+[node name="Passagem" type="Area3D" parent="Zones"]
+position = Vector3(-7.2, 1.5, 1.5)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Passagem"]
+shape = SubResource("Zone_Passagem")
+
+[node name="Floresta" type="Area3D" parent="Zones"]
+position = Vector3(-10, 1.5, 1.5)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Floresta"]
+shape = SubResource("Zone_Floresta")
+
+[node name="Macieira" type="Area3D" parent="Zones"]
+position = Vector3(-12, 1.5, -2.5)
+collision_layer = 0
+collision_mask = 17
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zones/Macieira"]
+shape = SubResource("Zone_Macieira")
+
+[node name="Filhote" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 1, 0.6, 2.5)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Filhote"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Filhote"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Filhote")
+
+[node name="Name" type="Label3D" parent="Filhote"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "filhote"
+
+[node name="Eva" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4, 0.6, 1.5)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Eva"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Eva"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Eva")
+
+[node name="Name" type="Label3D" parent="Eva"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "Eva"
+
+[node name="Predador" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.6, 1.5)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Predador"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Predador"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Predador")
+
+[node name="Name" type="Label3D" parent="Predador"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "predador"
+
+[node name="Antonio" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, -3.6, 0.6, 1)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Antonio"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Antonio"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Antonio")
+
+[node name="Name" type="Label3D" parent="Antonio"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "Antônio"
+
+[node name="Carlinhos" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, -3.6, 0.3, 3.4)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Carlinhos"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Carlinhos"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Carlinhos")
+
+[node name="Name" type="Label3D" parent="Carlinhos"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "Carlinhos"
+
+[node name="Jurema" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 3.2, 0.6, -3)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Jurema"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Jurema"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Jurema")
+
+[node name="Name" type="Label3D" parent="Jurema"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "Jully"
+
+[node name="Peninha" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -5.2, 3, -5.2)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Peninha"]
+shape = SubResource("Shape_agent")
+
+[node name="Mesh" type="MeshInstance3D" parent="Peninha"]
+mesh = SubResource("Mesh_agent")
+surface_material_override/0 = SubResource("Mat_Peninha")
+
+[node name="Name" type="Label3D" parent="Peninha"]
+position = Vector3(0, 1, 0)
+billboard = 1
+text = "Peninha"

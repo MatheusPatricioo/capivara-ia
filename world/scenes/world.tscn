@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bo455egcy3hnf"]
 
 [ext_resource type="PackedScene" path="res://scenes/capybara.tscn" id="1_capybara"]
+[ext_resource type="PackedScene" path="res://scenes/society/society_layer.tscn" id="society_layer"]
 [ext_resource type="PackedScene" path="res://scenes/props/tree.tscn" id="2_tree"]
 [ext_resource type="PackedScene" path="res://scenes/props/desk.tscn" id="4_desk"]
 [ext_resource type="PackedScene" path="res://scenes/boundary.tscn" id="6_boundary"]
@@ -1146,6 +1147,8 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.9, 0, 3.6)
 script = ExtResource("fire_drill_keys")
 flower_fire = NodePath("../Nature/Inside/Garden/RedBed/FlowerFire")
 bucket_carrier = NodePath("../Capybara/BucketCarrier")
+
+[node name="Society" parent="." instance=ExtResource("society_layer")]
 
 [connection signal="clicked" from="Workspace/Desk" to="ComputerScreen" method="open"]
 [connection signal="clicked" from="Workspace/WritingDesk" to="WritingDeskViewer" method="open"]

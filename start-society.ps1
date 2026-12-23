@@ -85,5 +85,6 @@ if (-not $GodotPath -or -not (Test-Path $GodotPath)) {
 
 # The world talks to the society, never to the capybara's brain, and so never starts it.
 $env:CAPYBARA_BRAIN_URL = "ws://127.0.0.1:$Port"
+$env:CAPYBARA_SOCIETY_URL = "ws://127.0.0.1:$Port"
 $godotArguments = if ($Editor) { @("--path", $worldDirectory, "--editor") } else { @("--path", $worldDirectory, $gardenScene) }
 Start-Process -FilePath $GodotPath -ArgumentList $godotArguments

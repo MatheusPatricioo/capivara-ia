@@ -12,13 +12,15 @@ const MAX_LINES: int = 14
 const HIDDEN_STAGES: PackedStringArray = ["memoria", "lembranca usada", "validacao"]
 const AGENT_NAMES: Dictionary[String, String] = {
 	"mae": "Mãe", "filhote": "Filhote", "eva": "Eva", "predador": "Predador",
+	"antonio": "Antônio", "carlinhos": "Carlinhos", "jurema": "Jully", "peninha": "Peninha",
 }
 const AGENT_COLORS: Dictionary[String, String] = {
 	"mae": "#f2c879", "filhote": "#9fe0a0", "eva": "#8fc8ff", "predador": "#ff9a7a",
+	"antonio": "#f4f1d0", "carlinhos": "#ffb3c8", "jurema": "#ffb070", "peninha": "#e6d5a8",
 }
 const WORLD_COLOR: String = "#c9c9c9"
 const BLOCKED_COLOR: String = "#ff6b6b"
-const HINT: String = "F6 abre a cerca  ·  F7 traz o predador"
+const HINT: String = "F6 abre a cerca  ·  F7 traz o predador  ·  F8 mostra ou esconde"
 
 var _status: Label
 var _clock: Label
