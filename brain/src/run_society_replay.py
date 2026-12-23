@@ -6,7 +6,7 @@
 
 Replaying only reads: the original world's journal and state never change. A fork is a new
 world that starts where the original was; a name already in use is refused. No model, no
-GPU: the older brain's answers come from the journal, not from its files.
+GPU: the older brain's answers and the local model's come from the journal.
 """
 
 import argparse

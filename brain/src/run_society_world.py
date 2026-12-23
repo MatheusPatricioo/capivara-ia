@@ -4,9 +4,12 @@ rules (society_action). Every step is printed and written to a JSONL audit log.
 
     cd brain
     python -m src.run_society_world --seed 7
+    python -m src.run_society_world --modelo qwen3:8b   # a local model chooses and reflects
     # then open the world with CAPYBARA_BRAIN_URL=ws://127.0.0.1:8798
 
-No language model, no GPU: the minds are simple rules. Stop with Ctrl+C.
+The minds are simple rules; --modelo adds a local Ollama model behind them. The mother's
+recall uses Ollama's embedder when the older brain's memory holds discoveries. Stop with
+Ctrl+C.
 """
 
 import argparse
