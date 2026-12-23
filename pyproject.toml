@@ -29,6 +29,8 @@ dependencies = [
     "psycopg-pool",
     "pydantic",
     "pydantic-settings",
+    # Reads only the Postgres keys of brain/.env for the garden society (society_database.py).
+    "python-dotenv",
     "uvicorn",
     "websockets",
 ]
