@@ -239,8 +239,10 @@ $markerPath = Join-Path $OutputDir "$clipName.json"
 $safetyFrameCount = ($BrainReadySeconds + $Seconds + 10) * $Fps
 Write-Host "Recording $Seconds s from the moment the brain is ready ($Fps FPS, $Resolution, shot $Shot) with $resolvedGodotPath..."
 # What comes after "--" goes to the game itself (ClipMode in world/scripts/clip).
+# The project's main scene is the garden society (its Play), so the capybara's scene is named.
 $godotArguments = @(
     "--path", $worldDirectory,
+    "res://scenes/world.tscn",
     "--fixed-fps", $Fps,
     "--write-movie", $aviPath,
     "--quit-after", $safetyFrameCount,
