@@ -121,7 +121,7 @@ São teclas de teste: servem para conferir se o fogo e o balde funcionam sem esp
 
 ## Sociedade do jardim
 
-Uma simulação pequena com vários agentes. Uma das principais referências do projeto é o estudo Generative Agents, de Stanford ([Park et al., 2023](https://arxiv.org/abs/2304.03442)), usado como inspiração para memória, reflexão e plano; a implementação é própria. O motor é compartilhado; a identidade não: cada agente tem a própria memória, e nenhum lê a memória do outro.
+Uma simulação pequena com vários agentes. Uma das principais referências do projeto é o estudo Generative Agents, de Stanford ([Park et al., 2023](https://arxiv.org/abs/2304.03442)), usado como inspiração para as ideias de memória, reflexão e plano. Nenhum código, prompt ou estrutura do estudo foi copiado: a implementação é própria. O motor é compartilhado; a identidade não: cada agente tem a própria memória, e nenhum lê a memória do outro.
 
 - **Ficha viva:** núcleo fixo (nome, papel, traços, limites, permissões), episódios, crenças com origem, confiança e evidências, relações (confia, teme, protege), objetivos com o porquê, estado afetivo e plano curto. Uma crença nova substitui a anterior sem apagá-la, e cada mudança importante fica registrada com o motivo.
 - **Fichas por dados:** cada agente nasce de um arquivo em `brain/society/agents/` (personalidade, medos, desejos, limites, permissões, jeito de falar, tendências, objetivos, afeto e relações iniciais, onde começa, lugares que já conhece e lembranças iniciais). A ficha é conferida ao subir: chave desconhecida, valor fora de 0 a 1, permissão inexistente ou lugar fora do jardim param a partida com a mensagem do erro. Um animal novo entra com uma ficha nova e nenhum código novo; sem regras próprias, ele se afasta do que a ficha diz que teme quando uma lembrança traz isso à tona. As lembranças antigas da mãe (pesquisava, desenhava, mentiu para proteger a filhote) entram como lembranças de origem "histórico do cérebro antigo".
@@ -246,7 +246,7 @@ Na fila, do [roadmap](docs/roadmap.md): perguntas internas que nascem das invest
 - Kits de natureza e móveis por [Kenney](https://kenney.nl) (CC0)
 - Rabiscos de referência dos desenhos: amostra do dataset [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset) do Google, sob licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Os traços foram convertidos para pares `[x, y]` e só 30 rabiscos por categoria foram guardados (`brain/doodles/quickdraw_sample.json`, gerado por `python -m src.download_quickdraw_sample`).
 - Modelo da capivara gerado com TRELLIS (Microsoft, MIT)
-- A sociedade do jardim tem como uma das principais referências o estudo [Generative Agents](https://arxiv.org/abs/2304.03442), de Stanford (Park et al., 2023), usado como inspiração; a implementação é própria
+- A sociedade do jardim tem como uma das principais referências o estudo [Generative Agents](https://arxiv.org/abs/2304.03442), de Stanford (Park et al., 2023), usado como inspiração das ideias; nenhum código do estudo foi copiado, a implementação é própria
 
 ## Licença
 
