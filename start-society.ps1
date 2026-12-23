@@ -10,7 +10,10 @@
        CAPYBARA_BRAIN_URL pointing at it (skipped with -SkipWorld, which is how the garden
        scene starts the society when it is played from the Godot editor).
 
-    No model, no GPU, no Docker: the society's minds are simple rules and its log is a file.
+    This script starts no model: the society's minds are rules (python -m src.run_society_world
+    --modelo adds a local Ollama model). PostgreSQL is optional: with it the world is saved and
+    journaled, without it the society runs unsaved. The mother's recall uses Ollama's embedder
+    when the older brain's memory holds discoveries. The audit log is also a file.
     The Godot executable comes from -GodotPath, the GODOT_PATH environment variable or a
     "godot" command on the PATH. Python comes from -Python, the CAPYBARA_PYTHON environment
     variable or the project's .venv.

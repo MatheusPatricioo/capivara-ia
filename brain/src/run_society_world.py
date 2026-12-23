@@ -5,7 +5,8 @@ rules (society_action). Every step is printed and written to a JSONL audit log.
     cd brain
     python -m src.run_society_world --seed 7
     python -m src.run_society_world --modelo qwen3:8b   # a local model chooses and reflects
-    # then open the world with CAPYBARA_BRAIN_URL=ws://127.0.0.1:8798
+    # then open the world: it reaches ws://127.0.0.1:8798 on its own (CAPYBARA_SOCIETY_URL
+    # points it elsewhere)
 
 The minds are simple rules; --modelo adds a local Ollama model behind them. The mother's
 recall uses Ollama's embedder when the older brain's memory holds discoveries. Stop with
@@ -82,8 +83,9 @@ MODEL_OPTIONS: Final = OllamaGenerationOptions(num_predict=96, temperature=0.0, 
 """A choice or one short sentence: a short answer keeps the world from waiting on it."""
 SOCIETY_PORT = 8798
 """Not the capybara brain's port (8765, or 8799 since that brain moved off a port other
-programs hold; 8766 is held by one too): the world points at it with CAPYBARA_BRAIN_URL, which
-also keeps the world from starting the full brain (and its model) on its own."""
+programs hold; 8766 is held by one too). The world reaches it on a line of its own
+(SocietyLink, or CAPYBARA_SOCIETY_URL), and the garden scene keeps the full brain (and its
+model) from starting."""
 
 
 def main() -> None:
