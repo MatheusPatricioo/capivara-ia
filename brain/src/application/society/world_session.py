@@ -15,17 +15,28 @@ from src.domain.society.world_event import EventKind, WorldEvent
 from src.domain.society.world_rules import Verdict
 
 StateListener = Callable[[SocietySnapshot], None]
+EventListener = Callable[[WorldEvent], None]
 
 
 class SocietyWorldSession:
-    def __init__(self, loop: SocialLoop, on_change: Sequence[StateListener] = ()) -> None:
+    def __init__(
+        self,
+        loop: SocialLoop,
+        on_change: Sequence[StateListener] = (),
+        on_event: Sequence[EventListener] = (),
+    ) -> None:
+        """on_event hears each event before the loop does, in the order they are handled (to
+        journal them); on_change gets the state after."""
         self._loop = loop
         self._on_change = on_change
+        self._on_event = on_event
         self._lock = threading.Lock()
         self._day = loop.clock.day
 
     def receive(self, event: WorldEvent) -> list[Verdict]:
         with self._lock:
+            for hear in self._on_event:
+                hear(event)
             new_day = event.kind is EventKind.DAY_STARTED and event.at.day > self._day
             self._day = max(self._day, event.at.day)
             verdicts = self._loop.new_day(event) if new_day else self._loop.handle(event)

@@ -19,12 +19,21 @@ import psycopg
 
 from src.application.society.founding_agents import remembering_old_feelings
 from src.application.society.garden_scene import build_loop, resume_loop
-from src.application.society.ports import SocietyStore
+from src.application.society.journal import (
+    Checkpoint,
+    Happened,
+    JournalEntry,
+    JournalingPastLife,
+    SocietyJournal,
+)
+from src.application.society.ports import PastLife, SocietyStore
 from src.application.society.snapshot import SocietySnapshot
+from src.application.society.social_loop import SocialLoop
 from src.application.society.world_session import SocietyWorldSession, StateListener
 from src.capybara_heart import FEELINGS_FILE_NAME
 from src.domain.society.sheet import AgentSheet
 from src.domain.society.sim_time import SimTime
+from src.domain.society.world_event import WorldEvent as SocietyEvent
 from src.infrastructure.settings import PROJECT_ROOT
 from src.infrastructure.society_audit_trail import (
     ConsoleAuditTrail,
@@ -38,6 +47,7 @@ from src.infrastructure.society_event_message import (
     WebSocketSocietyThoughts,
     society_state_message,
 )
+from src.infrastructure.society_journal_store import PostgresSocietyJournal
 from src.infrastructure.society_past_life import OldBrainPastLife, old_feelings
 from src.infrastructure.society_sheets import read_sheets
 from src.infrastructure.society_store import PostgresSocietyStore
@@ -76,9 +86,13 @@ def main() -> None:
     trail = TeeAuditTrail(ConsoleAuditTrail(), JsonlAuditTrail(arguments.log), thoughts)
     body = WebSocketSocietyBody(lambda message: server.broadcast(message))
     reflection = not arguments.sem_reflexao
-    store = None if arguments.sem_persistencia else open_store()
+    opened = None if arguments.sem_persistencia else open_store()
+    store = None if opened is None else opened[0]
     saved = None if store is None else store.load(arguments.mundo)
-    past_life = OldBrainPastLife(arguments.descobertas)
+    writer = None if opened is None else JournalWriter(opened[1], arguments.mundo)
+    past_life: PastLife = OldBrainPastLife(arguments.descobertas)
+    if writer is not None:
+        past_life = JournalingPastLife(past_life, writer.write)
     loop = (
         build_loop(
             arguments.seed, trail, _sheets(arguments.descobertas), reflection, body, past_life
@@ -91,7 +105,10 @@ def main() -> None:
     ]
     if store is not None:
         listeners.append(saving_to(store, arguments.mundo))
-    session = SocietyWorldSession(loop, listeners)
+    if writer is not None:
+        writer.start(loop)
+    events = [] if writer is None else [writer.heard]
+    session = SocietyWorldSession(loop, listeners, events)
     server = WorldServer("127.0.0.1", arguments.port, on_event=society_events_to(session))
     with server:
         server.broadcast(society_state_message(loop.snapshot()), remember=True)
@@ -107,7 +124,7 @@ def _sheets(discoveries_dir: Path) -> list[AgentSheet]:
     return sheets if feelings is None else remembering_old_feelings(sheets, feelings)
 
 
-def open_store() -> PostgresSocietyStore | None:
+def open_store() -> tuple[PostgresSocietyStore, PostgresSocietyJournal] | None:
     """The project's PostgreSQL with the society's tables added, or None when it is offline:
     the society then runs as before, without keeping its state."""
     settings = society_database_settings()
@@ -117,7 +134,43 @@ def open_store() -> PostgresSocietyStore | None:
         print(f"Sem PostgreSQL ({error.__class__.__name__}): a sociedade nao guarda o estado.")
         return None
     print("PostgreSQL ligado: o estado da sociedade fica guardado no banco do projeto.")
-    return PostgresSocietyStore(settings.memory_db_conninfo())
+    conninfo = settings.memory_db_conninfo()
+    return PostgresSocietyStore(conninfo), PostgresSocietyJournal(conninfo)
+
+
+class JournalWriter:
+    """Writes the world's journal as it lives. When the database fails, nothing more is written
+    until it answers again, and then a checkpoint first, so the journal never has a gap a
+    replay would cross."""
+
+    def __init__(self, journal: SocietyJournal, world_id: str) -> None:
+        self._journal = journal
+        self._world_id = world_id
+        self._loop: SocialLoop | None = None
+        self._broken = False
+
+    def start(self, loop: SocialLoop) -> None:
+        self._loop = loop
+        self._broken = True
+        self._mend()
+
+    def heard(self, event: SocietyEvent) -> None:
+        self._mend()
+        self.write(Happened(event))
+
+    def write(self, entry: JournalEntry) -> None:
+        if self._broken:
+            return
+        try:
+            self._journal.append(self._world_id, entry)
+        except psycopg.Error as error:
+            self._broken = True
+            print(f"Nao consegui escrever o diario ({error.__class__.__name__}).", flush=True)
+
+    def _mend(self) -> None:
+        if self._broken and self._loop is not None:
+            self._broken = False
+            self.write(Checkpoint(self._loop.snapshot()))
 
 
 def saving_to(store: SocietyStore, world_id: str) -> StateListener:

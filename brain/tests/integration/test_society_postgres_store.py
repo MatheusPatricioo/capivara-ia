@@ -6,10 +6,13 @@ import uuid
 import pytest
 
 from src.application.society.garden_scene import build_loop, first_day, resume_loop
+from src.application.society.journal import Checkpoint, Happened, fork, replay
+from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
 from src.application.society.snapshot import SocietySnapshot
 from src.application.society.world_session import SocietyWorldSession
 from src.infrastructure.settings import Settings
 from src.infrastructure.society_audit_trail import InMemoryAuditTrail
+from src.infrastructure.society_journal_store import PostgresSocietyJournal
 from src.infrastructure.society_sheets import read_sheets
 from src.infrastructure.society_store import PostgresSocietyStore
 
@@ -91,3 +94,29 @@ def test_a_restart_from_the_database_goes_on_like_an_uninterrupted_day(
         uninterrupted.receive(event)
 
     assert [e.narrated() for e in trail.entries] == [e.narrated() for e in straight.entries]
+
+
+def test_a_world_journaled_in_the_database_replays_and_forks_without_changing(
+    store: PostgresSocietyStore, conninfo: str
+) -> None:
+    journal = PostgresSocietyJournal(conninfo)
+    world = f"{WORLD}_diario"
+    loop = build_loop(SEED, InMemoryAuditTrail(), read_sheets())
+    journal.append(world, Checkpoint(loop.snapshot(), with_past=False))
+    session = SocietyWorldSession(
+        loop,
+        [lambda snapshot: store.save(world, snapshot)],
+        [lambda event: journal.append(world, Happened(event))],
+    )
+    for event in first_day():
+        session.receive(event)
+    original = journal.entries(world)
+
+    replayed = replay(
+        original, RuleBasedPlanner(), InMemoryAuditTrail(), None, RuleBasedReflector()
+    )
+    fork(world, f"{world}_b", 3, store, journal, RuleBasedPlanner(), InMemoryAuditTrail())
+
+    assert replayed.snapshot().state == loop.snapshot().state
+    assert journal.entries(world) == original
+    assert store.load(f"{world}_b") is not None
