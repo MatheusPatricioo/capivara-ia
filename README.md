@@ -15,7 +15,7 @@
 - **Multiagente:** pesquisadora, revisora de fontes (cita o trecho de cada fato, conferido em código) e artista num fluxo orquestrado e medido pelos evals ([multiagente](docs/multiagente.md)).
 - **Sociedade de agentes:** mãe, filhote, a cobra Eva, o pato Antônio, o axolote Carlinhos, a galinha Jully, a coruja Peninha e um predador num jardim cercado, cada um com memória, crenças, relações e plano próprios; tudo o que acontece fica num registro auditável ([sociedade do jardim](#sociedade-do-jardim)).
 - **API HTTP do RAG (FastAPI):** uma pergunta entra e sai a resposta tirada das descobertas, com a fonte citada, pelo mesmo pipeline de busca híbrida e rerank. Entrada e saída validadas por Pydantic ([API](docs/api.md)). Sobe num container com healthcheck e logs, pronta para qualquer servidor com Docker ([deploy](docs/deploy.md)).
-- **Servidor MCP:** as descobertas, a memória (RAG), o diário, as cartas e a busca dela para qualquer cliente MCP, como o Claude Code, somente leitura ([servidor MCP](docs/mcp.md)).
+- **Servidor MCP:** expõe as descobertas, a memória (RAG), o diário, as cartas e a busca dela para qualquer cliente MCP, como o Claude Code, somente leitura ([servidor MCP](docs/mcp.md)).
 - **Voz local:** Piper ou Kokoro para falar e faster-whisper para ouvir, offline ([conversar por voz](docs/como-rodar.md#conversar-por-voz)).
 
 ## A ideia
@@ -52,6 +52,7 @@ flowchart LR
 <p align="center">
     <img src="docs/media/capivarinha-dataflow-v2.gif" alt="Como a capivara pensa: fluxo de dados do cérebro" width="720">
 </p>
+
 O projeto tem três partes:
 
 | Parte | Tecnologia | Responsabilidade |
@@ -129,7 +130,7 @@ Uma simulação pequena com vários agentes. Uma das principais referências do 
 - **O passado da mãe como ferramenta:** só quem tem a permissão `recall_past` na ficha (hoje, só a mãe) consulta o que viveu no cérebro antigo. Isso acontece quando algo importante acontece (a cerca abriu, o predador apareceu, alguém falou com ela), não a cada passo. A consulta é julgada pelas regras e registrada como qualquer ação, com a pergunta feita. Ela busca na memória de longo prazo do cérebro antigo, no PostgreSQL/pgvector, com a mesma busca híbrida (significado e palavras) que a capivara usa, e só fica o que passa da semelhança mínima (0,5). Cada achado volta com as fontes da descoberta e vira uma lembrança dela, com origem "histórico do cérebro antigo" e sem repetir, e uma crença com origem `cerebro_antigo` ligada a essa lembrança; o último achado entra no plano dela, logo depois do primeiro passo. Os outros agentes não recebem nada disso: ela não conta essas lembranças. Sem o banco, ou com a memória vazia, ela busca por palavras na pasta de descobertas (`DISCOVERIES_DIR` do `.env`, a única chave lida além das de conexão; `--descobertas` troca a pasta), sem modelo. Nada é escrito de volta no cérebro antigo.
 - **Uma só fonte de emoção:** o estado afetivo da sociedade é o único que muda. O que o cérebro antigo sentiu por último (`feelings.json`, na mesma pasta) entra uma vez, num mundo novo, como lembrança da mãe ("no cérebro antigo eu andava curiosa e sozinha"), só lida, sem sincronizar nada nos dois sentidos.
 - **Percepção:** o mundo manda eventos estruturados (tipo, origem, lugar, hora simulada) e o cérebro decide quem percebe: só quem está perto vê o predador, só quem está no mesmo lugar ouve uma fala.
-- **Memória episódica:** cada lembrança guarda dono, tipo (observação, conversa, reflexão), lugar, hora, importância, emoção, origem (percepção própria, "ouvi de", reflexão), confiança e ligações com o que a sustenta. A recuperação soma relevância (palavras da pista presentes na lembrança), recência (cai pela metade a cada 6 horas simuladas) e importância, cada uma entre 0 e 1, com pesos explícitos (`RecallWeights`, todos 1 por padrão).
+- **Memória episódica:** cada lembrança guarda dono, tipo (observação, conversa, reflexão, plano), lugar, hora, importância, emoção, origem (percepção própria, "ouvi de", reflexão, lembrança inicial da ficha, histórico do cérebro antigo, entre outras), confiança e ligações com o que a sustenta. A recuperação soma relevância (palavras da pista presentes na lembrança), recência (cai pela metade a cada 6 horas simuladas) e importância, cada uma entre 0 e 1, com pesos explícitos (`RecallWeights`, todos 1 por padrão).
 - **Reflexão:** quando as lembranças pesam, o agente tira uma conclusão marcada como hipótese, ligada às lembranças que a geraram. Hipótese não vira fato por repetição.
 - **Plano em camadas:** uma intenção para o período do dia (vinda do primeiro objetivo ou desejo, ou "ficar recolhida" fora do horário ativo), os passos e a ação imediata. Quando o plano muda, ele vira uma lembrança do próprio agente e uma linha no registro.
 - **Reações por dados:** a reação a um momento sai de um vocabulário (manter, conversar, observar, fugir, proteger, avisar, investigar, mudar de rota), cada uma com ação, alvo, situação e prioridade. A ficha escolhe quais usa e pode criar as suas (o Antônio conta novidade, o Carlinhos pede ajuda, a Jully conta o que viu). Só ficam as reações cuja ação o agente tem permissão de fazer; reação com ação proibida, alvo ou situação desconhecidos para a partida. A situação é lida só do que o próprio agente sabe.
@@ -154,7 +155,7 @@ python -m src.run_garden_scene --seed 7 --sem-reflexao  # a mesma cena sem refle
 python -m src.run_garden_scene --log ..\logs\society\cena.jsonl
 ```
 
-Para ver a sociedade no mundo, abra o projeto `world` deste branch no Godot (na lista de projetos ele aparece como "Capivara IA - Sociedade") e aperte Play (F5). O Play abre a cena do jardim, liga sozinho o cérebro da sociedade numa janela própria (porta 8798, registro em `logs/society/mundo.jsonl`) e impede que o cérebro completo da capivara suba junto. O Play não liga o modelo local; a GPU só entra no embedding da busca da mãe no cérebro antigo, quando a memória dele tem descobertas. O PostgreSQL é opcional. No jardim, um painel mostra o relógio, se o cérebro está conectado e os pensamentos dos agentes (o que perceberam, planejaram e falaram, e em vermelho o que as regras bloquearam). F6 abre a cerca e F7 traz o predador; os dois aparecem no painel e na janela do cérebro. O mundo da capivara continua em `world/scenes/world.tscn`. Fora do editor, `start-society.ps1` faz o mesmo:
+Para ver a sociedade no mundo, abra o projeto `world` no Godot (na lista de projetos ele aparece como "Capivara IA - Sociedade") e aperte Play (F5). O Play abre a cena do jardim, liga sozinho o cérebro da sociedade numa janela própria (porta 8798, registro em `logs/society/mundo.jsonl`) e impede que o cérebro completo da capivara suba junto. O Play não liga o modelo local; a GPU só entra no embedding da busca da mãe no cérebro antigo, quando a memória dele tem descobertas. O PostgreSQL é opcional. No jardim, um painel mostra o relógio, se o cérebro está conectado e os pensamentos dos agentes (o que perceberam, planejaram e falaram, e em vermelho o que as regras bloquearam). F6 abre a cerca e F7 traz o predador; os dois aparecem no painel e na janela do cérebro. O mundo da capivara continua em `world/scenes/world.tscn`. Fora do editor, `start-society.ps1` faz o mesmo:
 
 ```powershell
 .\start-society.ps1            # cérebro da sociedade + cena do jardim
@@ -218,6 +219,13 @@ Feitos um de cada vez, cada um com testes e evals:
 5. ~~**Experimento de fine-tuning:** treino pequeno com LoRA num modelo local, separado do núcleo, e o critério de quando usar prompt, RAG ou fine-tuning ([fine-tuning](docs/fine-tuning.md)).~~ Feito.
 
 Na fila, do [roadmap](docs/roadmap.md): perguntas internas que nascem das investigações e puxam novas pesquisas, memória associativa em grafo sobre o RAG atual, visão e desenhos inéditos com Sketch-RNN, aviso no celular por webhook, publicação programada dela e emergências no mundo (ela aprende a apagar o incêndio sozinha).
+
+**Na fila (sociedade do jardim e manutenção):**
+
+1. **Entrevistas e relatório em números:** ideia futura, no estilo do estudo de Stanford. Cada bicho responderia perguntas sobre o que viveu, e um relatório em números compararia várias rodadas do jardim. Ainda não existe.
+2. **Modelos 3D dos outros bichos:** só a mãe tem modelo 3D (a capivara). O pato, o axolote, a galinha, a coruja-suindara, a cobra, a filhote e o predador ainda são cápsulas no jardim; a ideia é fazê-los no estilo da capivara.
+3. **Janela do Godot com o modelo local:** o modelo local só foi testado pela linha de comando (`--modelo`). Falta testar o jardim no Godot com ele pensando.
+4. **Pillow:** atualizar quando sair a versão que corrige a CVE-2026-137940. Até lá, a checagem de vulnerabilidades das dependências no CI fica vermelha.
 
 **A filhote:** a filhote que aparece hoje no mundo é uma versão de teste. O treinamento (fine-tuning) e o resto da IA da filhote, incluindo as versões mais inteligentes (a filhote 3 e a filhote 4), são feitos num repositório privado à parte. Lá eu testo tudo e, quando fica do jeito que eu quero, passo para a Capivara. Por isso, parte do que aparece nos vídeos vem desse outro projeto e ainda não está neste repositório.
 
