@@ -100,7 +100,7 @@ No Windows, um comando liga tudo: o Ollama (se ainda não estiver rodando), a me
 
 ```powershell
 setx GODOT_PATH "C:\caminho\para\Godot_v4.x-stable_win64.exe"   # só na primeira vez; abra um terminal novo depois
-.\start.ps1           # roda o jogo
+.\start.ps1           # roda o jogo na cena da capivara (scenes/world.tscn)
 .\start.ps1 -Editor   # abre o editor do Godot em vez do jogo
 ```
 
@@ -115,9 +115,9 @@ Para ligar cada parte à mão:
    python -m src.live_capybara
    ```
 
-2. Abra a pasta `world/` no Godot e aperte Play. A ordem não importa: o mundo fica tentando se conectar ao cérebro.
+2. Abra a pasta `world/` no Godot, abra a cena `scenes/world.tscn` e rode a cena atual (F6). O Play (F5) abre a sociedade do jardim, não a capivara. A ordem não importa: o mundo fica tentando se conectar ao cérebro.
 
-Atalho no Windows: abrir o mundo pelo editor do Godot e apertar Play já basta. Se nenhum cérebro responder em 4 segundos, o próprio mundo roda o `start.ps1 -SkipWorld` (Ollama, memória e cérebro, sem abrir outro Godot), e o aviso na tela mostra "Ligando o cérebro...". Ele tenta uma vez por Play, e fechar o jogo não desliga o cérebro. Para desligar esse atalho, defina a variável de ambiente `CAPYBARA_BRAIN_AUTOSTART=0`.
+Atalho no Windows: abrir a cena da capivara pelo editor do Godot e rodá-la (F6) já basta. Se nenhum cérebro responder em 4 segundos, o próprio mundo roda o `start.ps1 -SkipWorld` (Ollama, memória e cérebro, sem abrir outro Godot), e o aviso na tela mostra "Ligando o cérebro...". Ele tenta uma vez por Play, e fechar o jogo não desliga o cérebro. Para desligar esse atalho, defina a variável de ambiente `CAPYBARA_BRAIN_AUTOSTART=0`.
 
 O Godot é opcional: com ele fechado, a capivara continua pesquisando, salvando e desenhando do mesmo jeito. O mundo só mostra o que o cérebro faz e, ao abrir, já recebe como ela está se sentindo e o céu do momento. O contrário não vale: sem o cérebro, ela fica dormindo na casinha, e o mundo mostra o aviso "Cérebro desconectado" no canto da tela. Quando o cérebro liga, o aviso muda para "A capivara está acordando" enquanto o modelo carrega, e ela só sai da casinha quando ele termina. Se o cérebro cair depois, ela volta para casa e entra de novo.
 

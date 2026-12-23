@@ -11,7 +11,8 @@
        With TRACING_ENABLED=true in brain/.env, it also starts Langfuse
        (compose.observability.yaml), where her traces are seen.
     3. Opens the brain (python -m src.live_capybara) in a new PowerShell window, so its logs stay visible.
-    4. Waits for the brain's WebSocket server, then runs the Godot world (skipped with -SkipWorld,
+    4. Waits for the brain's WebSocket server, then runs the capybara's scene, scenes/world.tscn
+       (the editor's Play opens the garden society instead) (skipped with -SkipWorld,
        which is how the world itself starts the brain when Play is pressed in the Godot editor).
 
     The Godot executable comes from -GodotPath, the GODOT_PATH environment variable or a
@@ -45,6 +46,7 @@ $projectRoot = $PSScriptRoot
 $brainDirectory = Join-Path $projectRoot "brain"
 $brainEnvFile = Join-Path $brainDirectory ".env"
 $worldDirectory = Join-Path $projectRoot "world"
+$capybaraScene = "res://scenes/world.tscn"
 $venvPython = Join-Path $projectRoot ".venv\Scripts\python.exe"
 $dockerDesktopCandidates = @(
     (Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"),
@@ -241,9 +243,7 @@ if (-not $resolvedGodotPath) {
     Write-Warning "Godot not found. Pass -GodotPath or set GODOT_PATH; the brain keeps running meanwhile."
     return
 }
-$godotArguments = @("--path", $worldDirectory)
-if ($Editor) {
-    $godotArguments += "--editor"
-}
+# The project's main scene is the garden society (its Play), so the capybara's scene is named.
+$godotArguments = if ($Editor) { @("--path", $worldDirectory, "--editor") } else { @("--path", $worldDirectory, $capybaraScene) }
 Write-Host "Starting the world..."
 Start-Process -FilePath $resolvedGodotPath -ArgumentList $godotArguments

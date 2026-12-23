@@ -99,7 +99,7 @@ python -m venv .venv
 pip install --group dev .
 Copy-Item brain\.env.example brain\.env      # escolha a senha em MEMORY_DB_PASSWORD
 setx GODOT_PATH "C:\caminho\para\Godot_v4.x-stable_win64.exe"   # só na primeira vez; abra um terminal novo depois
-.\start.ps1                                   # Ollama, memória, cérebro e o mundo no Godot
+.\start.ps1                                   # Ollama, memória, cérebro e a capivara no Godot
 ```
 
 O guia completo, com Linux/macOS, o `libpq` no Windows, a voz e os testes, está em [Como rodar](docs/como-rodar.md).
@@ -155,7 +155,7 @@ python -m src.run_garden_scene --seed 7 --sem-reflexao  # a mesma cena sem refle
 python -m src.run_garden_scene --log ..\logs\society\cena.jsonl
 ```
 
-Para ver a sociedade no mundo, abra o projeto `world` no Godot (na lista de projetos ele aparece como "Capivara IA - Sociedade") e aperte Play (F5). O Play abre a cena do jardim, liga sozinho o cérebro da sociedade numa janela própria (porta 8798, registro em `logs/society/mundo.jsonl`) e impede que o cérebro completo da capivara suba junto. O Play não liga o modelo local; a GPU só entra no embedding da busca da mãe no cérebro antigo, quando a memória dele tem descobertas. O PostgreSQL é opcional. No jardim, um painel mostra o relógio, se o cérebro está conectado e os pensamentos dos agentes (o que perceberam, planejaram e falaram, e em vermelho o que as regras bloquearam). F6 abre a cerca e F7 traz o predador; os dois aparecem no painel e na janela do cérebro. O mundo da capivara continua em `world/scenes/world.tscn`. Fora do editor, `start-society.ps1` faz o mesmo:
+Para ver a sociedade no mundo, abra o projeto `world` no Godot (na lista de projetos ele aparece como "Capivara IA - Sociedade") e aperte Play (F5). O Play abre a cena do jardim, liga sozinho o cérebro da sociedade numa janela própria (porta 8798, registro em `logs/society/mundo.jsonl`) e impede que o cérebro completo da capivara suba junto. O Play não liga o modelo local; a GPU só entra no embedding da busca da mãe no cérebro antigo, quando a memória dele tem descobertas. O PostgreSQL é opcional. No jardim, um painel mostra o relógio, se o cérebro está conectado e os pensamentos dos agentes (o que perceberam, planejaram e falaram, e em vermelho o que as regras bloquearam). F6 abre a cerca e F7 traz o predador; os dois aparecem no painel e na janela do cérebro. O mundo da capivara continua em `world/scenes/world.tscn`, e é essa cena que o `start.ps1` abre. Fora do editor, `start-society.ps1` faz o mesmo:
 
 ```powershell
 .\start-society.ps1            # cérebro da sociedade + cena do jardim
