@@ -3,8 +3,9 @@ extends Node
 
 ## Lets the capybara's feelings show in her body: how fast she walks, how long she rests,
 ## her posture and her breathing. The brain decides what she feels; this only shows it.
-## A strong sadness lays her down in her sad pose (CapybaraSadPose) whenever she is
-## standing still; she gets up when the sadness eases or when she has to go somewhere.
+## A strong sadness shows in her sad pose (CapybaraSadPose) whenever she is standing still:
+## head low and tears, on her feet. Lying down at every pause of her stroll looked like
+## falling over for no reason, so lying down is left to a take's script ("deitar").
 ## During a take's script (Capybara.is_scripted) the script alone decides the pose.
 
 ## Walking speed multiplier when she is as low as she gets (sad, apathetic).
@@ -42,7 +43,7 @@ func _process(_delta: float) -> void:
 		return
 	var wants_sad_pose: bool = _is_deeply_sad and _is_standing_still()
 	if wants_sad_pose:
-		_sad_pose.enter()
+		_sad_pose.enter(true)
 	else:
 		_sad_pose.leave()
 
