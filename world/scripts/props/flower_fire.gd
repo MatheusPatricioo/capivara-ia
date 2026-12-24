@@ -29,7 +29,7 @@ const FLOWERS_FOR_FULL_FIRE: int = 4
 ## How long a burning flower lasts without water before it turns to charcoal.
 @export var seconds_to_char: float = 20.0
 ## Every this many seconds, the fire jumps from a burning flower to a neighbor.
-@export var seconds_per_spread: float = 4.0
+@export var seconds_per_spread: float = 12.0
 ## Flowers closer than this are neighbors: the next one in the row or in the next row.
 @export var spread_reach: float = 0.45
 ## Where she stands to water a flower: this far out from the bed's long side, in meters.

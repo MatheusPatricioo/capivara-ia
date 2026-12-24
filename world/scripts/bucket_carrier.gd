@@ -106,6 +106,24 @@ func throw_water() -> bool:
 	return has_watered
 
 
+## Waters the flower bed with no fire: the closest flower first, one pour each, until the
+## pail is empty. Returns true when she watered at least one flower.
+func water_flowers() -> bool:
+	if _is_acting or bucket.state() != Bucket.State.CARRIED_FULL:
+		return false
+	_is_acting = true
+	var watered_indices: Array[int] = []
+	while bucket.state() == Bucket.State.CARRIED_FULL and watered_indices.size() < flower_fire.flower_count():
+		var flower_index: int = _closest_flower_except(watered_indices)
+		var stand_position: Vector3 = flower_fire.stand_position(flower_index)
+		if not await _walk_to_position(stand_position, flower_fire.flower_global_position(flower_index)):
+			break
+		await _pour_on(flower_index)
+		watered_indices.append(flower_index)
+	_is_acting = false
+	return not watered_indices.is_empty()
+
+
 ## Waters burning flowers until the fire is out, going back to the pond to fill the pail
 ## whenever it empties while flowers still burn. The bucket must already be in her mouth.
 ## Returns true when the fire is out.
@@ -154,6 +172,17 @@ func _closest_burning_flower() -> int:
 	for flower_index: int in flower_fire.burning_flower_indices():
 		var distance: float = _capybara.global_position.distance_to(flower_fire.stand_position(flower_index))
 		if distance < closest_distance:
+			closest_index = flower_index
+			closest_distance = distance
+	return closest_index
+
+
+func _closest_flower_except(skipped_indices: Array[int]) -> int:
+	var closest_index: int = FlowerFire.NO_FLOWER
+	var closest_distance: float = INF
+	for flower_index: int in flower_fire.flower_count():
+		var distance: float = _capybara.global_position.distance_to(flower_fire.stand_position(flower_index))
+		if flower_index not in skipped_indices and distance < closest_distance:
 			closest_index = flower_index
 			closest_distance = distance
 	return closest_index
