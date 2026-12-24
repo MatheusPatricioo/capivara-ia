@@ -88,6 +88,11 @@ func _process(delta: float) -> void:
 		_paint()
 
 
+## How many real seconds a whole day of her world lasts, as the brain's clock says.
+func day_length_seconds() -> float:
+	return _day_length_seconds
+
+
 func _on_sky_changed(day_fraction: float, day_length_seconds: float, weather: StringName) -> void:
 	var is_first_message: bool = not _follows_brain
 	_follows_brain = true
