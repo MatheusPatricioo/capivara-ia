@@ -1,7 +1,15 @@
 [gd_scene format=3 uid="uid://bo455egcy3hnf"]
 
 [ext_resource type="PackedScene" path="res://scenes/capybara.tscn" id="1_capybara"]
+[ext_resource type="PackedScene" path="res://scenes/capybara_cub.tscn" id="capybara_cub"]
+[ext_resource type="Script" path="res://scripts/ui/day_counter.gd" id="day_counter"]
 [ext_resource type="PackedScene" path="res://scenes/society/society_layer.tscn" id="society_layer"]
+[ext_resource type="Script" path="res://scripts/pet_follower.gd" id="pet_follower"]
+[ext_resource type="PackedScene" path="res://assets/modelo e ref/emily-ajustada-acoes.glb" id="emily_model"]
+[ext_resource type="PackedScene" path="res://assets/modelo e ref/predador-ajustado-acoes.glb" id="wolf_model"]
+[ext_resource type="PackedScene" path="res://assets/modelo e ref/eva-ajustada.glb" id="eva_model"]
+[ext_resource type="PackedScene" path="res://assets/modelo e ref/amendoim-ajustado.glb" id="amendoim_model"]
+[ext_resource type="Script" path="res://scripts/society/duck_swimmer.gd" id="duck_swimmer"]
 [ext_resource type="PackedScene" path="res://scenes/props/tree.tscn" id="2_tree"]
 [ext_resource type="PackedScene" path="res://scenes/props/desk.tscn" id="4_desk"]
 [ext_resource type="PackedScene" path="res://scenes/boundary.tscn" id="6_boundary"]
@@ -23,6 +31,7 @@
 [ext_resource type="PackedScene" path="res://scenes/props/bucket.tscn" id="bucket"]
 [ext_resource type="Script" path="res://scripts/bucket_carrier.gd" id="bucket_carrier"]
 [ext_resource type="Script" path="res://scripts/props/fire_drill_keys.gd" id="fire_drill_keys"]
+[ext_resource type="Script" path="res://scripts/props/flower_fire_sounds.gd" id="flower_fire_sounds"]
 [ext_resource type="PackedScene" uid="uid://ckq8b6fcxsk6v" path="res://assets/nature/Models/GLTF format/flower_purpleA.glb" id="kit_flower_purpleA"]
 [ext_resource type="PackedScene" uid="uid://c5jhkksakfn43" path="res://assets/nature/Models/GLTF format/flower_purpleB.glb" id="kit_flower_purpleB"]
 [ext_resource type="PackedScene" uid="uid://c0f3o1ulotjcu" path="res://assets/nature/Models/GLTF format/flower_purpleC.glb" id="kit_flower_purpleC"]
@@ -176,8 +185,10 @@ size = Vector3(34, 0.2, 34)
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_walkable_area"]
 geometry_parsed_geometry_type = 1
+geometry_collision_mask = 524287
 geometry_source_geometry_mode = 1
 geometry_source_group_name = &"navigation_source"
+cell_size = 0.1
 cell_height = 0.1
 agent_height = 0.8
 agent_max_climb = 0.2
@@ -265,6 +276,66 @@ transform = Transform3D(1, 0, 0, 0, 0.8660254, 0.5, 0, -0.5, 0.8660254, 0, 5, 8.
 script = ExtResource("bucket_carrier")
 bucket = NodePath("../../Bucket")
 flower_fire = NodePath("../../Nature/Inside/Garden/RedBed/FlowerFire")
+
+[node name="CapybaraCub" parent="." node_paths=PackedStringArray("mother") instance=ExtResource("capybara_cub")]
+mother = NodePath("../Capybara")
+
+; Emily lives on her own (her sheet: fat, lazy and snobbish): she lies a long while at her
+; favorite spots (beside the writing desk, on the computer, in the gazebo, at the little
+; house, in the flowers) and now and then strolls around the yard.
+[node name="Emily" type="Node3D" parent="."]
+script = ExtResource("pet_follower")
+max_speed = 0.7
+idle_actions = Array[StringName]([&"lie_down", &"lie_down", &"sit", &"lick_paw", &"stretch"])
+idle_seconds_min = 2.0
+idle_seconds_max = 5.0
+hold_seconds = 25.0
+favorite_spots = Array[NodePath]([NodePath("../Workspace/WritingDesk/EmilyBesideTheDesk"), NodePath("../Workspace/Desk/EmilyOnTheComputer"), NodePath("../Home/Gazebo/EmilyInTheGazebo"), NodePath("../Home/DogHouse/ArrivalPoint"), NodePath("../Nature/Inside/Garden/RedBed/FlowerBedPoint")])
+
+[node name="Model" parent="Emily" instance=ExtResource("emily_model")]
+transform = Transform3D(0.32, 0, 0, 0, 0.32, 0, 0, 0, 0.32, 0, 0, 0)
+
+; For a test: the wolf walks loose with the group, a little behind the mother. His model is
+; 1.35 m tall: about 0.6 m here. The society's own predator body is hidden meanwhile.
+[node name="Lobo" type="Node3D" parent="." node_paths=PackedStringArray("friend")]
+script = ExtResource("pet_follower")
+friend = NodePath("../Capybara")
+offset = Vector3(0, 0, 1.3)
+walk_cycle_meters = 0.9
+idle_actions = Array[StringName]([&"sit", &"lick_paw", &"stretch", &"lie_down", &"scratch", &"shake"])
+tail_length = 0.59
+
+[node name="Model" parent="Lobo" instance=ExtResource("wolf_model")]
+transform = Transform3D(0.45, 0, 0, 0, 0.45, 0, 0, 0, 0.45, 0, 0, 0)
+
+; For a look at them: Eva (the snake, the society's "eva") and Amendoim (the elephant) follow
+; the cub. Eva lies coiled when she stops (about 0.44 m across, a little bigger than the cub)
+; and stretches out to slither: one wave of her body (0.4 m) per loop of walk_loop, so she
+; does not slide. Amendoim stands 0.88 m, taller than the mother.
+[node name="Eva" type="Node3D" parent="." node_paths=PackedStringArray("friend")]
+script = ExtResource("pet_follower")
+friend = NodePath("../CapybaraCub")
+offset = Vector3(0.7, 0, 0.5)
+max_speed = 1.2
+walk_cycle_meters = 0.4
+idle_actions = Array[StringName]([])
+walk_animation = &"walk_loop"
+blend_seconds = 0.8
+
+[node name="Model" parent="Eva" instance=ExtResource("eva_model")]
+transform = Transform3D(0.35, 0, 0, 0, 0.35, 0, 0, 0, 0.35, 0, 0, 0)
+
+[node name="Amendoim" type="Node3D" parent="." node_paths=PackedStringArray("friend")]
+script = ExtResource("pet_follower")
+friend = NodePath("../CapybaraCub")
+offset = Vector3(-1.2, 0, 0.3)
+max_speed = 2.0
+walk_cycle_meters = 0.85
+idle_actions = Array[StringName]([&"sit"])
+tail_length = 0.95
+
+[node name="Model" parent="Amendoim" instance=ExtResource("amendoim_model")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 0, 0)
 
 [node name="Nature" type="Node3D" parent="." unique_id=1789617569 groups=["navigation_source"]]
 
@@ -391,6 +462,10 @@ point_id = &"flower_bed"
 
 [node name="FlowerFire" type="Node3D" parent="Nature/Inside/Garden/RedBed" unique_id=1873350262]
 script = ExtResource("flower_fire")
+
+[node name="Sounds" type="Node3D" parent="Nature/Inside/Garden/RedBed/FlowerFire" node_paths=PackedStringArray("flower_fire")]
+script = ExtResource("flower_fire_sounds")
+flower_fire = NodePath("..")
 
 [node name="YellowBed" type="Node3D" parent="Nature/Inside/Garden" unique_id=1051798943]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.1, 0, 3.5)
@@ -538,8 +613,9 @@ extents = Vector2(2.4, 2.4)
 inner_ratio = 0.8
 max_scale = 1.3
 random_seed = 21
-keep_out_areas = Array[Rect2]([Rect2(-8, 2.5, 2.8, 1.8), Rect2(-11.6, 0.2, 5.3, 6.6)])
+keep_out_areas = Array[Rect2]([Rect2(-8, 2.5, 2.8, 1.8), Rect2(-11.6, 0.2, 5.3, 6.6), Rect2(-4.5, 0.3, 1.8, 1.4)])
 casts_shadows = false
+walk_blocker_radius = 0.3
 
 [node name="MushroomsWest" type="Node3D" parent="Nature/Inside/Patches" unique_id=1104048389]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0, -0.8)
@@ -1148,7 +1224,47 @@ script = ExtResource("fire_drill_keys")
 flower_fire = NodePath("../Nature/Inside/Garden/RedBed/FlowerFire")
 bucket_carrier = NodePath("../Capybara/BucketCarrier")
 
+[node name="DayCounter" type="Node" parent="."]
+script = ExtResource("day_counter")
+
 [node name="Society" parent="." instance=ExtResource("society_layer")]
+agents = Dictionary[String, NodePath]({
+"filhote": NodePath("../CapybaraCub"),
+"eva": NodePath("../Eva"),
+"predador": NodePath("../Lobo"),
+"antonio": NodePath("Antonio"),
+"carlinhos": NodePath("Carlinhos"),
+"jurema": NodePath("Jurema"),
+"peninha": NodePath("Peninha"),
+"mae": NodePath("../Capybara"),
+"emily": NodePath("../Emily")
+})
+driven_elsewhere = PackedStringArray("mae", "filhote", "predador", "antonio", "emily", "eva")
+
+[node name="Filhote" parent="Society"]
+visible = false
+
+[node name="Eva" parent="Society"]
+visible = false
+
+[node name="Predador" parent="Society"]
+visible = false
+
+; Antônio lives in the pond and on its bank, outside the pen.
+[node name="Antonio" parent="Society" node_paths=PackedStringArray("pond")]
+script = ExtResource("duck_swimmer")
+pond = NodePath("../../Nature/Pond")
+
+; Emily's favorite spots that no prop had a point for. The writing desk has drawers down to
+; the floor, so she lies at its foot, not under it.
+[node name="EmilyBesideTheDesk" type="Marker3D" parent="Workspace/WritingDesk"]
+position = Vector3(0.12, 0, 0.26)
+
+[node name="EmilyOnTheComputer" type="Marker3D" parent="Workspace/Desk"]
+position = Vector3(0, 0.47, -0.04)
+
+[node name="EmilyInTheGazebo" type="Marker3D" parent="Home/Gazebo"]
+position = Vector3(0.3, 0.03, 0.2)
 
 [connection signal="clicked" from="Workspace/Desk" to="ComputerScreen" method="open"]
 [connection signal="clicked" from="Workspace/WritingDesk" to="WritingDeskViewer" method="open"]
