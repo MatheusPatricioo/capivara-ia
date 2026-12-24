@@ -30,6 +30,11 @@ extends Node3D
 @export var driven_elsewhere: PackedStringArray = []
 ## The thought panel starts open; F8 shows or hides it.
 @export var show_panel: bool = true
+## The animals wait in a pen, one spot each (pen_spots, in the order of agents), until the
+## creator lets them out with F9: meanwhile the world never walks or places them, whatever
+## the society decides. Animals driven elsewhere (the mother) are never penned.
+@export var penned: bool = false
+@export var pen_spots: Array[NodePath] = []
 
 const DAWN_MINUTE: int = 6 * 60
 const NIGHTFALL_MINUTE: int = 18 * 60 + 30
@@ -58,6 +63,8 @@ var _walking: Dictionary[String, String] = {}
 var _restored: bool = false
 ## Bodies put back at their places enter areas; those entries are not news to the brain.
 var _quiet_until_msec: int = 0
+## Where each penned animal stood before the pen: where it walks back to when let out.
+var _before_pen: Dictionary[String, Vector3] = {}
 
 
 func _ready() -> void:
@@ -72,9 +79,95 @@ func _ready() -> void:
 	_link.state_received.connect(_on_society_state)
 	if stand_alone:
 		_stand_alone()
+	# Played from the editor, the society's brain starts if none answers, in the main world too.
+	if OS.has_feature("editor") and OS.get_name() == "Windows" and OS.get_environment(SocietyLink.URL_ENVIRONMENT_VARIABLE).is_empty():
+		get_tree().create_timer(START_GRACE_SECONDS).timeout.connect(_start_society_if_absent)
 	for place: String in zones:
 		var zone: Area3D = get_node(zones[place]) as Area3D
 		zone.body_entered.connect(_on_body_entered.bind(place))
+	if penned:
+		_pen_animals(0.0)
+
+
+## Puts each penned animal at its pen spot, walking there in seconds (0: at once).
+func _pen_animals(seconds: float) -> void:
+	var spot_index: int = 0
+	for agent: String in agents:
+		var body: Node3D = get_node_or_null(agents[agent]) as Node3D
+		if body == null or agent in driven_elsewhere or spot_index >= pen_spots.size():
+			continue
+		_before_pen[agent] = body.global_position
+		var spot: Vector3 = (get_node(pen_spots[spot_index]) as Node3D).global_position
+		spot_index += 1
+		_walking.erase(agent)
+		if seconds <= 0.0:
+			body.global_position = spot
+		else:
+			create_tween().tween_property(body, "global_position", spot, seconds)
+
+
+## Brings the animals F9 let out back to the pen (F10); they stay there until F9 again.
+func recall_animals() -> void:
+	if penned:
+		return
+	penned = true
+	_quiet_until_msec = Time.get_ticks_msec() + int(walk_seconds * 1000.0) + 500
+	_pen_animals(walk_seconds)
+	_panel.add_world_event("os bichos voltaram pro cercadinho")
+	print("The animals are back in the pen.")
+
+
+## F7: the predator (the wolf) runs at the cub, or at the animal nearest to it if the cub
+## is not in the world, and the society hears it came close to that animal.
+func predator_attacks() -> void:
+	var wolf: Node3D = get_node_or_null(agents.get("predador", NodePath())) as Node3D
+	if wolf == null:
+		return
+	var prey: String = _prey_for(wolf)
+	if prey.is_empty():
+		return
+	var prey_body: Node3D = get_node(agents[prey]) as Node3D
+	if wolf.has_method(&"chase"):
+		wolf.call(&"chase", prey_body)
+	else:
+		_place_body("predador", "passagem")
+	report("predator_approached", "predador", _place_of(prey_body), "o lobo tenta atacar %s" % prey, prey)
+
+
+func _prey_for(wolf: Node3D) -> String:
+	var cub: Node3D = get_node_or_null(agents.get("filhote", NodePath())) as Node3D
+	if cub != null and cub.is_visible_in_tree():
+		return "filhote"
+	var nearest: String = ""
+	var nearest_distance: float = INF
+	for agent: String in agents:
+		var body: Node3D = get_node_or_null(agents[agent]) as Node3D
+		if agent == "predador" or body == null or not body.is_visible_in_tree():
+			continue
+		var distance: float = body.global_position.distance_to(wolf.global_position)
+		if distance < nearest_distance:
+			nearest = agent
+			nearest_distance = distance
+	return nearest
+
+
+func _place_of(body: Node3D) -> String:
+	for place: String in zones:
+		if (get_node(zones[place]) as Area3D).overlaps_body(body):
+			return place
+	return "jardim"
+
+
+## Opens the pen: each animal walks back to where it stood, and the society moves it again.
+func release_animals() -> void:
+	if not penned:
+		return
+	penned = false
+	_quiet_until_msec = Time.get_ticks_msec() + int(walk_seconds * 1000.0) + 500
+	for agent: String in _before_pen:
+		var walk: Tween = create_tween()
+		walk.tween_property(get_node(agents[agent]), "global_position", _before_pen[agent], walk_seconds)
+	print("The pen is open: the society's animals are free.")
 
 
 ## The garden alone: the capybara's brain (and its model) never starts, the Brain autoload
@@ -82,11 +175,8 @@ func _ready() -> void:
 ## starts the society if none answers.
 func _stand_alone() -> void:
 	BrainLauncher.stand_down()
-	var custom_url: String = OS.get_environment(SocietyLink.URL_ENVIRONMENT_VARIABLE)
 	if OS.get_environment(Brain.URL_ENVIRONMENT_VARIABLE).is_empty():
 		Brain.use_url(_link.url)
-	if OS.has_feature("editor") and OS.get_name() == "Windows" and custom_url.is_empty():
-		get_tree().create_timer(START_GRACE_SECONDS).timeout.connect(_start_society_if_absent)
 
 
 func _on_connection_changed(is_connected: bool) -> void:
@@ -122,7 +212,8 @@ func _process(delta: float) -> void:
 	_panel.show_clock(day, int(minute))
 
 
-## Test keys for the creator's own acts: F6 opens the fence, F7 brings the predator.
+## Test keys for the creator's own acts: F6 opens the fence, F7 sends the predator at an
+## animal, F9 lets the animals out of their pen, F10 brings them back.
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
@@ -132,9 +223,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			report("fence_opened", "creator", "cerca", "a cerca se abriu")
 		KEY_F8:
 			_panel.visible = not _panel.visible
+		KEY_F9:
+			release_animals()
+		KEY_F10:
+			recall_animals()
 		KEY_F7:
-			_place_body("predador", "passagem")
-			report("predator_appeared", "predador", "passagem", "o predador apareceu na passagem")
+			predator_attacks()
 
 
 ## Sends one event to the brain, stamped with the simulated day and minute.
@@ -207,7 +301,7 @@ func _on_society_action(action: Dictionary) -> void:
 		return
 	match str(action.get("action", "")):
 		"move", "cross":
-			if agent in driven_elsewhere:
+			if agent in driven_elsewhere or (penned and _before_pen.has(agent)):
 				_tell_where(agent)
 			else:
 				_walk(agent, target)
@@ -237,7 +331,8 @@ func _walk(agent: String, place: String) -> void:
 
 
 func _place_body(agent: String, place: String) -> void:
-	if agents.has(agent) and places.has(place) and agent not in driven_elsewhere:
+	var held: bool = agent in driven_elsewhere or (penned and _before_pen.has(agent))
+	if agents.has(agent) and places.has(place) and not held:
 		var body: Node3D = get_node_or_null(agents[agent]) as Node3D
 		if body == null:
 			return

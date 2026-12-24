@@ -50,6 +50,15 @@ func _main_world() -> void:
 	check(brain.has_world(), "the main world connects to the society on its own line")
 	check(root.get_node("Brain").get("_url") == NOBODY, "the capybara's brain keeps its own address")
 
+	var pen: Node3D = society.get_node("Pen")
+	check(_in_pen(society.get_node("Antonio"), pen) and _in_pen(society.get_node("Peninha"), pen), "the new animals wait inside their pen")
+	brain.action("antonio", "move", "margem_do_lago", true)
+	await create_timer(float(society.get("walk_seconds")) + 0.5).timeout
+	check(_in_pen(society.get_node("Antonio"), pen), "a penned animal stays in, whatever the society decides")
+	society.call("release_animals")
+	await create_timer(float(society.get("walk_seconds")) + 0.7).timeout
+	check(not _in_pen(society.get_node("Antonio"), pen), "letting them out (F9) walks the animals out of the pen")
+
 	brain.send({"type": "society_state", "day": 1, "minute": 600, "fence_open": false,
 		"positions": {"antonio": "jardim", "mae": "abrigo"}})
 	await _frames(5)
@@ -98,6 +107,12 @@ func check(ok: bool, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what)
 	if not ok:
 		failures.append(what)
+
+
+## Inside the 4 x 4 m pen, seen from above.
+func _in_pen(body: Node3D, pen: Node3D) -> bool:
+	var offset: Vector3 = body.global_position - pen.global_position
+	return absf(offset.x) < 2.0 and absf(offset.z) < 2.0
 
 
 func _near(body: Node3D, marker: Node3D) -> bool:

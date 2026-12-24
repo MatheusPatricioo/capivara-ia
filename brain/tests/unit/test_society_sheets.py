@@ -50,6 +50,7 @@ def test_the_whole_cast_comes_from_their_sheets() -> None:
     assert [sheet.agent_id for sheet in read_sheets()] == [
         "antonio",
         "carlinhos",
+        "emily",
         "eva",
         "filhote",
         "jurema",

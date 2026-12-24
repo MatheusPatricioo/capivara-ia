@@ -13,14 +13,16 @@ const HIDDEN_STAGES: PackedStringArray = ["memoria", "lembranca usada", "validac
 const AGENT_NAMES: Dictionary[String, String] = {
 	"mae": "Mãe", "filhote": "Filhote", "eva": "Eva", "predador": "Predador",
 	"antonio": "Antônio", "carlinhos": "Carlinhos", "jurema": "Jully", "peninha": "Peninha",
+	"emily": "Emily",
 }
 const AGENT_COLORS: Dictionary[String, String] = {
 	"mae": "#f2c879", "filhote": "#9fe0a0", "eva": "#8fc8ff", "predador": "#ff9a7a",
 	"antonio": "#f4f1d0", "carlinhos": "#ffb3c8", "jurema": "#ffb070", "peninha": "#e6d5a8",
+	"emily": "#d9b3ff",
 }
 const WORLD_COLOR: String = "#c9c9c9"
 const BLOCKED_COLOR: String = "#ff6b6b"
-const HINT: String = "F6 abre a cerca  ·  F7 traz o predador  ·  F8 mostra ou esconde"
+const HINT: String = "F6 abre a cerca  ·  F7 o lobo ataca  ·  F8 mostra ou esconde\nF9 solta os bichos  ·  F10 recolhe os bichos no cercadinho"
 
 var _status: Label
 var _clock: Label
