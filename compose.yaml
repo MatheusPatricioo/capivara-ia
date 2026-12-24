@@ -5,6 +5,8 @@
 # The HTTP API over the RAG (docs/deploy.md) is in the "api" profile, so the commands
 # above still start only the database:
 #   docker compose --env-file brain/.env --profile api up -d --build
+# Fixed, so every checkout folder (worktree) uses the same memory volume, corvo-ia_memory-db-data.
+name: corvo-ia
 services:
   memory-db:
     image: pgvector/pgvector:pg17
