@@ -5,11 +5,14 @@ extends Node3D
 ## Scatters many copies of a few models (flowers, grass, pebbles, mushrooms, even far-away
 ## trees) inside an ellipse centered on this node. Copies are drawn with MultiMeshInstance3D:
 ## one draw call per mesh instead of one node per copy, so hundreds of flowers stay cheap.
-## Copies have no collision: the capybara walks over them and the navigation ignores them.
+## Copies have no collision: the capybara walks over them, unless walk_blocker_radius cuts
+## each one out of the walk map.
 ## The random seed is fixed, so the patch looks the same every time the world opens.
 
 ## Copies tried per wanted copy before giving up, when min_distance leaves no room.
 const MAX_ATTEMPTS_PER_COPY: int = 20
+## Corners of the circle each walk blocker cuts out of the walk map.
+const WALK_BLOCKER_CORNERS: int = 8
 
 ## Models (.glb) to scatter; each copy picks one of them at random.
 @export var models: Array[PackedScene] = []:
@@ -71,7 +74,15 @@ const MAX_ATTEMPTS_PER_COPY: int = 20
 		casts_shadows = value
 		_rebuild()
 
+## Above 0, each copy cuts a circle this wide, in meters, out of the walk map, so paths go
+## around it (pebbles too tall to walk through). The cut takes no extra agent margin.
+@export var walk_blocker_radius: float = 0.0:
+	set(value):
+		walk_blocker_radius = maxf(value, 0.0)
+		_rebuild()
+
 var _drawers: Array[MultiMeshInstance3D] = []
+var _walk_blockers: Array[NavigationObstacle3D] = []
 
 
 func _ready() -> void:
@@ -99,6 +110,8 @@ func _rebuild() -> void:
 		var copy_scale: float = random.randf_range(min_scale, max_scale)
 		var copy_basis: Basis = Basis(Vector3.UP, random.randf_range(0.0, TAU)).scaled(Vector3.ONE * copy_scale)
 		copies_per_model[model_index].append(Transform3D(copy_basis, copy_position))
+		if walk_blocker_radius > 0.0:
+			_add_walk_blocker(copy_position)
 	for model_index: int in usable_models.size():
 		_drawers.append_array(MultiMeshCopies.add_to(self, usable_models[model_index], copies_per_model[model_index]))
 	if not casts_shadows:
@@ -139,8 +152,27 @@ func _is_far_from_all(candidate: Vector3, positions: Array[Vector3]) -> bool:
 	return true
 
 
+## Read by the navigation bake (WorldNavigation), which runs after every _ready.
+func _add_walk_blocker(copy_position: Vector3) -> void:
+	var walk_blocker: NavigationObstacle3D = NavigationObstacle3D.new()
+	# The bake cuts only by the outline (vertices): radius alone cuts nothing.
+	var outline: PackedVector3Array = []
+	for corner_index: int in WALK_BLOCKER_CORNERS:
+		outline.append(Vector3.RIGHT.rotated(Vector3.UP, TAU * corner_index / WALK_BLOCKER_CORNERS) * walk_blocker_radius)
+	walk_blocker.vertices = outline
+	walk_blocker.affect_navigation_mesh = true
+	walk_blocker.carve_navigation_mesh = true
+	walk_blocker.avoidance_enabled = false
+	walk_blocker.position = copy_position
+	add_child(walk_blocker)
+	_walk_blockers.append(walk_blocker)
+
+
 func _clear_drawers() -> void:
 	for drawer: MultiMeshInstance3D in _drawers:
 		drawer.queue_free()
 	_drawers.clear()
+	for walk_blocker: NavigationObstacle3D in _walk_blockers:
+		walk_blocker.queue_free()
+	_walk_blockers.clear()
 
