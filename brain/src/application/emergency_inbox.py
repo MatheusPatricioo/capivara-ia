@@ -50,5 +50,9 @@ class EmergencyInbox:
         one that started during the last cycle) ends the pause at once."""
         if self.active():
             seconds = min(seconds, self._urgent_interval_seconds)
-        self._news.wait(seconds)
+        deadline = time.monotonic() + seconds
+        # Event.wait can wake a few milliseconds early on Windows; wait out the rest.
+        while not self._news.wait(max(0.0, deadline - time.monotonic())):
+            if time.monotonic() >= deadline:
+                break
         self._news.clear()
