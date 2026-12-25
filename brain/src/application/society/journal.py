@@ -23,7 +23,7 @@ from src.application.society.ports import (
     Reflector,
     SocietyStore,
 )
-from src.application.society.rule_based_mind import RuleBasedPlanner
+from src.application.society.rule_based_mind import RuleBasedPlanner, RuleBasedReflector
 from src.application.society.snapshot import SocietySnapshot
 from src.application.society.social_loop import SocialLoop
 from src.application.society.world_session import SocietyWorldSession
@@ -199,6 +199,25 @@ def replay(
     for event in events:
         session.receive(event)
     return loop
+
+
+def relive(entries: list[JournalEntry], trail: AuditTrail, reflection: bool = True) -> SocialLoop:
+    """The world's whole life lived again, one stretch per brain start (a checkpoint up to
+    the next), so the trail gets all it lived, not only what came after its last restart."""
+    starts = [index for index, entry in enumerate(entries) if isinstance(entry, Checkpoint)]
+    if not starts:
+        raise JournalError("the journal starts without a checkpoint")
+    stretches = zip(starts, [*starts[1:], len(entries)], strict=True)
+    loops = [
+        replay(
+            entries[start:end],
+            RuleBasedPlanner(),
+            trail,
+            reflector=RuleBasedReflector() if reflection else None,
+        )
+        for start, end in stretches
+    ]
+    return loops[-1]
 
 
 def _last_checkpoint(entries: list[JournalEntry], target: int) -> tuple[Checkpoint, int, int]:

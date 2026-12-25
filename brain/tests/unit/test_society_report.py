@@ -3,6 +3,10 @@ summarized per condition, and reflection shows up only where it was on."""
 
 import pytest
 
+from src.application.society.garden_scene import build_loop, first_day, resume_loop
+from src.application.society.journal import Checkpoint, Happened
+from src.application.society.social_loop import SocialLoop
+from src.application.society.world_session import SocietyWorldSession
 from src.domain.society.audit import AuditEntry, Stage
 from src.domain.society.run_report import (
     ALLOWED,
@@ -16,7 +20,11 @@ from src.domain.society.run_report import (
     summarize,
 )
 from src.domain.society.sim_time import SimTime
-from src.run_society_report import WITH_REFLECTION, WITHOUT_REFLECTION, play
+from src.domain.society.world_event import WorldEvent
+from src.infrastructure.society_audit_trail import InMemoryAuditTrail
+from src.infrastructure.society_journal_store import InMemorySocietyJournal
+from src.infrastructure.society_sheets import read_sheets
+from src.run_society_report import WITH_REFLECTION, WITHOUT_REFLECTION, lived_again, play
 
 NOON = SimTime(1, 12 * 60)
 
@@ -75,3 +83,43 @@ def test_the_report_has_a_column_per_condition_and_per_run(both: list[Run]) -> N
         in report
     )
     assert "| seed 1 (com reflexao) | seed 2 (com reflexao) | seed 1 (sem reflexao) |" in report
+
+
+WORLD = "jardim"
+
+
+def lived(
+    journal: InMemorySocietyJournal,
+    trail: InMemoryAuditTrail,
+    events: list[WorldEvent],
+    before: SocialLoop | None = None,
+) -> SocialLoop:
+    """One brain start of a saved world: a checkpoint, then each event journaled."""
+    world = (
+        build_loop(7, trail, read_sheets())
+        if before is None
+        else resume_loop(before.snapshot(), trail)
+    )
+    journal.append(WORLD, Checkpoint(world.snapshot(), with_past=False))
+    session = SocietyWorldSession(world, on_event=[lambda e: journal.append(WORLD, Happened(e))])
+    for event in events:
+        session.receive(event)
+    return world
+
+
+def test_a_saved_world_is_measured_over_its_whole_life_across_restarts() -> None:
+    journal = InMemorySocietyJournal()
+    trail = InMemoryAuditTrail()
+    events = first_day()
+    first = lived(journal, trail, events[:3])
+    last = lived(journal, trail, events[3:], before=first)
+
+    (run,) = lived_again(journal, [WORLD], reflection_both_ways=False)
+
+    assert run == measure(WORLD, WITH_REFLECTION, trail.entries, last.society.profiles)
+    assert run.values["eventos"] == len(events)
+
+
+def test_a_saved_world_without_a_journal_is_refused() -> None:
+    with pytest.raises(SystemExit, match="o mundo 'nenhum' nao tem diario"):
+        lived_again(InMemorySocietyJournal(), ["nenhum"], reflection_both_ways=False)
