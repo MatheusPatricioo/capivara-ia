@@ -155,6 +155,21 @@ python -m src.run_garden_scene --seed 7 --sem-reflexao  # a mesma cena sem refle
 python -m src.run_garden_scene --log ..\logs\society\cena.jsonl
 ```
 
+Depois da cena dá para **entrevistar os bichos** e ver um **relatório em números**, no estilo do estudo de Stanford (Generative Agents):
+
+- **Entrevistas:** cada bicho responde seis perguntas (quem é, o que de mais importante viveu, em quem confia e de quem tem medo, no que acredita, como se sente, o que pretende e por quê) e as perguntas livres que você fizer. Ele responde só com a própria ficha, memória, crenças, relações, sentimentos e plano, nunca com o que outro bicho sabe, e cada resposta mostra as lembranças e crenças em que se apoia (os mesmos ids do registro). Uma pergunta livre é respondida com as lembranças que mais combinam com as palavras dela; sem nenhuma, ele diz que não lembra.
+- **Relatório em números:** a mesma cena jogada com várias seeds e medida do mesmo jeito: eventos, ações tentadas, permitidas e bloqueadas pelas regras, falas, omissões, reflexões, crenças formadas e atuais, mudanças de plano, medo, curiosidade e confiança média no fim. Mostra média, desvio e faixa por condição e cada rodada lado a lado. Com `--comparar-reflexao`, cada seed roda com e sem reflexão. Só com as regras, as seeds mudam pouco (o sorteio só mexe nas emoções); a diferença aparece entre as condições (num teste com 3 seeds: 8 reflexões e 18 crenças no fim com reflexão, 0 e 10 sem).
+
+```powershell
+python -m src.run_society_interview --seed 7                              # todos os bichos
+python -m src.run_society_interview --seed 7 --bicho eva --pergunta "o que aconteceu na cerca?"
+python -m src.run_society_interview --seed 7 --json ..\logs\society\entrevistas.json
+python -m src.run_society_report --seeds 1 2 3 4 5 --comparar-reflexao   # tabela na tela
+python -m src.run_society_report --saida ..\logs\society\relatorio.md --json ..\logs\society\relatorio.json
+```
+
+Os dois rodam sem modelo e sem GPU. Por enquanto entrevistam e medem a cena de teste; um mundo guardado no banco (o do Godot) ainda não.
+
 Para ver a sociedade no mundo, abra o projeto `world` no Godot (na lista de projetos ele aparece como "Capivara IA - Sociedade") e aperte Play (F5). O Play abre a cena do jardim, liga sozinho o cérebro da sociedade numa janela própria (porta 8798, registro em `logs/society/mundo.jsonl`) e impede que o cérebro completo da capivara suba junto. O Play não liga o modelo local; a GPU só entra no embedding da busca da mãe no cérebro antigo, quando a memória dele tem descobertas. O PostgreSQL é opcional. No jardim, um painel mostra o relógio, se o cérebro está conectado e os pensamentos dos agentes (o que perceberam, planejaram e falaram, e em vermelho o que as regras bloquearam). F6 abre a cerca e F7 traz o predador; os dois aparecem no painel e na janela do cérebro. O mundo da capivara continua em `world/scenes/world.tscn`, e é essa cena que o `start.ps1` abre. Fora do editor, `start-society.ps1` faz o mesmo:
 
 ```powershell
@@ -222,7 +237,7 @@ Na fila, do [roadmap](docs/roadmap.md): perguntas internas que nascem das invest
 
 **Na fila (sociedade do jardim e manutenção):**
 
-1. **Entrevistas e relatório em números:** ideia futura, no estilo do estudo de Stanford. Cada bicho responderia perguntas sobre o que viveu, e um relatório em números compararia várias rodadas do jardim. Ainda não existe.
+1. **Entrevistas e relatório em números de um mundo guardado:** as duas já existem para a cena de teste (`run_society_interview` e `run_society_report`); falta entrevistar e medir o mundo que o Godot guarda no banco, e rodadas com o modelo local (`--modelo`), onde as seeds devem variar mais.
 2. **Modelos 3D dos outros bichos:** a filhote, o pato Antônio, a cobra Eva, o lobo, a gata Emily e o elefante Amendoim já têm modelo (os deles ficam fora do repositório). O axolote Carlinhos, a galinha Jully e a coruja Peninha ainda são cápsulas no jardim.
 3. **Janela do Godot com o modelo local:** o modelo local só foi testado pela linha de comando (`--modelo`). Falta testar o jardim no Godot com ele pensando.
 4. **Pillow:** atualizar quando sair a versão que corrige a CVE-2026-137940. Até lá, o CI ignora só esse aviso, porque a capivara não usa o ImageMath.
