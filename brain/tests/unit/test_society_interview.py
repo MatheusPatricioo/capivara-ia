@@ -1,5 +1,5 @@
-"""Interviews after the garden scene: answers come only from the animal's own state, name
-their sources, and the same seed gives the same interviews."""
+"""Interviews after the garden scene or in a saved world: answers come only from the
+animal's own state, name their sources, and the same seed gives the same interviews."""
 
 import pytest
 
@@ -8,7 +8,8 @@ from src.application.society.social_loop import SocialLoop
 from src.domain.society.interview import QUESTIONS, Interview, ask, interview
 from src.infrastructure.society_audit_trail import InMemoryAuditTrail
 from src.infrastructure.society_sheets import read_sheets
-from src.run_society_interview import interviews, told
+from src.infrastructure.society_store import InMemorySocietyStore
+from src.run_society_interview import interviews, saved_world, scene, told
 
 
 @pytest.fixture(scope="module")
@@ -68,14 +69,32 @@ def test_a_question_about_nothing_it_lived_gets_an_honest_no(loop: SocialLoop) -
 
 
 def test_the_same_seed_gives_the_same_interviews() -> None:
-    first = [told(r) for r in interviews(7, ["mae", "eva"], ("e a cerca?",))]
-    second = [told(r) for r in interviews(7, ["mae", "eva"], ("e a cerca?",))]
+    first = [told(r) for r in interviews(scene(7), ["mae", "eva"], ("e a cerca?",))]
+    second = [told(r) for r in interviews(scene(7), ["mae", "eva"], ("e a cerca?",))]
     assert first == second
 
 
-def test_an_unknown_animal_is_refused() -> None:
+def test_an_unknown_animal_is_refused(loop: SocialLoop) -> None:
     with pytest.raises(SystemExit, match="bicho desconhecido: dragao"):
-        interviews(7, ["dragao"], ())
+        interviews(loop, ["dragao"], ())
+
+
+def test_a_saved_world_answers_as_it_was_when_saved(loop: SocialLoop) -> None:
+    store = InMemorySocietyStore()
+    store.save("jardim", loop.snapshot())
+
+    saved = saved_world(store, "jardim")
+
+    assert saved.clock == loop.clock
+    asked = ("o que aconteceu na cerca?",)
+    assert [told(r) for r in interviews(saved, [], asked)] == [
+        told(r) for r in interviews(loop, [], asked)
+    ]
+
+
+def test_a_world_that_was_never_saved_is_refused() -> None:
+    with pytest.raises(SystemExit, match="nao ha mundo guardado com o nome 'nenhum'"):
+        saved_world(InMemorySocietyStore(), "nenhum")
 
 
 def test_the_record_keeps_question_answer_and_sources(loop: SocialLoop) -> None:

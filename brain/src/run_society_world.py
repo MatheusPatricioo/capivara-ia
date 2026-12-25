@@ -231,6 +231,14 @@ def open_store() -> tuple[PostgresSocietyStore, PostgresSocietyJournal] | None:
     return PostgresSocietyStore(conninfo), PostgresSocietyJournal(conninfo)
 
 
+def read_saved_worlds() -> tuple[PostgresSocietyStore, PostgresSocietyJournal]:
+    """The saved worlds, only for reading: no schema is applied and nothing is written, so
+    an interview or a report never changes the database. Calls raise psycopg.Error when it
+    is offline or has no society tables yet."""
+    conninfo = society_database_settings().memory_db_conninfo()
+    return PostgresSocietyStore(conninfo), PostgresSocietyJournal(conninfo)
+
+
 class JournalWriter:
     """Writes the world's journal as it lives. When the database fails, nothing more is written
     until it answers again, and then a checkpoint first, so the journal never has a gap a
